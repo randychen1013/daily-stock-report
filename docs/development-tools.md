@@ -1,0 +1,44 @@
+開發工具安裝紀錄
+================
+
+已於 2026-11-11（Asia/Taipei）完成安裝。尚未填寫專案原則、功能需求或技術計畫。
+
+| 工具 | 版本 | 安裝位置／用途 |
+| --- | --- | --- |
+| uv | 0.13.7 | `~/.local/bin/uv`，管理獨立工具環境 |
+| Spec Kit／Specify CLI | 1.4.0 | `~/.local/bin/specify`，以 Python 3.14.7 執行 |
+| Elephant Goldfish Model | 0.1.1 | Codex 使用者外掛 `egm@egm` |
+
+Spec Kit 從官方 `github/spec-kit` 的 `v1.4.0` 安裝，對應 commit `0019fa14d12f45edabc2cc3176c9168a68bd0f97`。EGM 的官方 marketplace 來源固定在 `v0.1.1`。
+
+Spec Kit 已在本專案完成 Codex 初始化：
+
+- `.specify/`：模板、Bash 腳本、核心工作流程、整合資訊，以及尚未填寫的 constitution 模板。
+- `.agents/skills/`：9 個 `speckit-*` 技能。
+- Spec Kit 事件處理已停用，先使用手動技能流程。
+
+EGM 已安裝並啟用，完整套件位於 `/Users/randychen/.codex/plugins/cache/egm/egm/0.1.1`，包含 7 個技能、10 個審查角色和 5 份標準。安裝快取由 Codex 管理，不需複製到專案。
+
+開啟新的 Codex 對話，以此專案作為工作目錄，即可載入新技能。Spec Kit 技能在聊天中以 `$speckit-specify` 等名稱呼叫；EGM 從技能選擇器選取。需求確定後再執行建立規格或審查的技能。
+
+uv 已將 `~/.local/bin` 加到 `~/.zshenv`。新終端機可直接使用以下指令；已開啟的終端機可重新開啟後再執行。
+
+```bash
+uv --version
+specify version
+specify integration status
+codex plugin list --json
+```
+
+安裝驗證已完成：
+
+- `specify integration status` 回報 `OK`，預設整合為 `codex`，遺失或被修改的受管理檔案皆為 0。
+- `specify check` 找到 Codex CLI，回報 Specify CLI 可使用。
+- Codex 外掛清單確認 `egm@egm` 為 `installed=true`、`enabled=true`，版本 `0.1.1`。
+- 已確認 EGM 的技能、角色與標準檔案完整。
+
+本次只驗證安裝與整合檔案，尚未執行需求生成、Goldfish 審查或應用程式測試。既有專案 `.venv` 仍為 Python 3.9.6；Spec Kit 使用自己的 Python 3.14.7 工具環境。
+
+初始化前的原始文件與 Notebook 備份保留在 `/tmp/daily-stock-report-before-spec-kit-amq2omzy/project-baseline.tar.gz`，未包含 `.venv`。此暫存備份不保證長期保留。
+
+兩套工具的後續協作方案與審查提示範例見[導入研究](development-tooling-research.md)。

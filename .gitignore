@@ -1,0 +1,37 @@
+# Python environments, caches and build output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+.ipynb_checkpoints/
+
+# Environment files and credentials
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+credentials*.json
+service-account*.json
+.aws/
+
+# Local Codex state; shared skills and project configuration stay tracked
+.codex/auth.json
+.codex/sessions/
+.codex/log/
+.codex/tmp/
+
+# Frontend dependencies and local output
+node_modules/
+*.log
+.DS_Store
