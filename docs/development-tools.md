@@ -37,7 +37,7 @@ codex plugin list --json
 - Codex 外掛清單確認 `egm@egm` 為 `installed=true`、`enabled=true`，版本 `0.1.1`。
 - 已確認 EGM 的技能、角色與標準檔案完整。
 
-本次只驗證安裝與整合檔案，尚未執行需求生成、Goldfish 審查或應用程式測試。既有專案 `.venv` 仍為 Python 3.9.6；Spec Kit 使用自己的 Python 3.14.7 工具環境。
+安裝當次只驗證安裝與整合檔案。後續已完成首輪七個 fresh-context Goldfish 視角的概念審查，見[審查紀錄](egm/reviews/concept-001/goldfish_review_report.md)；功能規格、程式與行情驗證仍未完成。這不代表 EGM 的其他工作流程皆已驗證。既有專案 `.venv` 仍為 Python 3.9.6；Spec Kit 使用自己的 Python 3.14.7 工具環境。
 
 初始化前的原始文件與 Notebook 備份保留在 `/tmp/daily-stock-report-before-spec-kit-amq2omzy/project-baseline.tar.gz`，未包含 `.venv`。此暫存備份不保證長期保留。
 
