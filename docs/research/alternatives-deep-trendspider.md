@@ -17,7 +17,7 @@
 | 用自備台股資料補足 scanner | Custom Symbols 官方限制明列不能掃描自訂標的；有匯入資料功能不等於能把台股母體交給 scanner | 明確限制 |
 | 用一般 API 取得匯入資料 | Custom Symbols API 可上傳／刪除，但文件說不能用它讀取該資料。這與排程結果 JSON 是不同介面，不概括成完全沒有 API | 明確限制 |
 | 自選兩個歷史低點及個股偏移 | 自訂 JavaScript 指標可作開發基礎；未找到這套完整語意是可直接勾選的原生規則 | 需客製及驗證 |
-| 收盤後一小時每日完整清單 | 可設定掃描時間，官方說沒有符合標的也寄信；各市場行事曆、資料到齊及延遲仍需驗收 | 部分原生 |
+| 每日所需資料完整後盡快交付 | 可設定掃描時間，官方說沒有符合標的也寄信；各市場行事曆、資料到齊及延遲仍需驗收；使用者已取消一小時硬性期限 | 部分原生 |
 | Notion／Gmail／LINE 同份清單 | Email 原生；結果輸出入口提供整合可能，Notion／LINE 仍須外部程式及相應帳號授權 | 原生＋需客製 |
 
 資料與限制來源：[市場資料來源](https://help.trendspider.com/kb/data-feeds/market-data-sources)、[Custom Symbols 與 API 限制](https://help.trendspider.com/kb/data-feeds/uploading-custom-data-to-trendspider)。自訂指標來源：[JavaScript 指標](https://help.trendspider.com/kb/indicators/custom-indicators-js-scripting)。
