@@ -2,7 +2,7 @@
 
 查詢日期：2026-11-11 至 2026-11-12（Asia/Taipei）；完成日期：2026-11-12。範圍：目前已確認的第一版需求，另簡查第二版 YouTube 摘要。方法：官方產品、說明文件、價格與條款查核；沒有註冊、付費、登入試用、執行策略或驗證真實行情。這是市場替代性研究，不是新增一次 EGM Goldfish 審查。
 
-**判斷：相似產品很多，目前不建議直接投入完整自建平台。** 優先驗證 FinLab Studio，其次依看盤或台灣工具偏好測 TradingView／XQ；若能準確承載篩選規則，專案可縮為必要的設定、權限與報表整合。這是研究後的建議，並未取得使用者同意刪除 Android、台美股、三通知或其他既有要求。
+**第一輪初篩：相似產品很多，不宜直接投入完整自建平台。** 後續已完成[逐項深入評估](alternatives-fit-assessment.md)：保留全部要求時，建議現成資料／元件加專用應用，不把任一訂閱當作全部完成。原本優先驗證 FinLab 的建議限縮為策略與資料候選；其官方台股標準日線更新時間與收盤後一小時存在衝突，須先驗證資料時效。這些是研究建議，未刪除 Android、台美股、三通知或其他要求。
 
 沒有找到官方文件能證明某個單一產品開箱即滿足全部要求，尤其是指定兩個歷史基準 swing low、個股可偏移日期的配對語意，以及本人可改的設定頁與三管道日報。這不證明市面上沒有產品，也不證明這些平台寫腳本後做不到。
 
@@ -10,10 +10,10 @@
 
 | 候選 | 已有、值得重用的能力 | 對本專案的重要缺口或限制 | 建議用途 |
 | --- | --- | --- | --- |
-| FinLab Studio | 台美股研究、中文建立可查看及修改的策略、回測、雲端更新、異動 Email | 美股全市場母體待核對；手機完整策略編輯、指定 swing low 流程、Notion／LINE、成員唯讀管理未證實；官方異動 Email 說明未證實符合指定日報時間 | 優先驗證策略與資料，亦可評估作為客製服務的資料／計算基礎 |
+| FinLab Studio | 台美股研究、中文建立可查看及修改的策略、回測、雲端更新、異動 Email | 母體仍須核對；指定低點、手機設定及三管道需客製或驗證；深查發現台股標準日線流程列 18:00 更新，無法支持 14:30 交付承諾 | 策略／資料候選，完整日用前先證明資料時效 |
 | TradingView | 台美股看盤與篩選、自訂 Pine、同步多圖、警示；已有 AI Screener／Copilot | Pine Screener 有歷史及輸入限制，原生手機 App 的 screener 目前不支援；三管道完整日報與群組權限仍有缺口 | 優先重用看盤；驗證有限母體的客製 Pine 是否足夠 |
 | XQ 全球贏家／XS | 台美股選股、手機內建條件調參、每日自動選股；有轉折低點與跨商品函式 | 完整桌機路線使用 Windows，Mac 需 VM；自訂 XS 的日期能否從網頁／Android 調整、能否獲准匯出三管道，尚未證實 | 台灣現成選股候選；先驗證平台與輸出介面 |
-| TrendSpider | 視覺條件、自然語言建立 scanner、自訂指標、排程 Email、分享 scanner、Android companion | 官方股票資料以美股為主，未確認台股上市／上櫃；手機伴隨版不等於完整策略編輯；特殊配對與三管道仍待驗證 | 若先驗證美股，可作現成功能與操作比較 |
+| TrendSpider | 視覺／自然語言 scanner、自訂指標、排程 Email、分享、手機執行掃描；公開範例有結果 API 路徑 | 台股母體未證實，匯入自訂標的不能進 scanner；完整手機日期編輯、特殊配對與三管道仍待驗證 | 美股候選，不直接作完整台美股替代 |
 
 「已有能力」只表示官方描述存在，不代表已依本案條件實測；「未證實」與「官方明列限制」分開判斷。以下保留主要證據與邊界。
 
@@ -33,7 +33,7 @@
 - 已有將語句轉成既有 filters 的 AI Screener，及協助產生／檢查 Pine 的 AI Copilot。自然語言選股本身已存在，不能作為本專案獨有賣點；這些功能也不保證理解本案全部語意。[AI Screener](https://www.tradingview.com/support/solutions/43000785770-how-to-use-the-ai-screener/)、[AI Copilot](https://www.tradingview.com/support/solutions/43000795131-getting-started-with-ai-copilot/)
 - 官方說原生 iOS／Android App 目前不支援 screener；AI Screener 文件另稱支援 mobile devices，須分清手機瀏覽器與原生 App，不能把「手機可用」概括為完全滿足。[手機 screener 限制](https://www.tradingview.com/support/solutions/43000675385-how-do-i-find-a-mobile-screener/)
 - 警示可用 Email、App 推播及 webhook；webhook 是事件通知，不代表已有每天整份名單的 Notion／LINE 報表。警示中的腳本參數也不會隨原指標設定修改自動更新。[警示說明](https://www.tradingview.com/support/solutions/43000520149-introduction-to-tradingview-alerts/)
-- 可以分享 screener 設定及另存副本；是否等同本案成員與歷史結果管理仍需測試。一般訂閱沒有取得行情／指標值的通用資料 API，不能假設購買訂閱後就能作自家後端資料來源。[分享篩選器](https://www.tradingview.com/support/solutions/43000766328-how-to-share-your-screen/)、[API 說明](https://www.tradingview.com/support/solutions/43000474413-i-need-access-to-your-api-in-order-to-get-data-or-indicator-values/)
+- 可以分享 screener 設定及另存副本；是否等同本案成員與歷史結果管理仍需測試。第二輪校正：已有官方 MCP 可取行情、篩選及操作部分帳號功能，不能再把一般 API FAQ 外推為完全沒有官方程式介面。這仍未證明可供本案多人後端、任意規則、排程及再分發使用。[分享篩選器](https://www.tradingview.com/support/solutions/43000766328-how-to-share-your-screen/)、[官方 MCP](https://www.tradingview.com/mcp/docs)
 
 ### XQ 全球贏家／XScript
 
@@ -79,7 +79,7 @@ FinLab 當次條款第 5 節明示其財經資料可用於自己的商業產品�
 
 ## 建議先做的替代驗證
 
-這是尚未執行的驗證方案，不是已完成試用。優先順序是 FinLab Studio → 依需求選 TradingView 或 XQ；不必同時付費訂閱所有平台。
+這是第一輪提出、尚未執行的驗證方案，不是已完成試用。第二輪已改以[資料時效與同規則核對](alternatives-fit-assessment.md)為先決證據，不再把優先試用 FinLab 當成完整日用的推薦；不必同時付費訂閱所有平台。
 
 1. 將本案 swing-low 規則寫成可核對範例，再使用同一組已收盤資料比較平台結果；PR 公式尚未定義，不把任何現成 RS／RSI 欄位當成已滿足 PR > 80。
 2. 以有限的台股上市／上櫃、美股及 QQQ 代表樣本，核對指定歷史日期、個股日期偏移、平手／缺資料／確認延遲與禁止未來資料。樣本通過不代表全市場與所有基準通過。
