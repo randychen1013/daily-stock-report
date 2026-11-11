@@ -42,3 +42,5 @@ codex plugin list --json
 初始化前的原始文件與 Notebook 備份保留在 `/tmp/daily-stock-report-before-spec-kit-amq2omzy/project-baseline.tar.gz`，未包含 `.venv`。此暫存備份不保證長期保留。
 
 兩套工具的後續協作方案與審查提示範例見[導入研究](development-tooling-research.md)。
+
+Git 協作已於 2026-11-11 建立基線：`main` 保存初始工具與需求文件，持續需求釐清使用 `docs/project-discovery`。使用者已授權由 coding agent 管理分支、提交、合併與回復，每次明顯進展均應提交。詳細規則見 [AGENTS.md](../AGENTS.md)。目前未設定遠端，提交僅保存在這台電腦；未設定作者身分時，自動化提交使用命令層級的 `Codex <codex@local.invalid>`，不修改全域 Git 身分。

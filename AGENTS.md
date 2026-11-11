@@ -1,0 +1,52 @@
+# Project collaboration instructions
+
+## Git progress tracking
+
+The user has explicitly delegated Git workflow decisions to the coding agent.
+Record every meaningful advance in Git without requesting routine permission to
+create branches, commit, merge, or revert changes within the authorized work.
+
+- Meaningful advances include confirmed requirement changes, completed design
+  artifacts, working feature increments, bug fixes, and verified refactoring.
+  Commit the relevant changes before reporting that advance as complete.
+- Inspect `git status` and the relevant diff before staging. Stage explicit paths
+  or hunks; preserve unrelated user changes and never discard them to get a clean
+  working tree.
+- Use `main` for the accepted baseline and completed, verified increments. Use
+  short-lived `docs/`, `feat/`, `fix/`, or `chore/` branches for coherent work.
+  Keep ongoing requirements discovery on `docs/project-discovery`; do not create
+  a separate branch for each conversation message.
+- Keep commits focused and use descriptive messages such as `docs: clarify
+  screening ownership` or `feat: add daily screening report`. Create multiple
+  commits when the changes represent separate outcomes.
+- Validate according to the change. For documentation, inspect the content and
+  run `git diff --check` on the changed files. For executable changes, run the
+  relevant tests and checks. Do not imply application tests passed when only
+  documents changed.
+- Merge a completed branch after its relevant checks pass. Use fast-forward
+  merges when practical. Add release tags only for actual verified releases.
+- Prefer `git revert` when undoing committed progress so the reason and prior
+  state remain visible. Before any destructive history or worktree operation,
+  preserve recoverable work and verify the exact scope.
+- Keep virtual environments, caches, credentials, private keys, local account
+  state, and generated local artifacts out of commits. Track the shared
+  `.agents/skills/` and `.specify/` project tooling; preserve `.specify/.gitignore`
+  exclusions for machine-local state.
+- Report the current branch and new commit hash when a meaningful advance is
+  committed. If a commit cannot be made, state the concrete reason.
+- No remote is configured at baseline. Local commits are not an off-machine
+  backup. Do not invent a remote destination or publish project files while
+  only local progress tracking is requested.
+
+## Commit identity
+
+Use an existing configured Git identity when one is available. If neither a
+repository nor global identity is configured, automated commits may use the
+transparent per-command identity `Codex <codex@local.invalid>`:
+
+```sh
+git -c user.name=Codex -c user.email=codex@local.invalid commit -m '<message>'
+```
+
+Do not infer the user's real name or email, or change their global Git identity.
+The user can supply their preferred identity later.
