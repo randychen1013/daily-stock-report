@@ -1,7 +1,7 @@
 開發工具安裝紀錄
 ================
 
-已於 2026-11-11（Asia/Taipei）完成安裝。尚未填寫專案原則、功能需求或技術計畫。
+已於 2026-11-11（Asia/Taipei）完成安裝。後續已使用 Spec Kit 的 `speckit-constitution` 建立[專案原則 v1.0.0](../.specify/memory/constitution.md)；功能規格與技術計畫尚未建立。
 
 | 工具 | 版本 | 安裝位置／用途 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Spec Kit 從官方 `github/spec-kit` 的 `v1.4.0` 安裝，對應 commit `0019fa
 
 Spec Kit 已在本專案完成 Codex 初始化：
 
-- `.specify/`：模板、Bash 腳本、核心工作流程、整合資訊，以及尚未填寫的 constitution 模板。
+- `.specify/`：模板、Bash 腳本、核心工作流程、整合資訊，以及已填寫的專案 constitution v1.0.0。
 - `.agents/skills/`：9 個 `speckit-*` 技能。
 - Spec Kit 事件處理已停用，先使用手動技能流程。
 

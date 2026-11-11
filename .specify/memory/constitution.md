@@ -1,50 +1,62 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Daily Stock Report Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. 從第一階段落實資安與權限
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+資安設計必須從第一階段開始，以商用軟體品質對待，不因初期只有 5–10 人而省略。
+涉及帳號、使用者資料或外部串接的成果，必須將適用的帳號控管、後端權限檢查與
+憑證保護納入設計和驗證。系統使用者可查看其他人的
+篩選設定與股票清單，但不能修改或刪除他人的資料；限制必須由後端執行，
+不能只靠畫面隱藏按鈕。共享設定與清單不代表共享登入或外部服務憑證。
+伺服器與外部串接的機密憑證不得寫入版本控制、交付給無權取得的使用者，或暴露於前端。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. 以適當測試驗證交付
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+每項可執行變更必須以符合變更範圍與風險的測試及檢查驗證。
+篩選邏輯需有可重現的輸入與預期結果；帳號、讀取及修改權限需驗證允許與拒絕情境；
+影響外部串接的變更需驗證其介面與失敗處理。測試與已知限制必須據實記錄。
+純文件變更檢查內容與差異，不得聲稱已通過應用程式測試。
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### III. 階段獨立交付與清楚模組邊界
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+每個階段必須定義可獨立啟動、使用與驗證的成果，並記錄必要依賴與操作方式。
+模組必須高內聚、低耦合，前端呈現與後端資料、規則及權限責任必須清楚分工。
+後續階段尚未完成，不得使已交付成果無法運作。部署單位與服務數量由實際需求決定，
+不以採用微服務作為滿足模組化的必要條件。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### IV. 篩選核心與呈現管道解耦並保持可追溯
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+篩選規則與結果必須與通知、圖表及其他呈現管道分開管理，透過明確介面整合。
+新增或調整通知管道，不得暗中改變篩選定義；相同結果在不同管道的呈現必須可核對。
+每個交付成果必須能追溯至需求、設計決策、實作及驗證紀錄。
+已確認要求、工作假設與待釐清事項必須明確區分，不能把未決功能或技術選型當作已確認需求。
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### V. 每次明確進展留下 Git 紀錄
+
+已確認需求、完成的設計文件、可運作功能、修正與已驗證的重構等明確進展，
+必須在報告完成前提交至 Git。依根目錄 `AGENTS.md` 管理分支、提交、合併與回復，
+由 coding agent 在已授權範圍內決定例行操作。提交必須聚焦，保留無關的使用者修改，
+並排除憑證、虛擬環境與機器本地狀態。報告進展時提供分支與提交編號。
+
+## 交付與運作要求
+
+專案必須支援雲端運作；供應商、部署架構與框架由後續技術計畫選定。
+每個階段的規格必須說明可驗收行為、帳號與資料邊界及運作依賴。
+以測試和實際驗證結果判斷完成狀態，不能只以程式碼或畫面存在作為完成依據。
+
+## 開發工作流程
+
+先將使用者想法整理為可追溯的需求，標記未決事項，再制定技術計畫與實作任務。
+實作過程須維持需求、設計與程式行為一致；變更會影響既有規則或交付邊界時，
+同步更新相關文件與驗證。每次交付均檢查本憲章適用原則、必要測試及 Git 紀錄。
+檢查未完成或存在已知限制時，必須如實說明影響與後續工作。
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+本憲章記錄使用者已確認的共用開發原則。後續規格、計畫與實作必須遵守適用原則；
+新的使用者指示若改變原則，須同步修訂本文件、說明理由與影響，並以 Git 保留變更紀錄。
+修訂採語意化版本：不相容的原則變更升主版本，新增或實質擴充原則升次版本，
+不改變要求的文字釐清與修正升修補版本。修訂時更新日期並檢查受影響的文件與驗證。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-11-11
