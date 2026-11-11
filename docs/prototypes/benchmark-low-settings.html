@@ -1,0 +1,302 @@
+<div id="benchmark-low-settings-demo" lang="zh-Hant">
+  <style>
+    #benchmark-low-settings-demo { --ls-bg:light-dark(#ffffff,#171d25); --ls-surface:light-dark(#f5f7f9,#222b36); --ls-text:light-dark(#172635,#edf2f7); --ls-muted:light-dark(#526474,#afbecd); --ls-border:light-dark(#dce4ea,#394956); --ls-accent:light-dark(#09695c,#79dfc5); --ls-on-accent:light-dark(#ffffff,#102b25); --ls-soft:light-dark(#e8f5f0,#173d34); --ls-error:light-dark(#a52e32,#ffb2b4); --ls-gap:16px; color:var(--ls-text); font:400 14px/1.6 system-ui,-apple-system,"Noto Sans TC",sans-serif; color-scheme:inherit; }
+    #benchmark-low-settings-demo * { box-sizing:border-box; }
+    #benchmark-low-settings-demo [hidden] { display:none !important; }
+    #benchmark-low-settings-demo .ls-window { background:var(--ls-bg); border:1px solid var(--ls-border); border-radius:18px; overflow:hidden; }
+    #benchmark-low-settings-demo .ls-top { padding:20px 24px; border-bottom:1px solid var(--ls-border); }
+    #benchmark-low-settings-demo .ls-eyebrow { color:var(--ls-muted); font-size:12px; }
+    #benchmark-low-settings-demo h2 { font-size:20px; font-weight:500; margin:2px 0 0; }
+    #benchmark-low-settings-demo h3 { font-size:15px; font-weight:500; margin:0; }
+    #benchmark-low-settings-demo p { margin:0; }
+    #benchmark-low-settings-demo .ls-content { display:grid; gap:22px; padding:22px 24px; }
+    #benchmark-low-settings-demo .ls-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    #benchmark-low-settings-demo .ls-current { display:grid; gap:6px; padding:14px 16px; background:var(--ls-surface); border-radius:10px; }
+    #benchmark-low-settings-demo .ls-small { font-size:12px; color:var(--ls-muted); }
+    #benchmark-low-settings-demo .ls-pill { background:var(--ls-soft); color:var(--ls-accent); border-radius:20px; padding:3px 10px; font-size:12px; }
+    #benchmark-low-settings-demo .ls-toggle { display:inline-flex; align-items:center; gap:8px; min-height:44px; }
+    #benchmark-low-settings-demo input[type="checkbox"], #benchmark-low-settings-demo input[type="radio"] { accent-color:var(--ls-accent); width:18px; height:18px; margin:0; flex-shrink:0; }
+    #benchmark-low-settings-demo fieldset { border:0; margin:0; padding:0; min-width:0; display:grid; gap:var(--ls-gap); }
+    #benchmark-low-settings-demo fieldset:disabled { opacity:.62; }
+    #benchmark-low-settings-demo .ls-field { display:grid; gap:6px; min-width:0; }
+    #benchmark-low-settings-demo label { font-weight:400; }
+    #benchmark-low-settings-demo select, #benchmark-low-settings-demo input[type="month"], #benchmark-low-settings-demo input[type="date"] { width:100%; min-width:0; max-width:100%; font:inherit; font-size:16px; color:var(--ls-text); background:var(--ls-bg); border:1px solid var(--ls-border); border-radius:8px; padding:9px 10px; min-height:44px; }
+    #benchmark-low-settings-demo button { font:inherit; font-weight:500; border:1px solid var(--ls-border); border-radius:8px; padding:9px 15px; min-height:44px; background:var(--ls-bg); color:var(--ls-text); }
+    #benchmark-low-settings-demo button:disabled { opacity:.48; cursor:not-allowed; }
+    #benchmark-low-settings-demo .ls-primary { background:var(--ls-accent); color:var(--ls-on-accent); border-color:var(--ls-accent); }
+    #benchmark-low-settings-demo .ls-quiet { background:transparent; border-color:transparent; color:var(--ls-muted); }
+    #benchmark-low-settings-demo .ls-periods { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; }
+    #benchmark-low-settings-demo .ls-period { display:grid; gap:12px; min-width:0; align-content:start; }
+    #benchmark-low-settings-demo .ls-period h3 { padding-bottom:8px; border-bottom:1px solid var(--ls-border); }
+    #benchmark-low-settings-demo .ls-input-pair { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:10px; }
+    #benchmark-low-settings-demo .ls-custom { display:grid; gap:8px; }
+    #benchmark-low-settings-demo .ls-candidates { display:grid; gap:8px; }
+    #benchmark-low-settings-demo .ls-candidate { display:flex; align-items:center; gap:10px; padding:10px 12px; min-height:56px; border:1px solid var(--ls-border); border-radius:9px; }
+    #benchmark-low-settings-demo .ls-candidate:has(input:checked) { border-color:var(--ls-accent); background:var(--ls-soft); }
+    #benchmark-low-settings-demo .ls-candidate:has(input:disabled) { color:var(--ls-muted); background:var(--ls-surface); }
+    #benchmark-low-settings-demo .ls-candidate span { display:grid; min-width:0; }
+    #benchmark-low-settings-demo .ls-candidate small { font-size:12px; color:var(--ls-muted); }
+    #benchmark-low-settings-demo .ls-note { color:var(--ls-muted); padding:10px 0; }
+    #benchmark-low-settings-demo .ls-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
+    #benchmark-low-settings-demo .ls-preview { border-top:1px solid var(--ls-border); padding-top:18px; display:grid; gap:12px; }
+    #benchmark-low-settings-demo .ls-change { display:grid; grid-template-columns:58px minmax(0,1fr); gap:10px; }
+    #benchmark-low-settings-demo .ls-error { color:var(--ls-error); }
+    #benchmark-low-settings-demo .ls-status { min-height:22px; font-size:12px; color:var(--ls-muted); }
+    #benchmark-low-settings-demo .ls-footer { display:grid; gap:10px; }
+    @media (max-width:560px) {
+      #benchmark-low-settings-demo .ls-periods { grid-template-columns:minmax(0,1fr); gap:22px; }
+      #benchmark-low-settings-demo .ls-top, #benchmark-low-settings-demo .ls-content { padding:16px; }
+      #benchmark-low-settings-demo .ls-row { align-items:flex-start; }
+      #benchmark-low-settings-demo h2 { font-size:18px; }
+      #benchmark-low-settings-demo .ls-actions button { flex:1 1 auto; }
+    }
+  </style>
+  <section class="ls-window" aria-label="低點比較設定互動示意">
+    <header class="ls-top">
+      <div class="ls-eyebrow">我的篩選設定 · 美股</div>
+      <h2>大盤低點比較</h2>
+      <p class="ls-small">互動示意 · 所有候選日期為示例，尚未接入真實行情</p>
+    </header>
+    <div class="ls-content">
+      <section class="ls-current" aria-label="目前儲存的示意設定">
+        <div class="ls-row"><span class="ls-small">目前儲存的設定（示意）</span><span class="ls-pill" data-el="saved-state">已啟用</span></div>
+        <p data-el="saved-summary"></p>
+        <p class="ls-small">每次開啟自動帶入；兩個低點固定沿用，直到你更新。</p>
+      </section>
+      <div class="ls-row">
+        <label class="ls-toggle"><input type="checkbox" data-el="enabled" checked><span>啟用這個篩選條件</span></label>
+        <button type="button" class="ls-quiet" data-el="defaults">載入預設範例</button>
+      </div>
+      <p class="ls-note" data-el="disabled-note" hidden>套用關閉後，篩選會略過低點比較；原設定會保留，其他條件照常使用。</p>
+      <fieldset data-el="fields">
+        <label class="ls-field">比較基準
+          <select data-el="benchmark" aria-label="比較基準"><option value="QQQ">QQQ</option><option value="SP500">標普 500（此示意未提供資料）</option></select>
+        </label>
+        <div class="ls-periods">
+          <section class="ls-period" aria-labelledby="ls-earlier-title">
+            <h3 id="ls-earlier-title">前一次低點</h3>
+            <div class="ls-input-pair">
+              <label class="ls-field">月份<input type="month" data-el="month-a" value="2026-07" aria-label="前期月份"></label>
+              <label class="ls-field">搜尋時段<select data-el="part-a" aria-label="前期搜尋時段"><option value="late" selected>下旬</option><option value="all">整月</option><option value="early">上旬</option><option value="middle">中旬</option><option value="custom">自訂日期</option></select></label>
+            </div>
+            <div class="ls-custom" data-el="custom-a" hidden>
+              <label class="ls-field">開始日期<input type="date" data-el="from-a" value="2026-07-21" aria-label="前期開始日期"></label>
+              <label class="ls-field">結束日期<input type="date" data-el="to-a" value="2026-07-31" aria-label="前期結束日期"></label>
+            </div>
+            <p class="ls-small" data-el="range-a"></p>
+            <div class="ls-candidates" data-el="candidates-a" role="group" aria-label="前期 swing low 候選"></div>
+          </section>
+          <section class="ls-period" aria-labelledby="ls-later-title">
+            <h3 id="ls-later-title">後一次低點</h3>
+            <div class="ls-input-pair">
+              <label class="ls-field">月份<input type="month" data-el="month-b" value="2026-11" aria-label="後期月份"></label>
+              <label class="ls-field">搜尋時段<select data-el="part-b" aria-label="後期搜尋時段"><option value="all" selected>整月</option><option value="early">上旬</option><option value="middle">中旬</option><option value="late">下旬</option><option value="custom">自訂日期</option></select></label>
+            </div>
+            <div class="ls-custom" data-el="custom-b" hidden>
+              <label class="ls-field">開始日期<input type="date" data-el="from-b" value="2026-11-01" aria-label="後期開始日期"></label>
+              <label class="ls-field">結束日期<input type="date" data-el="to-b" value="2026-11-30" aria-label="後期結束日期"></label>
+            </div>
+            <p class="ls-small" data-el="range-b"></p>
+            <div class="ls-candidates" data-el="candidates-b" role="group" aria-label="後期 swing low 候選"></div>
+          </section>
+        </div>
+        <div class="ls-row"><p class="ls-small">從各時段選一個已確認低點；不會自動更換日期。</p><button type="button" data-el="find">找低點候選</button></div>
+      </fieldset>
+      <p class="ls-error" data-el="error" role="alert" hidden></p>
+      <section class="ls-preview" data-el="preview" aria-label="變更預覽" hidden>
+        <h3>變更預覽</h3>
+        <div class="ls-change"><span class="ls-small">目前</span><p data-el="before"></p></div>
+        <div class="ls-change"><span class="ls-small">套用後</span><p data-el="after"></p></div>
+        <p class="ls-small">正式版將從之後的執行使用新設定，保留過去清單。此處只示範設定流程。</p>
+        <div class="ls-actions"><button type="button" data-el="back">繼續調整</button><button type="button" class="ls-primary" data-el="apply">套用此設定</button></div>
+      </section>
+      <footer class="ls-footer">
+        <p class="ls-status" data-el="status" aria-live="polite"></p>
+        <div class="ls-actions"><button type="button" data-el="discard">放棄未儲存修改</button><button type="button" class="ls-primary" data-el="review">預覽變更</button></div>
+      </footer>
+    </div>
+  </section>
+  <script>
+    (() => {
+      const root = document.getElementById('benchmark-low-settings-demo');
+      const get = name => root.querySelector('[data-el="' + name + '"]');
+      const clone = value => JSON.parse(JSON.stringify(value));
+      const fixtures = [
+        { date:'2026-07-23', status:'confirmed' }, { date:'2026-07-30', status:'confirmed' },
+        { date:'2026-11-03', status:'confirmed' }, { date:'2026-11-09', status:'confirmed' },
+        { date:'2026-11-10', status:'pending' }
+      ];
+      const initial = {
+        enabled:true, benchmark:'QQQ',
+        a:{ month:'2026-07', part:'late', from:'2026-07-21', to:'2026-07-31', anchor:'2026-07-30' },
+        b:{ month:'2026-11', part:'all', from:'2026-11-01', to:'2026-11-30', anchor:'2026-11-03' }
+      };
+      let saved = clone(initial), draft = clone(initial), searched = true, previewKey = null, notice = '目前顯示已保存的示意設定。';
+      const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
+      const datePattern = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+      function validDate(value) {
+        if (!datePattern.test(value)) return false;
+        const date = new Date(value + 'T00:00:00Z');
+        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0,10) === value;
+      }
+      function validConfig(value) {
+        return value && typeof value.enabled === 'boolean' && ['QQQ','SP500'].includes(value.benchmark) && ['a','b'].every(key => {
+          const p = value[key];
+          return p && monthPattern.test(p.month) && ['all','early','middle','late','custom'].includes(p.part) && validDate(p.from) && validDate(p.to) && (p.anchor === null || validDate(p.anchor));
+        });
+      }
+      function range(p) {
+        if (p.part === 'custom') return [p.from,p.to];
+        if (!monthPattern.test(p.month)) return ['',''];
+        const [year,month] = p.month.split('-').map(Number);
+        const end = new Date(Date.UTC(year,month,0)).getUTCDate();
+        const start = p.part === 'middle' ? 11 : p.part === 'late' ? 21 : 1;
+        const finish = p.part === 'early' ? 10 : p.part === 'middle' ? 20 : end;
+        return [p.month + '-' + String(start).padStart(2,'0'),p.month + '-' + String(finish).padStart(2,'0')];
+      }
+      function available(p) {
+        if (draft.benchmark !== 'QQQ') return null;
+        const [from,to] = range(p);
+        if (!validDate(from) || !validDate(to) || from > to) return [];
+        const months = ['2026-07','2026-11'];
+        if (!months.includes(from.slice(0,7)) || from.slice(0,7) !== to.slice(0,7)) return null;
+        return fixtures.filter(item => item.date >= from && item.date <= to);
+      }
+      const format = date => date ? date.replaceAll('-','/') : '尚未選定';
+      function summary(config) {
+        const name = config.benchmark === 'QQQ' ? 'QQQ' : '標普 500';
+        return (config.enabled ? '啟用 · ' : '關閉 · ') + name + ' · ' + format(config.a.anchor) + ' → ' + format(config.b.anchor);
+      }
+      const key = () => JSON.stringify(draft);
+      const dirty = () => JSON.stringify(saved) !== key();
+      function rangeError() {
+        const [af,at] = range(draft.a), [bf,bt] = range(draft.b);
+        if (![af,at,bf,bt].every(validDate)) return '請補齊有效的前後日期範圍。';
+        if (af > at || bf > bt) return '每個時段的開始日期須早於或等於結束日期。';
+        if (at >= bf) return '請選擇前後不重疊的兩個時段。';
+        return '';
+      }
+      function errorForDraft() {
+        if (!draft.enabled) return '';
+        if (rangeError()) return rangeError();
+        if (!searched) return '時段已變更，請先重新找低點候選。';
+        for (const which of ['a','b']) {
+          const candidates = available(draft[which]);
+          if (candidates === null) return '這個基準或時段尚未提供示意資料，無法預覽已確認低點。';
+          if (!candidates.some(c => c.date === draft[which].anchor && c.status === 'confirmed')) return '請在前後時段各選一個已確認的低點。';
+        }
+        if (draft.a.anchor >= draft.b.anchor) return '後一次低點日期必須晚於前一次低點。';
+        return '';
+      }
+      function restore(state) {
+        if (state?.privateContent?.version !== 1) return;
+        const p = state.privateContent;
+        if (!validConfig(p.saved) || !validConfig(p.draft)) return;
+        saved = clone(p.saved); draft = clone(p.draft); searched = p.searched === true;
+        previewKey = null; notice = '已還原這份示意畫面的設定。';
+      }
+      restore(window.openai?.widgetState);
+      function persist() {
+        const payload = {
+          modelContent:{ kind:'benchmark-low-settings-demo', demonstration:true, saved:clone(saved), draft:clone(draft) },
+          privateContent:{ version:1, saved:clone(saved), draft:clone(draft), searched }
+        };
+        try { Promise.resolve(window.openai?.setWidgetState?.(payload)).catch(() => {}); } catch (_) {}
+      }
+      function candidateNodes(which) {
+        const parent = get('candidates-' + which);
+        parent.replaceChildren();
+        if (rangeError()) {
+          const note = document.createElement('p'); note.className = 'ls-small'; note.textContent = '請先修正日期範圍。'; parent.append(note); return;
+        }
+        if (!searched) {
+          const note = document.createElement('p'); note.className = 'ls-small'; note.textContent = '時段已變更，請重新找低點候選。'; parent.append(note); return;
+        }
+        const candidates = available(draft[which]);
+        if (candidates === null || !candidates.length) {
+          const note = document.createElement('p'); note.className = 'ls-small';
+          note.textContent = candidates === null ? '此時段沒有示意資料；尚未查詢真實行情。' : '示意資料中，這段期間沒有已確認候選。';
+          parent.append(note); return;
+        }
+        candidates.forEach(item => {
+          const label = document.createElement('label'); label.className = 'ls-candidate';
+          const input = document.createElement('input'); input.type = 'radio'; input.name = 'ls-anchor-' + which;
+          input.value = item.date; input.checked = draft[which].anchor === item.date; input.disabled = item.status !== 'confirmed';
+          input.setAttribute('aria-label', (which === 'a' ? '前期 ' : '後期 ') + format(item.date) + (item.status === 'confirmed' ? ' 已確認，示意' : ' 等待確認，示意'));
+          const text = document.createElement('span'); text.textContent = format(item.date);
+          const small = document.createElement('small'); small.textContent = item.status === 'confirmed' ? '已確認 swing low（示意）' : '等待後續行情確認（示意）'; text.append(small);
+          input.addEventListener('change', () => { draft[which].anchor = item.date; changed('已選取低點；請預覽後套用。'); });
+          label.append(input,text); parent.append(label);
+        });
+      }
+      function render() {
+        get('saved-state').textContent = saved.enabled ? '已啟用（示意）' : '已關閉（示意）';
+        get('saved-summary').textContent = summary(saved);
+        get('enabled').checked = draft.enabled; get('benchmark').value = draft.benchmark;
+        get('fields').disabled = !draft.enabled; get('disabled-note').hidden = draft.enabled;
+        ['a','b'].forEach(which => {
+          const p = draft[which];
+          for (const field of ['month','part','from','to']) get(field + '-' + which).value = p[field];
+          get('custom-' + which).hidden = p.part !== 'custom';
+          get('month-' + which).disabled = p.part === 'custom';
+          const [from,to] = range(p); get('range-' + which).textContent = '搜尋範圍：' + format(from) + ' – ' + format(to);
+          candidateNodes(which);
+        });
+        const ready = previewKey === key() && !errorForDraft();
+        get('preview').hidden = !ready;
+        get('review').hidden = ready; get('review').disabled = !dirty();
+        get('discard').disabled = !dirty();
+        get('apply').textContent = draft.enabled ? '套用此設定' : '套用關閉';
+        get('before').textContent = summary(saved);
+        get('after').textContent = draft.enabled ? summary(draft) : '關閉低點比較，保留原本儲存的日期；本次未儲存日期修改不套用，其他條件保留。';
+        get('status').textContent = notice + (dirty() ? ' 尚有未套用變更。' : '');
+      }
+      function changed(message) {
+        previewKey = null; get('error').hidden = true; notice = message; render(); persist();
+      }
+      function readPeriod(which) {
+        for (const field of ['month','part','from','to']) draft[which][field] = get(field + '-' + which).value;
+        if (draft[which].part !== 'custom') [draft[which].from,draft[which].to] = range(draft[which]);
+        draft.a.anchor = null; draft.b.anchor = null; searched = false;
+        changed('搜尋時段已修改，已保存設定尚未改變。');
+      }
+      ['a','b'].forEach(which => ['month','part','from','to'].forEach(field => get(field + '-' + which).addEventListener('change', () => readPeriod(which))));
+      get('benchmark').addEventListener('change', () => {
+        draft.benchmark = get('benchmark').value; draft.a.anchor = null; draft.b.anchor = null; searched = false;
+        changed('比較基準已修改，請重新找低點。');
+      });
+      get('enabled').addEventListener('change', () => { draft.enabled = get('enabled').checked; changed(draft.enabled ? '將啟用這個條件，請預覽後套用。' : '將關閉這個條件，請預覽後套用。'); });
+      get('defaults').addEventListener('click', () => {
+        draft = clone(initial); draft.a.anchor = null; draft.b.anchor = null; searched = false;
+        changed('已載入預設範例作為草稿，請找低點並確認。');
+      });
+      get('find').addEventListener('click', () => {
+        const error = rangeError();
+        if (error) { get('error').textContent = error; get('error').hidden = false; return; }
+        searched = true; changed('已列出此時段的示意候選，請各選一個。');
+      });
+      get('discard').addEventListener('click', () => { draft = clone(saved); searched = true; changed('已放棄修改，恢復上次儲存的示意設定。'); });
+      get('review').addEventListener('click', () => {
+        const error = errorForDraft(); get('error').textContent = error; get('error').hidden = !error;
+        if (error) return;
+        previewKey = key(); notice = '請核對變更；尚未套用。'; render(); persist();
+      });
+      get('back').addEventListener('click', () => changed('可繼續調整，尚未套用。'));
+      get('apply').addEventListener('click', () => {
+        if (previewKey !== key() || errorForDraft()) return;
+        if (draft.enabled) saved = clone(draft);
+        else { saved.enabled = false; draft = clone(saved); searched = true; }
+        changed('已套用至此示意畫面；沒有變更正式排程。');
+      });
+      window.addEventListener('openai:set_globals', event => {
+        if (event.detail?.globals?.widgetState) { restore(event.detail.globals.widgetState); render(); }
+      });
+      render();
+      if (globalThis.Tweak) {
+        const design = { spacing:'舒適' };
+        const tweak = new Tweak({ container:root, onChange:() => root.style.setProperty('--ls-gap',design.spacing === '精簡' ? '10px' : '16px') });
+        tweak.addSelect(design,'spacing',{ label:'設定欄位間距', options:['舒適','精簡'] });
+      }
+    })();
+  </script>
+</div>
