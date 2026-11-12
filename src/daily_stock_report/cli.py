@@ -9,10 +9,11 @@ import sys
 
 from .demo import demo_snapshot
 from .market_data.fetch import DataSourceError, fetch_sample
-from .market_data.importer import build_research_snapshot
+from .market_data.importer import build_research_low_input, build_research_snapshot
 from .models import SnapshotValidationError
 from .screen import report_to_dict, screen
 from .snapshot import load_snapshot, parse_snapshot
+from .swings import SwingConfigurationError, compare_swing_lows
 
 
 def _date_argument(value):
@@ -57,8 +58,25 @@ def main(argv=None) -> int:
     normalize.add_argument("--rs-operator", choices=(">", ">="), default=">")
     normalize.add_argument("--no-sma", action="store_true")
     normalize.add_argument("--rs-line", choices=("at_high", "breakout"))
+    swing = commands.add_parser("swing-research", help="Compare two daily swing lows with explicit research rules")
+    swing.add_argument("directory", type=Path)
+    swing.add_argument("--market", choices=("TW", "US"), required=True)
+    swing.add_argument("--benchmark", required=True)
+    swing.add_argument("--first", type=_date_argument, required=True)
+    swing.add_argument("--second", type=_date_argument, required=True)
+    swing.add_argument("--left", type=int, required=True)
+    swing.add_argument("--right", type=int, required=True)
+    swing.add_argument("--radius", type=int, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "swing-research":
+            source = build_research_low_input(args.directory, args.market)
+            comparison = compare_swing_lows(source.market, source.lows, args.benchmark, args.first, args.second,
+                                           left=args.left, right=args.right, radius=args.radius)
+            _print_json({**comparison, "mode": "local_research", "scope": "declared_snapshot_universe",
+                         "source_snapshot_id": source.snapshot_id, "price_basis": source.quality["price_basis"],
+                         "research_warnings": source.quality["limitations"]})
+            return 0 if comparison["status"] == "complete" else 1
         if args.command == "market-fetch":
             _print_json(fetch_sample(args.directory, args.start, args.end))
             return 0
@@ -80,6 +98,10 @@ def main(argv=None) -> int:
         report = screen(snapshot)
         print(json.dumps(report_to_dict(report), ensure_ascii=False, sort_keys=True, indent=2))
         return 0 if report.status == "complete" else 1
+    except SwingConfigurationError as error:
+        print(json.dumps({"error": "invalid_swing_request", "code": error.code, "message": str(error)},
+                         ensure_ascii=False, sort_keys=True), file=sys.stderr)
+        return 2
     except DataSourceError as error:
         print(json.dumps({"error": "market_data_error", "code": error.code, "message": str(error)},
                          ensure_ascii=False, sort_keys=True), file=sys.stderr)

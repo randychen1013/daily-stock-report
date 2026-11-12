@@ -14,13 +14,21 @@ from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 from .fetch import DataSourceError, ENDPOINT, MAX_RESPONSE_BYTES, SAMPLE_REQUESTS
-from ..models import SnapshotValidationError
+from ..models import Market, SnapshotValidationError
 from ..snapshot import RESEARCH_BASIS, parse_snapshot
 
 
 @dataclass(frozen=True)
 class ResearchImport:
     snapshot: dict
+    quality: dict
+
+
+@dataclass(frozen=True)
+class ResearchLowInput:
+    market: Market
+    lows: dict
+    snapshot_id: str
     quality: dict
 
 
@@ -157,17 +165,7 @@ def _verified_records(directory):
     return manifest_raw, result
 
 
-def build_research_snapshot(directory: Path, filters: dict | None = None) -> ResearchImport:
-    """Read eleven verified raw datasets and return a schema-2 snapshot + quality.
-
-    Unknown listing dates are preserved. First valid observed closes establish
-    only a maturity lower bound; insufficient evidence is rejected, never treated
-    as a recent IPO. Zero prices are omitted and diagnosed without filling gaps.
-    """
-    directory = Path(directory)
-    if directory.is_symlink():
-        _fail("unsafe_path", "The acquisition directory must not be a symbolic link.")
-    manifest_raw, records = _verified_records(directory)
+def _normalize_records(manifest_raw, records, filters):
     if filters is not None and not isinstance(filters, dict):
         _fail("invalid_filters", "Filters must be a complete filter object.")
     filters = ({"rs_threshold": 80, "rs_operator": ">", "sma_enabled": True, "rs_line_mode": None}
@@ -237,3 +235,51 @@ def build_research_snapshot(directory: Path, filters: dict | None = None) -> Res
     except SnapshotValidationError:
         _fail("invalid_snapshot", "The normalized acquisition violates the research snapshot contract.")
     return ResearchImport(snapshot, quality)
+
+
+def _load_records(directory):
+    directory = Path(directory)
+    if directory.is_symlink():
+        _fail("unsafe_path", "The acquisition directory must not be a symbolic link.")
+    return _verified_records(directory)
+
+
+def build_research_snapshot(directory: Path, filters: dict | None = None) -> ResearchImport:
+    """Verify raw data and return a schema-2 snapshot plus quality diagnostics.
+
+    Unknown listing dates remain unknown; observed history is a lower bound.
+    Zero prices are omitted without filling gaps. This function never downloads.
+    """
+    manifest_raw, records = _load_records(directory)
+    return _normalize_records(manifest_raw, records, filters)
+
+
+def build_research_low_input(directory: Path, market: str) -> ResearchLowInput:
+    """Use the same verified acquisition for a market and its daily low prices."""
+    from fractions import Fraction
+    from ..swings import LowBar
+
+    if market not in ("TW", "US"):
+        _fail("unsupported_market", "Select TW or US for the research comparison.")
+    manifest_raw, records = _load_records(directory)
+    imported = _normalize_records(manifest_raw, records, None)
+    snapshot = parse_snapshot(imported.snapshot)
+    selected = next(item for item in snapshot.markets if item.market == market)
+    dataset, low_field, close_field = (("TaiwanStockPrice", "min", "close") if market == "TW"
+                                       else ("USStockPrice", "Low", "Close"))
+    lows, diagnostics = {}, []
+    for instrument in selected.universe:
+        rows, retrieved, _ = records[(dataset, instrument.symbol)]
+        bars, missing = [], []
+        for row in sorted(rows, key=lambda row: row["date"]):
+            low, close = _close(row.get(low_field)), _close(row.get(close_field))
+            if low is None or close is None:
+                missing.append(row["date"])
+                continue
+            if Fraction(Decimal(low)) > Fraction(Decimal(close)):
+                _fail("invalid_ohlc", "A daily low cannot exceed its source close.")
+            bars.append(LowBar(_day(row["date"]), Fraction(Decimal(low)), retrieved))
+        lows[instrument.symbol] = tuple(bars)
+        diagnostics.append({"symbol": instrument.symbol, "valid_lows": len(bars), "missing_low_dates": missing})
+    quality = {**imported.quality, "low_prices": diagnostics}
+    return ResearchLowInput(selected, lows, snapshot.snapshot_id, quality)

@@ -44,6 +44,18 @@ quality = imported.quality
 
 介面與驗證證據見[行情API](specs/004-market-data-pilot/contracts/market-data-api.md)及[實際驗證](specs/004-market-data-pilot/validation.md)。
 
+## 自選低點研究
+
+```sh
+uv run --locked stock-report swing-research data/local/finmind-pilot-20261111 --market US --benchmark QQQ --first 2026-07-29 --second 2026-11-05 --left 2 --right 2 --radius 3
+```
+
+來源目錄請換成你的已下載資料。兩日期、左右確認根數及容許範圍全部必填，沒有自動套用策略預設。
+使用日最低價，個股在各基準日期前後的市場交易日窗口取嚴格低點；固定依最低價、最近、較早選點。
+上例的截至11月11日資料尚不足以完成radius3窗口，退出1並回報等待確認；不把未定當零結果。明示radius2則可完成研究比較。
+純計算API為`daily_stock_report.swings.compare_swing_lows`；來源API為`market_data.build_research_low_input`。
+[規則與介面](specs/005-swing-low-core/contracts/swing-api.md)、[驗證證據](specs/005-swing-low-core/validation.md)。正式策略保存、圖表與App仍待開發。
+
 ## 計算與 API
 
 主 RS 使用從當日回看的 63／126／189／252 交易日累積報酬，原權重 40／20／20／20。
@@ -74,5 +86,5 @@ result = report_to_dict(report)
 `scripts/check.sh` 執行鎖檔同步、行為測試與套件建置。計算與輸入驗證採 TDD，驗收案例涵蓋正常、拒絕與資料不足。
 既有 Python 3.9 環境保留於忽略的 `.venv-python39-backup-20261112/`；新的 `.venv/` 用 3.14.10。
 
-尚待完成：低點判定／選點、正式行情與授權、帳號及唯讀分享、設定預覽保存、網頁／Android、同步圖表、Gmail／Notion／LINE、遠端 CI/CD 與手機測試／正式環境。
+尚待完成：低點正式策略與設定介面、正式行情與授權、帳號及唯讀分享、設定預覽保存、網頁／Android、同步圖表、Gmail／Notion／LINE、遠端 CI/CD 與手機測試／正式環境。
 完整需求見 [需求摘要](docs/requirements-summary.md)，開發原則見 [constitution](.specify/memory/constitution.md)。
