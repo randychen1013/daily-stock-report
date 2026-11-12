@@ -28,7 +28,8 @@ class Session:
 class Instrument:
     symbol: str
     kind: str
-    listed_on: date
+    listed_on: date | None
+    history_start: date | None = None
 
 
 @dataclass(frozen=True)
@@ -84,8 +85,14 @@ class Market:
         return None
 
     def history(self, symbol: str) -> int:
+        instrument = self.instrument(symbol)
+        start = (instrument.history_start if self.history_is_lower_bound(symbol)
+                 else instrument.listed_on)
+        return len(self.sessions) - next(i for i, s in enumerate(self.sessions) if s.date == start)
+
+    def history_is_lower_bound(self, symbol: str) -> bool:
         listed = self.instrument(symbol).listed_on
-        return len(self.sessions) - next(i for i, s in enumerate(self.sessions) if s.date == listed)
+        return listed is None or listed < self.sessions[0].date
 
 
 @dataclass(frozen=True)
@@ -138,7 +145,7 @@ class ConditionResult:
 class SecurityResult:
     symbol: str
     kind: str
-    listed_on: date
+    listed_on: date | None
     history_sessions: int
     short_history: bool
     periods: tuple[int, ...]
@@ -151,6 +158,8 @@ class SecurityResult:
     reason_codes: tuple[str, ...]
     conditions: tuple[ConditionResult, ...]
     matches: bool | None
+    history_start: date | None = None
+    history_sessions_is_lower_bound: bool = False
 
 
 @dataclass(frozen=True)

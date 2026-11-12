@@ -12,7 +12,7 @@ source=FinMind、usage=local_noncommercial_research_only、status=complete/incom
 
 ## ResearchImport
 
-snapshot為可由parse_snapshot驗證的字典；quality為來源指紋、口徑警語、無效價格及日曆方法等診斷。零價格視為無價：不放入series，保留品質紀錄，交由核心gate檢查是否必要。負數或非法數值拒絕。不得靜默重複、截斷超界日期或填值。
+snapshot為可由parse_snapshot驗證的字典；quality為來源指紋、口徑警語、無效價格及日曆方法等診斷。美股日曆取固定五份回應日期聯集，保留單一基準漏日給完整性gate；共同漏日仍無法獨立識別。零價格視為無價：不放入series，保留品質紀錄，交由核心gate檢查是否必要。負數或非法數值拒絕。不得靜默重複、截斷超界日期或填值。
 
 ## ResearchReport 2
 

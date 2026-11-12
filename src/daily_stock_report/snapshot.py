@@ -14,8 +14,10 @@ from .models import (
 )
 
 SCHEMA = "1"
+RESEARCH_SCHEMA = "2"
 RULE = "partial-rs-v1"
 BASIS = "split-adjusted-price-v1"
+RESEARCH_BASIS = "provider-close-unverified-v1"
 
 
 def _fail(code, path, message):
@@ -109,7 +111,7 @@ def _filters(value, path):
     return Filters(threshold, operator, obj["sma_enabled"], mode)
 
 
-def _market(value, path, cutoff, basis, rule):
+def _market(value, path, cutoff, basis, rule, schema):
     obj = _object(value, ("market", "as_of", "calendar_id", "calendar_version", "universe_id",
                          "universe_version", "sessions", "universe", "series", "benchmark", "filters"), path)
     name = _choice(obj["market"], ("TW", "US"), path + ".market", "unsupported_configuration")
@@ -133,17 +135,29 @@ def _market(value, path, cutoff, basis, rule):
     universe = {}
     for i, item in enumerate(_list(obj["universe"], path + ".universe")):
         p = f"{path}.universe[{i}]"
-        row = _object(item, ("symbol", "kind", "listed_on"), p)
+        keys = ("symbol", "kind", "listed_on")
+        row = _object(item, keys + (("history_start",) if schema == RESEARCH_SCHEMA else ()), p)
         symbol = _string(row["symbol"], p + ".symbol")
         kind = _choice(row["kind"], ("common_stock", "adr", "reit", "etf", "index"), p + ".kind", "unsupported_configuration")
-        listed = _date(row["listed_on"], p + ".listed_on")
+        listed = (None if schema == RESEARCH_SCHEMA and row["listed_on"] is None
+                  else _date(row["listed_on"], p + ".listed_on"))
+        history_start = (None if row.get("history_start") is None
+                         else _date(row["history_start"], p + ".history_start"))
         if symbol in universe:
             _fail("duplicate", p + ".symbol", "Duplicate instrument")
         if name == "TW" and kind in ("adr", "reit"):
             _fail("unsupported_configuration", p + ".kind", "Asset type is not supported in this market")
-        if listed not in calendar:
+        if history_start is not None:
+            if history_start not in calendar or (listed is not None and history_start < listed):
+                _fail("invalid_reference", p + ".history_start", "Observation start must be a declared post-listing session")
+        lower_bound = schema == RESEARCH_SCHEMA and (listed is None or listed < sessions[0].date)
+        if lower_bound:
+            if history_start is None or sum(s.date >= history_start for s in sessions) < 253:
+                _fail("unsupported_configuration", p + ".history_start",
+                      "Unknown or pre-calendar listing requires at least 253 observed market sessions")
+        elif listed not in calendar:
             _fail("invalid_reference", p + ".listed_on", "Listing date must be a declared market session")
-        universe[symbol] = Instrument(symbol, kind, listed)
+        universe[symbol] = Instrument(symbol, kind, listed, history_start)
     benchmark = obj["benchmark"]
     if benchmark is not None:
         _string(benchmark, path + ".benchmark")
@@ -169,7 +183,10 @@ def _market(value, path, cutoff, basis, rule):
             day = _date(bar["date"], b + ".date")
             available = _timestamp(bar["available_at"], b + ".available_at")
             close = _price(bar["close"], b + ".close")
-            if day not in calendar or day < universe[symbol].listed_on:
+            instrument = universe[symbol]
+            start = (instrument.history_start if instrument.listed_on is None
+                     or instrument.listed_on < sessions[0].date else instrument.listed_on)
+            if day not in calendar or day < start:
                 _fail("invalid_reference", b + ".date", "Price must belong to a post-listing market session")
             if bars and day <= bars[-1].date:
                 _fail("duplicate" if day == bars[-1].date else "invalid_value", b + ".date", "Bars must be unique and increasing")
@@ -186,14 +203,17 @@ def _market(value, path, cutoff, basis, rule):
 def parse_snapshot(mapping: Mapping[str, object]) -> Snapshot:
     obj = _object(mapping, ("schema_version", "snapshot_id", "is_demo", "price_basis",
                             "rule_version", "cutoff", "markets"), "$")
-    schema = _choice(obj["schema_version"], (SCHEMA,), "$.schema_version", "unsupported_version")
+    schema = _choice(obj["schema_version"], (SCHEMA, RESEARCH_SCHEMA), "$.schema_version", "unsupported_version")
     rule = _choice(obj["rule_version"], (RULE,), "$.rule_version", "unsupported_version")
-    basis = _choice(obj["price_basis"], (BASIS,), "$.price_basis", "unsupported_version")
+    if schema == RESEARCH_SCHEMA and obj["price_basis"] == BASIS:
+        _fail("unsupported_version", "$.schema_version", "Research schema requires its explicit unverified price basis")
+    basis = _choice(obj["price_basis"], (RESEARCH_BASIS if schema == RESEARCH_SCHEMA else BASIS,),
+                    "$.price_basis", "unsupported_version")
     identifier = _string(obj["snapshot_id"], "$.snapshot_id")
     if type(obj["is_demo"]) is not bool:
         _fail("invalid_type", "$.is_demo", "Expected a boolean")
     cutoff = _timestamp(obj["cutoff"], "$.cutoff")
-    markets = tuple(_market(value, f"markets[{i}]", cutoff, basis, rule)
+    markets = tuple(_market(value, f"markets[{i}]", cutoff, basis, rule, schema)
                     for i, value in enumerate(_list(obj["markets"], "$.markets")))
     if not 1 <= len(markets) <= 2:
         _fail("invalid_value", "$.markets", "Expected one or two markets")

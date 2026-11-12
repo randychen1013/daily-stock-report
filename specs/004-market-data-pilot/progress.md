@@ -23,3 +23,12 @@
 - 研究schema2的17項新測試及187項既有測試由實作代理跑過共204項；schema1契約保持。這不是正式行情調整或全市場驗證。
 - 已啟動可重用下載器的真實網路整合（新目錄data/local/finmind-pilot-20261111），完成與否以manifest及validation.md核對，不以前次探測充當本次下載成功。
 - B開始前重新評估：匯入器、CLI、來源與核心已有明確邊界，可在本輪完成整合；精確token／代理剩餘額仍不可見，預留全回歸、文件及Git收尾，後續擴張另分階段。
+
+## B／C：整合完成與恢復
+
+- 匯入器33項、CLI12項測試通過；EGM單次fresh-context readiness發現US單一基準日曆缺漏問題，已修正聯集日曆並加回歸，詳見review.md。
+- 可重用下載器真實取得11份共5,029列；schema2匯入與報告各兩次相同，詳見validation.md。資料及產物在data/local/被忽略，沒有進Git。
+- 最終品質腳本271項全部通過，sdist／wheel建置完成，乾淨wheel環境從專案外執行真實匯入／品質／screen與demo通過。
+- 本輪資源保留策略有效；仍無精確額度資料，接續階段需重新評估，不以此研究樣本代替全市場或正式授權驗證。
+- 恢復命令：`uv run --locked stock-report market-import data/local/finmind-pilot-20261111`；`uv run --locked stock-report screen data/local/research-output-20261111/snapshot.json`；全驗證`sh scripts/check.sh`。
+- 分支feat/market-data-pilot；設計14b5495、下載器0894e1e。匯入與最終驗證的提交以`git log`核對，完成檢查後FF合併main。下一個獨立增量為可配置的swing-low比較核心；先明示參數，不冒充使用者已批准預設。

@@ -69,6 +69,7 @@ def _screen_market(market):
             score.score_status != "excluded_asset" and score.history_sessions < 253,
             score.periods, score.weights, score.raw, score.sorting_score, rating,
             score.score_status, ranking_status, tuple(sorted(reasons)), conditions, match,
+            instrument.history_start, market.history_is_lower_bound(symbol),
         ))
     matched = None if incomplete else tuple(result.symbol for result in results if result.matches is True)
     counts = Counts(
@@ -95,7 +96,9 @@ def screen(snapshot: Snapshot) -> Report:
     markets = tuple(_screen_market(market) for market in sorted(snapshot.markets, key=lambda m: m.market))
     return Report(
         snapshot.schema_version, snapshot.snapshot_id, snapshot.is_demo, snapshot.price_basis,
-        snapshot.rule_version, snapshot.cutoff, "offline_validation", "declared_snapshot_universe",
+        snapshot.rule_version, snapshot.cutoff,
+        "local_research" if snapshot.schema_version == "2" else "offline_validation",
+        "declared_snapshot_universe",
         "incomplete" if any(market.status == "incomplete" for market in markets) else "complete", markets,
     )
 
@@ -114,4 +117,15 @@ def _json_value(value):
 
 
 def report_to_dict(report: Report) -> dict[str, object]:
-    return _json_value(report)
+    result = _json_value(report)
+    if report.schema_version == "2":
+        result["research_warnings"] = [
+            "sample_universe_not_marketwide", "provider_price_adjustments_unverified",
+            "calendars_not_independently_verified", "retrieval_time_not_historical_availability",
+        ]
+    else:
+        for market in result["markets"]:
+            for security in market["securities"]:
+                del security["history_start"]
+                del security["history_sessions_is_lower_bound"]
+    return result

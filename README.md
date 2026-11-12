@@ -1,7 +1,7 @@
 # Daily Stock Report
 
-台股與美股選股專案。第一個可執行增量是**離線計算核心**，以明示虛構資料驗證主 RS、RS 線與均線條件。
-這不是完整日用產品，示例不是行情或投資推薦。
+台股與美股選股專案。已有**離線計算核心**及**真實行情研究匯入**，驗證主 RS、RS 線與均線條件。
+目前可下載小批量真實資料、離線重跑；完整日用產品仍在開發，示例不是投資推薦。
 
 ## 開始使用
 
@@ -19,6 +19,31 @@ sh scripts/check.sh
 `demo --snapshot` 可查看完整輸入；`screen` 只讀指定本機 JSON，不下載、不修改資料、不發通知。
 正常完成含零結果 exit 0，資料不完整 exit 1，格式／設定錯誤 exit 2。報告 stdout、錯誤 stderr。
 
+## 真實行情研究
+
+```sh
+uv run --locked stock-report market-fetch data/local/finmind-sample --start 2025-01-01 --end 2026-11-11
+uv run --locked stock-report market-import data/local/finmind-sample > /tmp/stock-report-real.json
+uv run --locked stock-report market-import data/local/finmind-sample --quality
+uv run --locked stock-report screen /tmp/stock-report-real.json
+```
+
+下載約兩分鐘加網路延遲，固定11請求、無金鑰、不覆寫既有目錄。後續匯入與篩選不連網。
+來源為FinMind：TW四股及TAIEX、US三股與QQQ／S&P500，另取台股交易日曆。原始回應、取得時間及SHA256留在忽略的`data/local/`。
+這是**本機非商業研究樣本**，RS僅在樣本內排名，價格調整口徑未核實，不是全市場正式選股；商用／分享授權仍需確認。
+研究格式schema2與既有schema1隔離；每份研究報告明示口徑、日曆及取得時間限制。IPO未知時保留null，觀測期至少253個交易日才可採完整公式；不把下載首日當上市日。
+零價保留診斷、不補值，必要區間缺漏仍阻擋受影響市場。
+
+```python
+from daily_stock_report.market_data import fetch_sample, build_research_snapshot
+
+imported = build_research_snapshot("data/local/finmind-sample")
+snapshot_dict = imported.snapshot
+quality = imported.quality
+```
+
+介面與驗證證據見[行情API](specs/004-market-data-pilot/contracts/market-data-api.md)及[實際驗證](specs/004-market-data-pilot/validation.md)。
+
 ## 計算與 API
 
 主 RS 使用從當日回看的 63／126／189／252 交易日累積報酬，原權重 40／20／20／20。
@@ -28,7 +53,8 @@ sh scripts/check.sh
 
 RS 線為股票／同市場基準，252 個交易日比值可選觸及前高或嚴格突破。
 均線條件為 `close > SMA50 > SMA150 > SMA200`；不足／不符合／關閉分開呈現。
-採拆股等股本事件調整的價格報酬，現金股利不再投入；快照宣告口徑，核心不驗證供應商調整因子。
+正式schema1採拆股等股本事件調整的價格報酬，現金股利不再投入；快照宣告口徑，核心不驗證供應商調整因子。
+研究schema2使用`provider-close-unverified-v1`，不能宣稱符合上述正式價格口徑。
 
 ```python
 from daily_stock_report import load_snapshot, screen, report_to_dict

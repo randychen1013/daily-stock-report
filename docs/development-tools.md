@@ -1,7 +1,7 @@
 開發工具安裝紀錄
 ================
 
-已於 2026-11-11（Asia/Taipei）完成工具安裝。後續已建立[現行原則 v1.2.0](../.specify/memory/constitution.md)、001／002 規格，以及 [003 計畫與任務](../specs/003-offline-screening-core/plan.md)。2026-11-12 完成[離線核心](../README.md)的187項測試、品質腳本、build及wheel乾淨安裝驗證。
+已於 2026-11-11（Asia/Taipei）完成工具安裝。後續已建立[現行原則 v1.2.0](../.specify/memory/constitution.md)、001／002 規格，以及 [003 計畫與任務](../specs/003-offline-screening-core/plan.md)。2026-11-12先完成離線核心187項測試，後續[真實行情研究增量](../README.md)累計271項測試；來源、匯入與研究格式採獨立模組。品質腳本、build及wheel乾淨安裝驗證見[004紀錄](../specs/004-market-data-pilot/validation.md)。
 
 | 工具 | 版本 | 安裝位置／用途 |
 | --- | --- | --- |
