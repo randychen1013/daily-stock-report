@@ -43,6 +43,6 @@ CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/q
 
 010操作與版本／日期邊界見[quickstart](../specs/010-saved-screening-runs/quickstart.md)。資料仍固定到2026-11-11，手動／批次更新不會自動下載新行情。
 
-011預覽見[quickstart](../specs/011-notification-report-previews/quickstart.md)。Notion每日結構與LINE私訊／群組為非阻塞詢問；尚未提供實際收件目的地，純預覽不會投遞。
+011預覽見[quickstart](../specs/011-notification-report-previews/quickstart.md)。Notion已確認每日新頁面內含完整股票表格，LINE第一版私訊與群組都要；尚未提供實際收件目的地，純預覽不會投遞。
 
 012純政策見[quickstart](../specs/012-delivery-readiness-policy/quickstart.md)。不能將data_ready或provider accepted當已收到通知。外部目的地／日曆／連結與worker仍待接。
