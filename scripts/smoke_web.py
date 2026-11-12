@@ -202,7 +202,17 @@ def main():
         fields = {'csrfmiddlewaretoken': Page(line_page).token('/logout/'), 'kind': 'user'}
         code, _, unavailable = request(client, '/connections/line/requests/', fields)
         assert code == 409 and 'LINE 尚未設定' in unavailable
+        code, _, private_links = request(client, '/api/v1/line/connections/')
+        link_data = json.loads(private_links)
+        assert code == 200 and link_data['api_version'] == '1' and link_data['page_size'] == 25
+        assert all(set(row) == {'id', 'kind', 'state', 'target_suffix', 'created_at', 'revoked_at'} for row in link_data['results'])
+        code, _, no_token = request(client, '/api/v1/line/requests/', json_value={'kind': 'user'})
+        assert code == 403 and json.loads(no_token)['error']['code'] == 'csrf_failed'
+        code, _, disabled = request(client, '/api/v1/line/requests/', json_value={'kind': 'user'},
+                                    csrf_token=fields['csrfmiddlewaretoken'])
+        assert code == 409 and json.loads(disabled)['error']['code'] == 'line_not_configured'
     assert '/login/' in request(session(), '/connections/line/')[1]
+    assert request(session(), '/api/v1/line/connections/')[0] == 401
     assert request(session(), '/integrations/line/webhook/')[0] == 405
     assert request(session(), '/integrations/line/webhook/', json_value={'events': []})[0] == 503
     for client in (owner, friend):
@@ -219,7 +229,8 @@ def main():
                              "api_json_csrf", "api_preview_confirm_update", "api_private_preview",
                              "api_run_reuse", "api_foreign_run_403", "api_build_metadata",
                              "private_line_page", "line_form_csrf", "line_channel_disabled",
-                             "anonymous_line_redirect", "line_callback_disabled_503"])
+                             "anonymous_line_redirect", "line_callback_disabled_503",
+                             "private_line_api_v1", "line_api_csrf", "line_api_disabled_409"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

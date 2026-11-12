@@ -21,7 +21,8 @@
 - 017：私有一次性LINE intent／hash／TTL／限流、owner查詢取消、待確認候選與持久receipt；group比對已驗個人actor，不啟用identity。
 - 018：本人現行密碼確認／撤銷、持久五次失敗鎖定、receipt重查、私人connection、個人撤銷連帶群組；尚未HTTP流程。
 - 019：LINE私人管理網頁／一次性指令／密碼確認撤銷，以及唯一CSRF豁免的rawsigned callback端點；尚未公開部署或真實LINE驗收。
-- Python3.14.10，uv鎖檔；1274 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 020：7個私人LINE v1 API，session＋CSRF、一次性ticket與遮蔽DTO、JSON／分頁共用helper；非原生App。
+- Python3.14.10，uv鎖檔；1404 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -46,7 +47,7 @@ sh scripts/check.sh
 
 CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/quickstart.md)。遠端網址非阻塞詢問中，未自行建立／發布；不等待例行繼續指令。
 
-009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session52027；停止／重啟前核對本次程序，避免影響其他工作。
+009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session95637；停止／重啟前核對本次程序，避免影響其他工作。
 
 010操作與版本／日期邊界見[quickstart](../specs/010-saved-screening-runs/quickstart.md)。資料仍固定到2026-11-11，手動／批次更新不會自動下載新行情。
 
@@ -68,4 +69,6 @@ LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.m
 
 018服務見[quickstart](../specs/018-line-confirmation-core/quickstart.md)。0004已套用，錯誤計數durable，不能放在caller atomic裡。HTTP／UI已在019接入。
 
-019操作見[quickstart](../specs/019-line-management-web/quickstart.md)，本機可登入開啟/connections/line/，目前依尚無帳號顯示未配置，不能當真實LINE已接通。callback path已有，外部HTTPS仍待部署。下一單位私人v1 API。
+019操作見[quickstart](../specs/019-line-management-web/quickstart.md)，本機可登入開啟/connections/line/，目前依尚無帳號顯示未配置，不能當真實LINE已接通。callback path已有，外部HTTPS仍待部署。私人v1 API已於020接入。
+
+020 API與helper見[quickstart](../specs/020-private-line-api/quickstart.md)，1404 Python＋9前端與兩套HTTP通過。下一單位LINE unfollow／leave lifecycle，避免未來發送忽略失效狀態；實際channel／HTTPS仍未配置。

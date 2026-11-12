@@ -1,8 +1,15 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
-from . import chart_views, views, run_views, report_views, api_views, api_write_views, line_views, line_webhook_view
+from . import chart_views, views, run_views, report_views, api_views, api_write_views, api_line_views, line_views, line_webhook_view
 
 urlpatterns = [
+    path('api/v1/line/connections/', api_line_views.connections, name='api-line-connections'),
+    path('api/v1/line/connections/<str:connection_id>/', api_line_views.connection_detail, name='api-line-connection'),
+    path('api/v1/line/connections/<str:connection_id>/revoke/', api_line_views.connection_revoke, name='api-line-connection-revoke'),
+    path('api/v1/line/requests/', api_line_views.request_create, name='api-line-request-create'),
+    path('api/v1/line/requests/<str:intent_id>/', api_line_views.request_detail, name='api-line-request'),
+    path('api/v1/line/requests/<str:intent_id>/cancel/', api_line_views.request_cancel, name='api-line-request-cancel'),
+    path('api/v1/line/requests/<str:intent_id>/confirm/', api_line_views.request_confirm, name='api-line-request-confirm'),
     path('connections/line/', line_views.connections, name='line-connections'),
     path('connections/line/requests/', line_views.intent_create, name='line-intent-create'),
     path('connections/line/requests/<str:intent_id>/', line_views.intent_detail, name='line-intent-detail'),
