@@ -6,3 +6,6 @@
 若資源不足先完成共用JSON/CSRF與preview流程，保留未完成run路徑，不把原生App／真實通知標完成。
 
 完成112新增／875 Python＋9前端、check／migration／build／兩套JSON HTTP與獨立只讀審查。8765 session89003。當前沒有額外必要確認；外部帳號／母頁／LINE目標／remote仍未配置。下一單位可先補RS空期間顯示修正，再做LINE私訊／群組的私有綁定基礎或通知連接模型；需先資源／安全契約評估，不以mock冒充真實服務接通。
+
+後續小修正預估：只改result.html短歷史空期間標籤，不改運算／API，工作量小，保留既有HTML回歸與diff／Git收尾；不新增鏡像條件測試。精確quota仍不可讀。
+修正完成：只有short_history且periods非空才稱權重歸一化；空期間明示尚無完整RS期間。54項既有HTML／run／report回歸通過，未改公式或新增測試檔。
