@@ -48,3 +48,6 @@ if not STATIC_ROOT.is_absolute():
     raise ImproperlyConfigured("Deployment static path must be absolute.")
 SESSION_COOKIE_NAME = f"stock_report_{DEPLOYMENT_ENVIRONMENT}_session"
 CSRF_COOKIE_NAME = f"stock_report_{DEPLOYMENT_ENVIRONMENT}_csrf"
+
+LINE_CHANNEL_SECRET = os.environ.get('STOCK_REPORT_LINE_CHANNEL_SECRET')
+LINE_BOT_USER_ID = os.environ.get('STOCK_REPORT_LINE_BOT_USER_ID')

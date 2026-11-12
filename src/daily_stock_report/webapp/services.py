@@ -128,7 +128,8 @@ def create_preview(user, *, strategy_id=None, name, config, expected_revision=No
 
 def retryable_database_error(error):
     cause = error.__cause__
-    return (getattr(cause, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    sqlite_code = getattr(cause, "sqlite_errorcode", None)
+    return ((isinstance(sqlite_code, int) and (sqlite_code & 0xFF) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED))
             or getattr(cause, "sqlstate", None) in ("40001", "40P01"))
 
 

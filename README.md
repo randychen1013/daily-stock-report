@@ -63,6 +63,9 @@ Notion格式依確認需求為每日新頁面內含完整股票表格，長清�
 LINE接收邊界另有純驗證API：原bytes驗簽後才解析私訊／群組綁定命令，事件不可變且不輸出敏感repr。
 [驗證與後續綁定邊界](specs/016-line-webhook-verification/quickstart.md)。尚無公開webhook或真實會員綁定，驗簽成功不代表同意收件。
 
+私有綁定核心已加入一次性碼雜湊／過期／限流、本人查詢與取消、待確認候選及持久事件去重；群組需核對已驗個人身份。
+[服務與邊界](specs/017-private-line-link-intents/quickstart.md)。尚未啟用收件目的地或新增callback；[LINE帳號準備](docs/integrations/line-setup.md)可於之後依步驟完成。
+
 ## 上下同步K線
 
 登入後從「同步圖表」或股票連結進入：上方標的、下方自選基準，共用市場日期及水平視窗。

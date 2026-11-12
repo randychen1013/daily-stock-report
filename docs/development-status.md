@@ -1,6 +1,6 @@
 # 開發接續索引
 
-更新2026-11-12；目前可執行的是本機研究套件與成員設定網頁，完整日用產品尚未完成。
+更新2026-11-13；目前可執行的是本機研究套件與成員設定網頁，完整日用產品尚未完成。
 
 ## 已驗證基線
 
@@ -18,7 +18,8 @@
 - 014：Notion每日頁面／完整股票表格的目的地無關計畫與預覽，結構化Report；未連接實際母頁或投遞。
 - 015：owner-only JSON預覽／確認／run，session＋CSRF、嚴格JSON與安全錯誤、共用serializer及app版本metadata。
 - 016：LINE原bytes簽章／嚴格JSON／私訊與群組精確綁定事件純驗證，尚無公開webhook或connection啟用。
-- Python3.14.10，uv鎖檔；1010 Python全回歸＋9前端，另官方向量後136個LINE子集合通過，現1011 Python案例已驗；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 017：私有一次性LINE intent／hash／TTL／限流、owner查詢取消、待確認候選與持久receipt；group比對已驗個人actor，不啟用identity。
+- Python3.14.10，uv鎖檔；1110 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -43,7 +44,7 @@ sh scripts/check.sh
 
 CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/quickstart.md)。遠端網址非阻塞詢問中，未自行建立／發布；不等待例行繼續指令。
 
-009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session89003；停止／重啟前核對本次程序，避免影響其他工作。
+009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session99687；停止／重啟前核對本次程序，避免影響其他工作。
 
 010操作與版本／日期邊界見[quickstart](../specs/010-saved-screening-runs/quickstart.md)。資料仍固定到2026-11-11，手動／批次更新不會自動下載新行情。
 
@@ -57,6 +58,8 @@ CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/q
 
 015寫入API見[quickstart](../specs/015-member-write-api/quickstart.md)，所有寫入走現有owner／active／CAS服務；私人preview僅owner。讀取／寫入皆本機可驗，沒有因此完成手機App／正式行情／外部通知。
 
-016純LINE驗證見[quickstart](../specs/016-line-webhook-verification/quickstart.md)。下一步私有intent與持久去重，不將驗簽當member授權；仍無外部通知或公開部署。
+016純LINE驗證見[quickstart](../specs/016-line-webhook-verification/quickstart.md)。私有intent與持久去重已在017交付，不將驗簽當member授權；仍無外部通知或公開部署。
 
 LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.md)可先準備測試帳號／頻道，真正callback URL待部署與私有綁定確認流程完成。
+
+017操作見[quickstart](../specs/017-private-line-link-intents/quickstart.md)。目前candidate仍須後續本人密碼再次驗證／確認；沒有公開LINE callback或真實綁定。0003已套用本機DB，HTTP基線再驗通過。

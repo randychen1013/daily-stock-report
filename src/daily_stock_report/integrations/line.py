@@ -129,11 +129,15 @@ def _binding(event):
         raise LineWebhookError('invalid_event') from None
 
 
-def verify_binding_events(body, signature, *, channel_secret, destination):
+def validate_line_configuration(*, channel_secret, destination):
     if (not isinstance(channel_secret, str) or not 16 <= len(channel_secret) <= 512
             or any(ord(c) < 33 or ord(c) > 126 for c in channel_secret)
             or not isinstance(destination, str) or _DESTINATION.fullmatch(destination) is None):
         raise LineWebhookError('not_configured')
+
+
+def verify_binding_events(body, signature, *, channel_secret, destination):
+    validate_line_configuration(channel_secret=channel_secret, destination=destination)
     if type(body) is not bytes:
         raise LineWebhookError('invalid_payload')
     if len(body) > _MAX_BODY:

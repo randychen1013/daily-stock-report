@@ -29,3 +29,6 @@ CSRF_COOKIE_NAME = "stock_report_dev_csrf"
 STOCK_REPORT_SOURCE = os.environ.get("STOCK_REPORT_SOURCE", "demo")
 STOCK_REPORT_SAMPLE_DIR = os.environ.get("STOCK_REPORT_SAMPLE_DIR")
 APP_BUILD_REF = os.environ.get("APP_BUILD_REF", "local")
+
+LINE_CHANNEL_SECRET = os.environ.get('STOCK_REPORT_LINE_CHANNEL_SECRET')
+LINE_BOT_USER_ID = os.environ.get('STOCK_REPORT_LINE_BOT_USER_ID')

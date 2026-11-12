@@ -72,3 +72,6 @@ class ScreeningRun(models.Model):
         ordering = ["-created_at", "id"]
         constraints = [models.UniqueConstraint(fields=["revision", "run_day", "result_digest"],
                                                name="unique_screening_run_result")]
+
+# Register provider-specific private models with this app.
+from .line_models import LineIdentity, LineLinkIntent, LineLinkReceipt

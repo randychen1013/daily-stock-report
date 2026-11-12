@@ -67,3 +67,6 @@ DEPLOYMENT_ENVIRONMENT = "development"
 APP_BUILD_REF = "local"
 
 CSRF_FAILURE_VIEW = 'daily_stock_report.webapp.csrf.failure'
+
+LINE_CHANNEL_SECRET = None
+LINE_BOT_USER_ID = None
