@@ -57,6 +57,12 @@ uv run --locked stock-report swing-research data/local/finmind-pilot-20261111 --
 [規則與介面](specs/005-swing-low-core/contracts/swing-api.md)、[驗證證據](specs/005-swing-low-core/validation.md)。正式策略保存、圖表與App仍待開發。
 已確認IPO太晚的股票可排除低點比較，仍留在可計算的部分期間RS排名；來源漏價及未知IPO截短不能冒充這種排除。
 
+## 多條件組合預覽
+
+`daily_stock_report.preview.preview`先保留原市場RS排名，再與可選低點規則交集；原RS／均線及低點原因都保留。
+各市場獨立處理；資料未定時清單為null，個股條件未定另列`unresolved_symbols`。關閉低點不需要Low資料。
+這是Python套件API，沒有新增預覽CLI、設定保存或網頁入口。[操作範例](specs/006-combined-screening-preview/quickstart.md)及[真實驗證](specs/006-combined-screening-preview/validation.md)。
+
 ## 計算與 API
 
 主 RS 使用從當日回看的 63／126／189／252 交易日累積報酬，原權重 40／20／20／20。

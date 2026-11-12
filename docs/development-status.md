@@ -1,0 +1,30 @@
+# 開發接續索引
+
+更新2026-11-12；目前可執行的是本機研究套件，完整日用產品尚未完成。
+
+## 已驗證基線
+
+- 003：離線主RS、部分期間共同排名、SMA、RS線及coverage gate。
+- 004：固定11份FinMind真實回應共5,029列，TW4股／US3股及基準，原始來源與指紋、匯入、研究schema2。
+- 005：日Low的可配置兩低點與模糊窗口，strict-swing-v2；真正已知新股可排除低點比較，仍保留部分RS。
+- 006：同快照交集預覽，保留原排名、逐條件診斷、市場未定及個股未知。
+- Python3.14.10，uv鎖檔；365測試、sdist／wheel、乾淨安裝與真實資料重現通過。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+
+## 不必重做的操作
+
+```sh
+uv run --locked stock-report demo
+uv run --locked stock-report market-import data/local/finmind-pilot-20261111
+uv run --locked stock-report screen data/local/research-output-20261111/snapshot.json
+sh scripts/check.sh
+```
+
+006組合API範例見[quickstart](../specs/006-combined-screening-preview/quickstart.md)；005研究命令見[quickstart](../specs/005-swing-low-core/quickstart.md)。
+真實原始資料及各版結果均在忽略的`data/local/`，不進Git。研究資料截止2026-11-11，不能當成當日已更新；來源調整及授權未正式核實。
+
+## 下一個工作單位
+
+先評估資源，再設計設定保存／預覽確認與後端權限：已登入者可讀其他人的設定／清單，只有本人可修改，不加管理員例外或公開匿名存取。憑證與共享設定分離；做出可測的持久化與權限介面，再接網頁及Android。
+正式母體、企業事件與授權、同步圖表、Gmail／Notion／LINE、測試／正式環境CI/CD及手機試用仍待完成。不得把本機研究或套件測試當成這些成果。
+低點數值仍需由使用者在預覽中明示／確認，沒有自動保存成正式策略；取最低／最近／較早是明示研究選點設計。
+無遠端Git，local commits不是異地備份；不自行發佈或猜測遠端目的地。

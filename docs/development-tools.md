@@ -5,6 +5,8 @@
 
 後續005低點核心與新股資格修正累計344項測試通過，規則strict-swing-v2；實際真實資料及乾淨wheel證據見[005驗證](../specs/005-swing-low-core/validation.md)。
 
+006組合預覽套件累計365項測試及乾淨wheel真實來源API驗證通過，見[006紀錄](../specs/006-combined-screening-preview/validation.md)。
+
 | 工具 | 版本 | 安裝位置／用途 |
 | --- | --- | --- |
 | uv | 0.13.7 | `~/.local/bin/uv`，管理獨立工具環境 |
