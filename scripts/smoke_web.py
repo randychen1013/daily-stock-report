@@ -7,7 +7,8 @@ import json
 import os
 from pathlib import Path
 import stat
-from urllib.error import HTTPError
+import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
 from uuid import uuid4
@@ -68,9 +69,23 @@ def main():
     def login(client, account):
         code, _, text = request(client, "/login/")
         assert code == 200 and "本機開發" in text and "合成示範資料" in text
+        if os.environ.get("APP_BUILD_REF"):
+            assert os.environ["APP_BUILD_REF"] in text
         code, _, text = request(client, "/login/", {"csrfmiddlewaretoken": Page(text).token(),
                                                     "username": account[0], "password": account[1]})
         assert code == 200 and "建立我的設定" in text
+
+    for _ in range(50):
+        try:
+            code, _, text = request(session(), "/login/")
+        except URLError:
+            time.sleep(0.2)
+        else:
+            if code != 200 or "本機開發" not in text or "合成示範資料" not in text:
+                raise RuntimeError("The endpoint is not the expected development demo.")
+            break
+    else:
+        raise RuntimeError("The local smoke server did not become ready.")
 
     owner, friend = session(), session()
     login(owner, accounts[0])

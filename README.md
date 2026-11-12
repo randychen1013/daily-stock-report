@@ -103,6 +103,20 @@ result = report_to_dict(report)
 報告包含母體／日曆／規則版本、逐股期間／權重／狀態與 `matched_symbols`。
 只驗證宣告快照，並不證明真實交易日曆或全市場完整性。缺必要來源資料時，該市場評分與符合清單被阻擋，另一市場可獨立完成。
 
+## 自動檢查流程
+
+`.github/workflows/checks.yml`已定義固定工具版本與最小讀取權限的CI；遠端尚未設定，因此未在GitHub執行。
+本機可跑相同完整檢查及獨立HTTP煙霧流程：
+
+```sh
+sh scripts/check.sh
+smoke_state=$(mktemp -d)
+STOCK_REPORT_STATE_DIR="$smoke_state" STOCK_REPORT_SMOKE_PORT=8766 sh scripts/check_web_http.sh
+```
+
+煙霧只接受新空示範目錄，拒絕覆寫既有DB或使用部署／研究來源；完成自動停止8766測試server，不影響一般8765網頁。
+[驗證與遠端未完成狀態](specs/008-continuous-checks/validation.md)。這尚不是完整CD或公開部署。
+
 ## 測試與後續
 
 `scripts/check.sh` 執行鎖檔同步、行為測試與套件建置。計算與輸入驗證採 TDD，驗收案例涵蓋正常、拒絕與資料不足。

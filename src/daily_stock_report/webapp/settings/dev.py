@@ -28,3 +28,4 @@ SESSION_COOKIE_NAME = "stock_report_dev_session"
 CSRF_COOKIE_NAME = "stock_report_dev_csrf"
 STOCK_REPORT_SOURCE = os.environ.get("STOCK_REPORT_SOURCE", "demo")
 STOCK_REPORT_SAMPLE_DIR = os.environ.get("STOCK_REPORT_SAMPLE_DIR")
+APP_BUILD_REF = os.environ.get("APP_BUILD_REF", "local")
