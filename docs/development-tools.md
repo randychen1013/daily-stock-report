@@ -1,7 +1,7 @@
 開發工具安裝紀錄
 ================
 
-已於 2026-11-11（Asia/Taipei）完成安裝。後續已使用 Spec Kit 建立[專案原則 v1.0.0](../.specify/memory/constitution.md)及[低點設定頁規格草稿](../specs/001-benchmark-low-settings/spec.md)；技術計畫尚未建立。
+已於 2026-11-11（Asia/Taipei）完成安裝。後續已使用 Spec Kit 建立[專案原則 v1.0.0](../.specify/memory/constitution.md)、[低點設定頁規格草稿](../specs/001-benchmark-low-settings/spec.md)及[自訂 RS 與 RS 線規格草稿](../specs/002-relative-strength-filters/spec.md)；技術計畫尚未建立。
 
 | 工具 | 版本 | 安裝位置／用途 |
 | --- | --- | --- |
