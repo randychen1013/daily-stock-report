@@ -1,9 +1,12 @@
 {% extends 'webapp/base.html' %}{% block content %}
 <p class="eyebrow">已保存的設定第 {{ run.revision.revision }} 版 · 通知報表</p>
 <h1>{{ run.revision.name }}</h1>
-<p class="notice">尚未投遞。以下是同一份已保存結果的三種格式預覽；收件帳號、目的地與每日排程尚未連接。</p>
+<p class="notice">尚未投遞。以下是同一份已保存結果的三種預覽；收件帳號、目的地與每日排程尚未連接。</p>
 <p><a href="{% url 'run-detail' run_id=run.pk %}">返回完整執行紀錄</a></p>
-<section class="card"><h2>Gmail</h2><p>主旨：{{ report.subject }}</p><p class="muted">已產生無收件人的 MIME 預覽。{{ gmail_size }} 個 base64url 字元；沒有寄出郵件。</p><pre class="report-text">{{ report.text }}</pre></section>
-<section class="card"><h2>LINE</h2><p class="muted">共 {{ line_count }} 則文字，分 {{ line_batches|length }} 批。長清單完整分段，沒有截斷股票。</p>{% for batch in line_batches %}<h3>第 {{ forloop.counter }} 批</h3>{% for message in batch %}<pre class="report-text">{{ message.text }}</pre>{% endfor %}{% endfor %}</section>
-<section class="card"><h2>Notion</h2><p class="muted">共 {{ notion_count }} 個段落區塊，分 {{ notion_batches|length }} 批。每日表格或資料庫的儲存結構尚待設定。</p>{% for batch in notion_batches %}{% for block in batch %}<pre class="report-text">{{ block.paragraph.rich_text.0.text.content }}</pre>{% endfor %}{% endfor %}</section>
+<section class="card"><h2>Gmail</h2><p>主旨：{{ report.subject }}</p><p class="muted">郵件內文預覽，尚未寄出。</p><pre class="report-text">{{ report.text }}</pre></section>
+<section class="card"><h2>LINE</h2><p class="muted">共 {{ line_count }} 則文字。長清單完整分段，沒有截斷股票；未來可發送至個人私訊與已綁定群組。</p>{% for batch in line_batches %}{% for message in batch %}<pre class="report-text">{{ message.text }}</pre>{% endfor %}{% endfor %}</section>
+<section class="card"><h2>Notion</h2><h3>每日頁面：{{ report.subject }}</h3><p class="muted">每天新增頁面，內含完整股票表格。目前尚未連接 Notion，不會寫入。</p><pre class="report-text">{{ report.introduction }}</pre>
+{% for section in report.sections %}<h3>{% if section.market == 'TW' %}台股{% else %}美股{% endif %} · 行情日 {{ section.as_of }}</h3><div class="table-wrap"><table><thead><tr><th>股票代號</th><th>RS評分</th><th>採用期間（交易日）</th><th>篩選狀態</th></tr></thead><tbody>
+{% for row in section.rows %}<tr><td>{{ row.symbol }}</td><td>{{ row.rs|default_if_none:'—' }}</td><td>{% for period in row.periods %}{{ period }}{% if not forloop.last %}／{% endif %}{% empty %}—{% endfor %}{% if row.periods and row.short_history %}<small>部分期間，權重已歸一化</small>{% endif %}</td><td>{% if row.outcome == 'matched' %}符合{% else %}未定{% endif %}</td></tr>{% empty %}<tr><td colspan="4">{% if section.status == 'incomplete' %}清單未定，不代表0檔{% else %}已確認符合0檔{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% endfor %}</section>
 {% endblock %}

@@ -122,6 +122,7 @@ def main():
     for client in (owner, friend):
         code, _, report_text = request(client, run_url + "notifications/")
         assert code == 200 and all(label in report_text for label in ("Gmail", "LINE", "Notion", "尚未投遞"))
+        assert "每日頁面" in report_text and "篩選狀態" in report_text and report_text.count('<table>') == 2
     assert "/login/" in request(session(), run_url + "notifications/")[1]
     strategy_id = urlsplit(saved_url).path.strip('/').split('/')[-1]
     run_id = urlsplit(run_url).path.strip('/').split('/')[-1]

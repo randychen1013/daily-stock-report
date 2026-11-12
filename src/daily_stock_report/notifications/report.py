@@ -18,9 +18,72 @@ def _label(value, limit=1000):
 
 
 @dataclass(frozen=True)
+class ReportStock:
+    symbol: str
+    rs: int | None
+    periods: tuple[int, ...]
+    short_history: bool
+    outcome: str
+
+    def __post_init__(self):
+        _label(self.symbol, 32)
+        if self.rs is not None and (type(self.rs) is not int or not 1 <= self.rs <= 99):
+            raise ReportError("Invalid RS")
+        if (not isinstance(self.periods, tuple)
+                or any(type(p) is not int or p not in (63, 126, 189, 252) for p in self.periods)
+                or self.periods != tuple(sorted(set(self.periods)))
+                or type(self.short_history) is not bool or self.outcome not in ('matched', 'unresolved')):
+            raise ReportError("Invalid stock report")
+
+
+@dataclass(frozen=True)
+class ReportSection:
+    market: str
+    as_of: str
+    status: str
+    rows: tuple[ReportStock, ...]
+
+    def __post_init__(self):
+        if self.market not in ('TW', 'US') or self.status not in ('complete', 'incomplete'):
+            raise ReportError("Invalid section")
+        try:
+            if date.fromisoformat(self.as_of).isoformat() != self.as_of:
+                raise ReportError("Invalid section date")
+        except (TypeError, ValueError):
+            raise ReportError("Invalid section date") from None
+        if (not isinstance(self.rows, tuple) or any(not isinstance(row, ReportStock) for row in self.rows)
+                or len({row.symbol for row in self.rows}) != len(self.rows)
+                or (self.status == 'incomplete' and self.rows)):
+            raise ReportError("Invalid section rows")
+
+
+def _section_lines(section):
+    name = {'TW': '台股', 'US': '美股'}[section.market]
+    lines = ['', f'{name} · 行情日 {section.as_of}']
+    if section.status == 'incomplete':
+        return lines + ['清單未定：必要資料或低點確認未齊，不代表0檔。']
+    matched = [row for row in section.rows if row.outcome == 'matched']
+    lines.append(f'已確認符合 {len(matched)} 檔')
+    for row in matched:
+        periods = '/'.join(map(str, row.periods)) or '—'
+        lines.append(f"- {row.symbol} · RS {row.rs if row.rs is not None else '—'} · 期間 {periods} 交易日"
+                     + ('（部分期間，權重已歸一化）' if row.periods and row.short_history else ''))
+    unresolved = [row.symbol for row in section.rows if row.outcome == 'unresolved']
+    if unresolved:
+        lines.append('仍未能判斷：' + '、'.join(unresolved) + '；不可當作全部不符合。')
+    return lines
+
+
+def _structured_text(introduction, sections):
+    return introduction + ''.join('\n'.join(_section_lines(section)) + '\n' for section in sections)
+
+
+@dataclass(frozen=True)
 class Report:
     subject: str
     text: str
+    introduction: str = ''
+    sections: tuple[ReportSection, ...] = ()
 
     def __post_init__(self):
         _label(self.subject, 200)
@@ -30,6 +93,13 @@ class Report:
             raise ReportError("Unsafe report text")
         if len(self.text.encode()) > 1024 * 1024:
             raise ReportError("Report exceeds one MiB")
+        if (not isinstance(self.introduction, str) or not isinstance(self.sections, tuple)
+                or any(not isinstance(section, ReportSection) for section in self.sections)
+                or len({section.market for section in self.sections}) != len(self.sections)):
+            raise ReportError("Invalid report structure")
+        if self.introduction or self.sections:
+            if not self.introduction or self.text != _structured_text(self.introduction, self.sections):
+                raise ReportError("Report text conflicts with structure")
 
 
 def _symbols(value):
@@ -80,41 +150,28 @@ def validate_result_provenance(result):
         raise ReportError("Invalid source report") from None
 
 
-def _market_lines(market, base):
-    name = {"TW": "台股", "US": "美股"}[market["market"]]
-    lines = ["", f"{name} · 行情日 {_label(market['as_of'], 10)}"]
-    if market["status"] == "incomplete":
-        if market["matched_symbols"] is not None:
+def _market_section(market, base):
+    if market['status'] == 'incomplete':
+        if market['matched_symbols'] is not None:
             raise ReportError("Incomplete market has final matches")
-        lines.append("清單未定：必要資料或低點確認未齊，不代表0檔。")
-        return lines
-    if market["status"] != "complete":
+        return ReportSection(market['market'], market['as_of'], 'incomplete', ())
+    if market['status'] != 'complete':
         raise ReportError("Invalid market status")
-    matched, unresolved = _symbols(market["matched_symbols"]), _symbols(market["unresolved_symbols"])
-    rows = market["securities"]
-    if not isinstance(rows, list) or len({row["symbol"] for row in rows}) != len(rows):
-        raise ReportError("Invalid result rows")
-    if (set(matched) != {row["symbol"] for row in rows if row["matches"] is True}
-            or set(unresolved) != {row["symbol"] for row in rows if row["matches"] is None}
-            or any(row["matches"] is not None and type(row["matches"]) is not bool for row in rows)):
+    matched, unresolved = _symbols(market['matched_symbols']), _symbols(market['unresolved_symbols'])
+    rows = market['securities']
+    if (set(matched) != {row['symbol'] for row in rows if row['matches'] is True}
+            or set(unresolved) != {row['symbol'] for row in rows if row['matches'] is None}
+            or any(row['matches'] is not None and type(row['matches']) is not bool for row in rows)):
         raise ReportError("Ambiguous result matches")
-    details = {row["symbol"]: row for row in base.get("securities", [])}
-    lines.append(f"已確認符合 {len(matched)} 檔")
-    for symbol in matched:
-        row = details[symbol]
-        rs = row["rs"]
-        if rs is not None and (type(rs) is not int or not 1 <= rs <= 99):
-            raise ReportError("Invalid RS")
-        periods = row["periods"]
-        if (not isinstance(periods, list) or any(type(p) is not int or p not in (63, 126, 189, 252) for p in periods)
-                or periods != sorted(set(periods))):
-            raise ReportError("Invalid RS periods")
-        label = '/'.join(map(str, periods)) or '—'
-        lines.append(f"- {symbol} · RS {rs if rs is not None else '—'} · 期間 {label} 交易日"
-                     + ("（部分期間，權重已歸一化）" if periods and row.get("short_history") else ""))
-    if unresolved:
-        lines.append("仍未能判斷：" + '、'.join(unresolved) + "；不可當作全部不符合。")
-    return lines
+    details = {row['symbol']: row for row in base['securities']}
+    projected = []
+    for symbols, outcome in ((matched, 'matched'), (unresolved, 'unresolved')):
+        for symbol in symbols:
+            row = details[symbol]
+            if not isinstance(row['periods'], list):
+                raise ReportError("Invalid periods")
+            projected.append(ReportStock(symbol, row['rs'], tuple(row['periods']), row.get('short_history', False), outcome))
+    return ReportSection(market['market'], market['as_of'], 'complete', tuple(projected))
 
 
 def build_report(*, run_id, name, revision, run_day, build_ref, result):
@@ -137,7 +194,7 @@ def build_report(*, run_id, name, revision, run_day, build_ref, result):
                  "來源：" + _label(result.get("source_name", "資料來源尚未就緒"))]
         if status == "data_unavailable":
             lines.append("資料未就緒：" + _label(result.get("message", "目前無法確認股票清單。")))
-            return Report(subject, '\n'.join(lines) + '\n')
+            return Report(subject, '\n'.join(lines) + '\n', '\n'.join(lines) + '\n')
         validate_result_provenance(result)
         if type(result["is_demo"]) is not bool or result["preview_version"] != "1":
             raise ReportError("Invalid report source")
@@ -154,9 +211,9 @@ def build_report(*, run_id, name, revision, run_day, build_ref, result):
                 (status == "incomplete") != any(market["status"] == "incomplete" for market in markets)):
             raise ReportError("Invalid markets")
         base = {market["market"]: market for market in result.get("base_report", {}).get("markets", [])}
-        for market in sorted(markets, key=lambda m: m["market"]):
-            lines.extend(_market_lines(market, base.get(market["market"], {})))
-        return Report(subject, '\n'.join(lines) + '\n')
+        sections = tuple(_market_section(market, base[market['market']]) for market in sorted(markets, key=lambda m: m['market']))
+        introduction = '\n'.join(lines) + '\n'
+        return Report(subject, _structured_text(introduction, sections), introduction, sections)
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as error:
         if isinstance(error, ReportError):
             raise

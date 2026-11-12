@@ -50,8 +50,10 @@ uv run --locked stock-report-web runserver 127.0.0.1:8765 --noreload
 ## 三通知報表預覽
 
 從執行紀錄進入「預覽 Gmail／LINE／Notion 報表」，三者使用同一份保存結果與行情日期；長清單完整分段，未就緒不冒充零檔。
-已產生無收件人的MIME、LINE文字與Notion段落格式，**尚未投遞**；帳號連結、每日表格結構、目的地與排程另接。
+已產生無收件人的MIME、LINE文字與Notion每日頁面／完整股票表格計畫，**尚未投遞**；帳號連結、母頁／接收目標與排程另接。
 [純模組與操作](specs/011-notification-report-previews/quickstart.md)、[驗證](specs/011-notification-report-previews/validation.md)。
+
+Notion格式依確認需求為每日新頁面內含完整股票表格，長清單不截斷；[格式與驗證](specs/014-notion-daily-page-plan/quickstart.md)。LINE第一版私訊與群組都要，實際連結仍待完成。
 
 投遞前資料檢查與安全重試為獨立純API：核對TW／US各自預期行情日，正式阻擋demo／research；不確定寫入須核對，不能直接重送。[政策與邊界](specs/012-delivery-readiness-policy/quickstart.md)。目前未接worker或真實投遞。
 

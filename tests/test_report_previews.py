@@ -88,3 +88,18 @@ def test_invalid_but_self_consistently_digested_result_is_rejected(saved, client
     ScreeningRun.objects.filter(pk=run.pk).update(result=result, result_digest=digest)
     client.force_login(owner, backend='django.contrib.auth.backends.ModelBackend')
     assert client.get(reverse('run-notifications', args=[run.pk])).status_code == 409
+
+
+def test_notion_preview_shows_daily_page_and_full_saved_stock_tables(saved, client):
+    owner, _, _, run = saved
+    client.force_login(owner, backend='django.contrib.auth.backends.ModelBackend')
+    response = client.get(reverse('run-notifications', args=[run.pk]))
+    assert response.status_code == 200
+    plan = response.context['notion_plan']
+    assert plan['plan_version'] == '1' and 'parent' not in plan['page']
+    text = response.content.decode()
+    assert '每日頁面' in text and '股票代號' in text and '篩選狀態' in text
+    assert len(plan['tables']) == 2
+    for market in run.result['markets']:
+        section = next(item for item in response.context['report'].sections if item.market == market['market'])
+        assert {row.symbol for row in section.rows if row.outcome == 'matched'} == set(market['matched_symbols'])

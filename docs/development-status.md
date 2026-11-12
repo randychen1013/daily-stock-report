@@ -15,7 +15,8 @@
 - 011：三通知共用完整報表、無目的地格式與登入唯讀預覽，未實際投遞。
 - 012：純投遞資料就緒與安全retry／verify政策，未接worker；獨立審查後補強報表來源／RS／日期拒絕。
 - 013：六個會員唯讀v1 JSON API，HTML／JSON共用同版狀態與report服務；未交付原生App或寫入API。
-- Python3.14.10，uv鎖檔；738 Python＋9前端測試、sdist／wheel、乾淨安裝與真實資料重現通過。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 014：Notion每日頁面／完整股票表格的目的地無關計畫與預覽，結構化Report；未連接實際母頁或投遞。
+- Python3.14.10，uv鎖檔；763 Python＋9前端測試、sdist／wheel、乾淨安裝與真實資料重現通過。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -31,7 +32,7 @@ sh scripts/check.sh
 
 ## 下一個工作單位
 
-設定保存／預覽確認與後端權限已在007交付：已登入者可讀其他人的設定／清單，只有本人可修改，不加管理員例外或公開匿名存取。憑證與共享設定分離。網頁已有可操作入口，自動檢查流程已定義並本機驗證；圖表程式與資料介面已實作，清單更新／執行紀錄已可操作，三通知共用報表預覽已交付，投遞檢查與重試純政策已交付，會員唯讀API已交付，下一步Notion每日頁面／完整表格與LINE雙目的地，Android與寫入API仍待做；正式部署需指定遠端與hosting，不自行發佈。
+設定保存／預覽確認與後端權限已在007交付：已登入者可讀其他人的設定／清單，只有本人可修改，不加管理員例外或公開匿名存取。憑證與共享設定分離。網頁已有可操作入口，自動檢查流程已定義並本機驗證；圖表程式與資料介面已實作，清單更新／執行紀錄已可操作，三通知共用報表預覽已交付，投遞檢查與重試純政策已交付，會員唯讀API已交付，Notion每日頁面／完整表格預覽已交付，下一步JSON設定寫入API；LINE雙目的地連接與Android仍待做；正式部署需指定遠端與hosting，不自行發佈。
 正式母體、企業事件與授權、圖表視覺驗收、Gmail／Notion／LINE、測試／正式環境CI/CD及手機試用仍待完成。不得把本機研究或套件測試當成這些成果。
 低點數值仍需由使用者在預覽中明示／確認，沒有自動保存成正式策略；取最低／最近／較早是明示研究選點設計。
 無遠端Git，local commits不是異地備份；不自行發佈或猜測遠端目的地。
@@ -40,7 +41,7 @@ sh scripts/check.sh
 
 CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/quickstart.md)。遠端網址非阻塞詢問中，未自行建立／發布；不等待例行繼續指令。
 
-009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session59430；停止／重啟前核對本次程序，避免影響其他工作。
+009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session6028；停止／重啟前核對本次程序，避免影響其他工作。
 
 010操作與版本／日期邊界見[quickstart](../specs/010-saved-screening-runs/quickstart.md)。資料仍固定到2026-11-11，手動／批次更新不會自動下載新行情。
 
@@ -49,3 +50,5 @@ CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/q
 012純政策見[quickstart](../specs/012-delivery-readiness-policy/quickstart.md)。不能將data_ready或provider accepted當已收到通知。外部目的地／日曆／連結與worker仍待接。
 
 013會員API見[quickstart](../specs/013-member-read-api/quickstart.md)。操作與結果共用服務，仍只提供同源session讀取。Notion與LINE形式已記錄於[決策](decisions/2026-11-12-notification-destinations.md)。
+
+014每日Notion頁面見[quickstart](../specs/014-notion-daily-page-plan/quickstart.md)。只準備內容／完整表格與分批計畫，不假造遠端id、不實際寫入。
