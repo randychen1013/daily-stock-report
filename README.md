@@ -47,6 +47,8 @@ uv run --locked stock-report-web runserver 127.0.0.1:8765 --noreload
 已產生無收件人的MIME、LINE文字與Notion段落格式，**尚未投遞**；帳號連結、每日表格結構、目的地與排程另接。
 [純模組與操作](specs/011-notification-report-previews/quickstart.md)、[驗證](specs/011-notification-report-previews/validation.md)。
 
+投遞前資料檢查與安全重試為獨立純API：核對TW／US各自預期行情日，正式阻擋demo／research；不確定寫入須核對，不能直接重送。[政策與邊界](specs/012-delivery-readiness-policy/quickstart.md)。目前未接worker或真實投遞。
+
 ## 上下同步K線
 
 登入後從「同步圖表」或股票連結進入：上方標的、下方自選基準，共用市場日期及水平視窗。
