@@ -13,7 +13,7 @@ from fractions import Fraction
 from .models import Market
 
 
-RULE_VERSION = "strict-swing-v1"
+RULE_VERSION = "strict-swing-v2"
 _INCOMPLETE = ("source_incomplete", "pending_confirmation", "insufficient_history")
 
 
@@ -136,7 +136,9 @@ def compare_swing_lows(market: Market, lows: Mapping[str, tuple[LowBar, ...]], b
     All supplied data is structurally validated, including excluded instruments.
     A complete benchmark failure makes stock windows unnecessary. Otherwise any
     missing required evidence or unconfirmed window blocks all market matches.
-    ``history_start`` is observation metadata and never substituted for an IPO.
+    Verified listings too recent for an in-calendar stock window are excluded.
+    Missing calendar warmup still blocks evaluation; ``history_start`` is
+    observation metadata and never substituted for an IPO.
     """
     _, prices = _validate(market, lows, benchmark, first, second, left, right, radius)
     positions = {session.date: index for index, session in enumerate(market.sessions)}
@@ -154,6 +156,7 @@ def compare_swing_lows(market: Market, lows: Mapping[str, tuple[LowBar, ...]], b
         else:
             benchmark_state = "pass"
     complete_benchmark_failure = benchmark_state in ("not_swing_low", "benchmark_not_lower")
+    earliest_stock_session = positions[first] - radius - left
     securities = []
     for instrument in sorted(market.universe, key=lambda item: item.symbol):
         item = {"symbol": instrument.symbol, "state": "excluded", "reason_codes": [],
@@ -165,6 +168,9 @@ def compare_swing_lows(market: Market, lows: Mapping[str, tuple[LowBar, ...]], b
         elif complete_benchmark_failure:
             item.update(state="fail", reason_codes=["benchmark_not_lower" if benchmark_state == "benchmark_not_lower"
                                                    else "benchmark_not_swing_low"])
+        elif (instrument.listed_on is not None and earliest_stock_session >= 0
+              and market.sessions[earliest_stock_session].date < instrument.listed_on):
+            item["reason_codes"] = ["insufficient_listing_history"]
         else:
             windows = tuple(_window(market, prices, instrument.symbol, positions[day], left, right, radius)
                             for day in (first, second))

@@ -55,6 +55,7 @@ uv run --locked stock-report swing-research data/local/finmind-pilot-20261111 --
 上例的截至11月11日資料尚不足以完成radius3窗口，退出1並回報等待確認；不把未定當零結果。明示radius2則可完成研究比較。
 純計算API為`daily_stock_report.swings.compare_swing_lows`；來源API為`market_data.build_research_low_input`。
 [規則與介面](specs/005-swing-low-core/contracts/swing-api.md)、[驗證證據](specs/005-swing-low-core/validation.md)。正式策略保存、圖表與App仍待開發。
+已確認IPO太晚的股票可排除低點比較，仍留在可計算的部分期間RS排名；來源漏價及未知IPO截短不能冒充這種排除。
 
 ## 計算與 API
 

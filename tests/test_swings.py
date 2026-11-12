@@ -48,7 +48,7 @@ def row(result, symbol):
 def test_hand_computed_higher_stock_lows_against_lower_benchmark_lows(scenario):
     case = scenario()
     result = run(case)
-    assert result["rule_version"] == "strict-swing-v1"
+    assert result["rule_version"] == "strict-swing-v2"
     assert result["benchmark_state"] == "pass"
     assert result["status"] == "complete"
     assert result["matched_symbols"] == ["TW_S0"]
@@ -203,16 +203,81 @@ def test_whole_stock_window_needs_left_warmup(scenario):
     assert result["status"] == "incomplete"
 
 
-def test_known_recent_listing_has_insufficient_warmup_not_a_source_failure(scenario):
+def test_known_recent_listing_is_excluded_without_blocking_mature_stock_matches(scenario):
     case = scenario()
     market, lows, first, second, symbols, setter = case
+    setter("TW_S1", 70, 80)
+    setter("TW_S1", 180, 90)
     listing = market.sessions[69].date
     market = replace(market, universe=tuple(replace(instrument, listed_on=listing)
                                            if instrument.symbol == "TW_S0" else instrument
                                            for instrument in market.universe))
     lows["TW_S0"] = tuple(bar for bar in lows["TW_S0"] if bar.date >= listing)
     result = run((market, lows, first, second, symbols, setter))
+    assert result["status"] == "complete"
+    assert row(result, "TW_S0")["state"] == "excluded"
+    assert row(result, "TW_S0")["reason_codes"] == ["insufficient_listing_history"]
+    assert row(result, "TW_S0")["matches"] is False
+    assert result["matched_symbols"] == ["TW_S1"]
+
+
+def test_listing_after_first_center_inside_fuzzy_window_is_still_ineligible(scenario):
+    case = scenario(stock_first=73)
+    market, lows, first, second, symbols, setter = case
+    setter("TW_S1", 70, 80)
+    setter("TW_S1", 180, 90)
+    listing = market.sessions[72].date
+    market = replace(market, universe=tuple(replace(instrument, listed_on=listing)
+                                           if instrument.symbol == "TW_S0" else instrument
+                                           for instrument in market.universe))
+    lows["TW_S0"] = tuple(bar for bar in lows["TW_S0"] if bar.date >= listing)
+    result = run((market, lows, first, second, symbols, setter), left=1, right=1)
+    assert row(result, "TW_S0")["state"] == "excluded"
+    assert row(result, "TW_S0")["reason_codes"] == ["insufficient_listing_history"]
+    assert result["status"] == "complete"
+    assert result["matched_symbols"] == ["TW_S1"]
+
+
+def test_known_precalendar_listing_does_not_resolve_missing_calendar_warmup(scenario):
+    case = scenario(first=2, stock_first=2)
+    market, lows, first, second, symbols, setter = case
+    listing = market.sessions[0].date - timedelta(days=30)
+    market = replace(market, universe=tuple(replace(instrument, listed_on=listing)
+                                           if instrument.symbol == "TW_S0" else instrument
+                                           for instrument in market.universe))
+    result = run((market, lows, first, second, symbols, setter))
     assert row(result, "TW_S0")["state"] == "insufficient_history"
+    assert result["status"] == "incomplete"
+    assert result["matched_symbols"] is None
+
+
+def test_definite_listing_disqualification_does_not_wait_for_future_stock_window(scenario):
+    case = scenario(second=250, stock_second=248)
+    market, lows, first, second, symbols, setter = case
+    listing = market.sessions[69].date
+    market = replace(market, universe=tuple(replace(instrument, listed_on=listing)
+                                           if instrument.symbol == "TW_S0" else instrument
+                                           for instrument in market.universe if instrument.symbol != "TW_S1"))
+    del lows["TW_S1"]
+    lows["TW_S0"] = tuple(bar for bar in lows["TW_S0"] if bar.date >= listing)
+    result = run((market, lows, first, second, symbols, setter))
+    assert result["benchmark_state"] == "pass"
+    assert row(result, "TW_S0")["state"] == "excluded"
+    assert result["status"] == "complete"
+    assert result["matched_symbols"] == []
+
+
+def test_benchmark_with_insufficient_verified_listing_history_still_blocks_market(scenario):
+    case = scenario()
+    market, lows, first, second, symbols, setter = case
+    listing = market.sessions[69].date
+    market = replace(market, universe=tuple(replace(instrument, listed_on=listing)
+                                           if instrument.symbol == "TW_INDEX" else instrument
+                                           for instrument in market.universe))
+    lows["TW_INDEX"] = tuple(bar for bar in lows["TW_INDEX"] if bar.date >= listing)
+    result = run((market, lows, first, second, symbols, setter))
+    assert result["benchmark_state"] == "insufficient_history"
+    assert result["status"] == "incomplete"
     assert result["matched_symbols"] is None
 
 
@@ -226,6 +291,7 @@ def test_observation_start_is_not_substituted_for_an_unknown_ipo(scenario):
     lows["TW_S0"] = tuple(bar for bar in lows["TW_S0"] if bar.date >= observation)
     result = run((market, lows, first, second, symbols, setter))
     assert row(result, "TW_S0")["state"] == "source_incomplete"
+    assert result["status"] == "incomplete"
     assert result["matched_symbols"] is None
 
 

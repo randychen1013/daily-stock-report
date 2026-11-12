@@ -12,3 +12,10 @@
 - 新鮮上下文EGM角色單次readiness未報material finding，詳見review.md；沒有完整協定宣稱。
 - 原始資料與結果只留data/local。恢復：quickstart.md的swing-research命令；全驗證sh scripts/check.sh；實際分支／交付提交以git log核對。檢查及提交成功後FF合併main。
 - 後續優先單位：將RS與低點組合為同一明示設定／預覽結果，保留資料未定狀態；正式行情／母體及授權、帳號設定、網頁／Android／圖表與三通知仍未完成。
+
+## 新股資格修正：啟動評估
+
+起點main0c49625。全市場擴張前發現：真正已知IPO太晚，與來源漏資料都被現行incomplete gate阻擋，可能讓一檔新股卡住所有其他股票。此小型修正預估低至中等，範圍限swings、對應測試及契約文件，保留回歸／build／Git餘裕；精確剩餘額度仍無法讀取。
+修正方向：已確認上市日導致完整低點比較窗不存在時，僅將該股排除比較並說明原因；RS仍遵守既有部分窗口共同排名。未知IPO或來源截短不能套用此排除以掩蓋缺漏；日曆左側不足／右側待確認仍阻擋市場。先驗證邊界再提交。
+
+資格修正完成：核心55項及跨RS／低點整合案例通過，共344項全測試、locked/build及新乾淨wheel驗證通過。規則升strict-swing-v2，舊結果保留，新產物另存v2名稱。分支fix/swing-listing-eligibility；檢查與提交後FF合併main，實際提交見git log。

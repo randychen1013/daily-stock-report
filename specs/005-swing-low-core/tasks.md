@@ -23,3 +23,5 @@
 - [x] T007 執行全回歸、locked/build、乾淨wheel安裝／研究命令，README.md及docs/requirements-summary.md更新實際範圍；記validation及progress，檢查diff並Git提交合併main。
 
 T002→T003；T004可與核心平行，T005依賴公開契約，T006／T007待整合。純核心可先獨立提交，不阻擋既有003／004操作。
+
+- [x] T008 全市場資格修正：swings.py區分已知IPO比較資格與來源缺漏，tests/test_swings.py及tests/test_swing_rs_eligibility.py驗證新股仍參與部分RS而不阻擋其他股低點；規則升v2，更新契約與驗證證據，344項及wheel通過後提交合併。
