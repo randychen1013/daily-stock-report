@@ -11,3 +11,5 @@ HTTP本人及朋友可讀、匿名登入、POST405／未知404、private no-stor
 SpecKit模板與prerequisites通過，無extensions hooks。未執行EGM完整審查；既有代理額度限制由主代理完成。Work瀏覽器控制停用，未做視覺驗收。無實際Gmail／LINE／Notion請求、帳號連結、投遞、排程或雲端部署；第三方API接受與重試另驗。
 
 後續整合修正：新增ensure_ascii=True大小案例先失敗，Notion分批改按escaped JSON保守計數，避免未來預設序列化超500KB。31項純報表／HTTP回歸通過，UTF8與escaped兩種都在上限內。
+
+獨立代理只讀審查重現來源／RS fallback／日期拒絕缺口，新增7個RED案例後修正：必須有base_report與完整row集合、matched原始rs／periods不可缺，內外source／mode／cutoff／日期必須一致。缺RS本身仍允許真實null值，未有完整期間時不聲稱權重已歸一化。非完整EGM五階段流程。

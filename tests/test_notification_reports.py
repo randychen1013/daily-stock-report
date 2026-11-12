@@ -88,10 +88,12 @@ def test_incomplete_market_is_not_presented_as_normal_zero():
 def test_complete_empty_and_unresolved_are_distinguished():
     values = sample()
     for market in values["result"]["markets"]:
-        market.update(matched_symbols=[], unresolved_symbols=["UNKNOWN"], securities=[
-            {"symbol": "UNKNOWN", "matches": None, "base_matches": None, "swing_matches": None}])
+        symbol = market['securities'][0]['symbol']
+        market.update(matched_symbols=[], unresolved_symbols=[symbol])
+        for row in market['securities']:
+            row['matches'] = None if row['symbol'] == symbol else False
     text = build_report(**values).text
-    assert "已確認符合 0 檔" in text and "仍未能判斷：UNKNOWN" in text
+    assert "已確認符合 0 檔" in text and "仍未能判斷：" in text
 
 
 def test_unavailable_retains_explicit_status_without_claiming_zero():
@@ -112,3 +114,35 @@ def test_invalid_metadata_is_rejected(change):
 def test_unsafe_or_oversize_text_is_rejected(text):
     with pytest.raises(ReportError):
         Report("title", text)
+
+
+@pytest.mark.parametrize('change', ['base_report', 'matched_row', 'rs', 'periods', 'duplicate_rows', 'source_flags', 'date'])
+def test_missing_or_conflicting_saved_details_are_rejected(change):
+    values = sample(); result = values['result']
+    if change == 'base_report': result.pop('base_report')
+    elif change == 'source_flags':
+        result.update(is_demo=False, mode='offline_validation')
+        result['base_report'].update(is_demo=True, mode='local_research')
+    elif change == 'date': result['markets'][0]['as_of'] = 'not-a-date'
+    else:
+        market = result['markets'][0]
+        base = next(m for m in result['base_report']['markets'] if m['market'] == market['market'])
+        symbol = market['matched_symbols'][0]
+        row = next(r for r in base['securities'] if r['symbol'] == symbol)
+        if change == 'matched_row': base['securities'].remove(row)
+        elif change == 'duplicate_rows': base['securities'].append(deepcopy(row))
+        else: row.pop(change)
+    with pytest.raises(ReportError):
+        build_report(**values)
+
+
+def test_legitimate_unrated_match_keeps_no_rs_without_claiming_weight_normalization():
+    values = sample(); result = values['result']
+    market = result['markets'][0]
+    symbol = market['matched_symbols'][0]
+    base = next(m for m in result['base_report']['markets'] if m['market'] == market['market'])
+    row = next(r for r in base['securities'] if r['symbol'] == symbol)
+    row.update(rs=None, periods=[], short_history=True)
+    report = build_report(**values)
+    line = next(line for line in report.text.splitlines() if line.startswith('- '+symbol+' '))
+    assert 'RS —' in line and '權重已歸一化' not in line

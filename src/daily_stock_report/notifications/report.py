@@ -1,7 +1,7 @@
 """Pure report projection of a saved result; no transport or recalculation."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 import json
 from uuid import UUID
 
@@ -41,6 +41,45 @@ def _symbols(value):
     return result
 
 
+def validate_result_provenance(result):
+    """Reject conflicting nested sources and missing original RS row sets.
+
+    This checks projection consistency, not a provider's truth or licence.
+    """
+    try:
+        base = result['base_report']
+        if not isinstance(base, dict) or base['schema_version'] not in ('1', '2'):
+            raise ReportError("Missing source report")
+        for field in ('snapshot_id', 'is_demo', 'price_basis', 'cutoff', 'mode', 'scope'):
+            if type(base[field]) is not type(result[field]) or base[field] != result[field]:
+                raise ReportError("Conflicting source reports")
+        if type(result['is_demo']) is not bool or result['mode'] not in ('offline_validation', 'local_research'):
+            raise ReportError("Invalid source mode")
+        cutoff = datetime.fromisoformat(result['cutoff'])
+        if cutoff.utcoffset() is None:
+            raise ReportError("Missing cutoff timezone")
+        markets, base_markets = result['markets'], base['markets']
+        for collection in (markets, base_markets):
+            if (not isinstance(collection, list) or len(collection) != 2
+                    or {market['market'] for market in collection} != {'TW', 'US'}):
+                raise ReportError("Invalid source markets")
+        originals = {market['market']: market for market in base_markets}
+        for market in markets:
+            original = originals[market['market']]
+            day = date.fromisoformat(market['as_of'])
+            if day.isoformat() != market['as_of'] or original['as_of'] != market['as_of']:
+                raise ReportError("Conflicting market dates")
+            rows, original_rows = market['securities'], original['securities']
+            if not isinstance(rows, list) or not isinstance(original_rows, list):
+                raise ReportError("Missing source rows")
+            if set(_symbols([row['symbol'] for row in rows])) != set(_symbols([row['symbol'] for row in original_rows])):
+                raise ReportError("Conflicting security sets")
+    except (TypeError, ValueError, KeyError, AttributeError) as error:
+        if isinstance(error, ReportError):
+            raise
+        raise ReportError("Invalid source report") from None
+
+
 def _market_lines(market, base):
     name = {"TW": "台股", "US": "美股"}[market["market"]]
     lines = ["", f"{name} · 行情日 {_label(market['as_of'], 10)}"]
@@ -62,17 +101,17 @@ def _market_lines(market, base):
     details = {row["symbol"]: row for row in base.get("securities", [])}
     lines.append(f"已確認符合 {len(matched)} 檔")
     for symbol in matched:
-        row = details.get(symbol, {})
-        rs = row.get("rs")
+        row = details[symbol]
+        rs = row["rs"]
         if rs is not None and (type(rs) is not int or not 1 <= rs <= 99):
             raise ReportError("Invalid RS")
-        periods = row.get("periods", [])
+        periods = row["periods"]
         if (not isinstance(periods, list) or any(type(p) is not int or p not in (63, 126, 189, 252) for p in periods)
                 or periods != sorted(set(periods))):
             raise ReportError("Invalid RS periods")
         label = '/'.join(map(str, periods)) or '—'
         lines.append(f"- {symbol} · RS {rs if rs is not None else '—'} · 期間 {label} 交易日"
-                     + ("（部分期間，權重已歸一化）" if row.get("short_history") else ""))
+                     + ("（部分期間，權重已歸一化）" if periods and row.get("short_history") else ""))
     if unresolved:
         lines.append("仍未能判斷：" + '、'.join(unresolved) + "；不可當作全部不符合。")
     return lines
@@ -99,6 +138,7 @@ def build_report(*, run_id, name, revision, run_day, build_ref, result):
         if status == "data_unavailable":
             lines.append("資料未就緒：" + _label(result.get("message", "目前無法確認股票清單。")))
             return Report(subject, '\n'.join(lines) + '\n')
+        validate_result_provenance(result)
         if type(result["is_demo"]) is not bool or result["preview_version"] != "1":
             raise ReportError("Invalid report source")
         lines.extend(["來源識別：" + _label(result["source_snapshot_id"], 512),
