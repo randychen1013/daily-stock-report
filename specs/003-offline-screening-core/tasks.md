@@ -29,17 +29,17 @@
 
 - [x] T007 [US2] 在 tests/test_conditions.py 先寫 RS門檻、SMA嚴格排序、RS線兩模式及不足／關閉條件的測試，確認失敗（FR-005）。
 - [x] T008 [US2] 在 src/daily_stock_report/conditions.py 實作 evaluate_conditions 及必要日期檢查，不補值或變更窗口。
-- [ ] T009 [US2] 在 tests/test_screen.py 先寫缺整股／缺基準阻擋、AND狀態、篩選不改排名、跨市場獨立及穩定輸出的測試，確認失敗（FR-003/008）。
-- [ ] T010 [US2] 在 src/daily_stock_report/screen.py 實作 screen／report_to_dict，資料完整前不排名，不完整市場 ratings／matches 為null，保留診斷。
+- [x] T009 [US2] 在 tests/test_screen.py 先寫缺整股／缺基準阻擋、AND狀態、篩選不改排名、跨市場獨立及穩定輸出的測試，確認失敗（FR-003/008）。
+- [x] T010 [US2] 在 src/daily_stock_report/screen.py 實作 screen／report_to_dict，資料完整前不排名，不完整市場 ratings／matches 為null，保留診斷。
 
 ## Phase 5: User Story 3 — 套件與命令
 
 **Goal**: 一條命令可跑台美示例，套件 API 可獨立使用。
 **Independent Test**: demo／dump／screen roundtrip、退出碼與 wheel 乾淨安裝。
 
-- [ ] T011 [US3] 在 tests/test_cli.py 先寫示例、快照輸出／讀回、完整／不完整／錯誤退出碼與兩次一致測試，確認失敗（FR-006/007/008/009）。
-- [ ] T012 [US3] 在 src/daily_stock_report/demo.py、src/daily_stock_report/cli.py 實作虛構快照及薄 CLI；src/daily_stock_report/__init__.py 匯出公開 API，pyproject.toml 設 stock-report 入口。
-- [ ] T013 [US3] 在 scripts/check.sh 建 locked sync／pytest／build 檢查，README.md 記 API、命令、資料契約、價格口徑、示例限制及未完成項（FR-010）。
+- [x] T011 [US3] 在 tests/test_cli.py 先寫示例、快照輸出／讀回、完整／不完整／錯誤退出碼與兩次一致測試，確認失敗（FR-006/007/008/009）。
+- [x] T012 [US3] 在 src/daily_stock_report/demo.py、src/daily_stock_report/cli.py 實作虛構快照及薄 CLI；src/daily_stock_report/__init__.py 匯出公開 API，pyproject.toml 設 stock-report 入口。
+- [x] T013 [US3] 在 scripts/check.sh 建 locked sync／pytest／build 檢查，README.md 記 API、命令、資料契約、價格口徑、示例限制及未完成項（FR-010）。
 
 ## Phase 6: Validation & Cross-Cutting
 

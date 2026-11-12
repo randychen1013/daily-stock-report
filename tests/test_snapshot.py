@@ -142,6 +142,13 @@ def test_nonpositive_or_noncanonical_decimal_prices_are_rejected(payload_factory
     assert_rejected(payload, "invalid_value", "close")
 
 
+@pytest.mark.parametrize("value", ["1e1000000", "1e-1000000", "1" * 129, "1.23456789012345678901234567890123456789012345"])
+def test_extreme_price_encodings_are_rejected_before_large_fraction_allocation(payload_factory, value):
+    payload = payload_factory(markets=("TW",))
+    payload["markets"][0]["series"][0]["bars"][0]["close"] = value
+    assert_rejected(payload, "invalid_value", "close")
+
+
 @pytest.mark.parametrize("value,expected", [("1e2", Fraction(100)), ("1.25e-2", Fraction(1, 80)), ("0.125", Fraction(1, 8))])
 def test_decimal_strings_are_parsed_without_binary_float_loss(payload_factory, value, expected):
     payload = payload_factory(markets=("TW",))
@@ -344,4 +351,3 @@ def test_io_error_does_not_expose_private_filesystem_path(tmp_path):
         load_snapshot(private_path)
     assert any(issue.code == "io_error" for issue in caught.value.issues)
     assert str(private_path) not in str(caught.value)
-

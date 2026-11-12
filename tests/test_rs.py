@@ -231,4 +231,3 @@ def test_changes_in_one_market_do_not_change_other_market_scores(payload_factory
     assert [score_security(original.markets[0], f"TW_S{i}") for i in range(4)] == [
         score_security(changed.markets[0], f"TW_S{i}") for i in range(4)
     ]
-

@@ -32,6 +32,8 @@ evaluate_conditions 收到 rating=None 時，RS啟用則 state=insufficient；�
 
 `SnapshotValidationError` 是公開錯誤，含 `issues: tuple[ValidationIssue, ...]`，每項 `code: str`, `path: str`（如 `markets[0].series[2].bars[4].close`）, `message: str`。至少區分 `invalid_json`, `io_error`, `unknown_field`, `unsupported_version`, `invalid_type`, `invalid_value`, `duplicate`, `invalid_reference`, `unsupported_configuration`, `cutoff_violation`；依 path、code、message 排序。錯誤訊息不含整份輸入或私有主機路徑。公開計算函式傳入不在 Market 的 symbol，拋 `ValueError`；呼叫者不可跳過 parser 建立未驗證輸入。
 
+頂層 schema／rule／price-basis 版本不支援用 unsupported_version；已知欄位的非法枚舉用 invalid_value；有效類型但不支援的資產／市場或缺少啟用條件必需基準用 unsupported_configuration。價格精度與範圍上限依資料模型，超限拒絕，不截斷或捨入價格。
+
 ## CLI
 
 ```text

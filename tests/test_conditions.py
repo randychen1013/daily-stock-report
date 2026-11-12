@@ -148,4 +148,3 @@ def test_benchmark_assets_never_become_matches_through_disabled_conditions(paylo
     payload = payload_factory(markets=("TW",))
     results = evaluate(payload, symbol="TW_INDEX", rating=None)
     assert [result.state for result in results.values()] == ["excluded"] * 3
-

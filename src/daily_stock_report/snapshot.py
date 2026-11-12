@@ -79,12 +79,14 @@ def _timestamp(value, path):
 def _price(value, path):
     if not isinstance(value, str):
         _fail("invalid_type", path, "Price must be a decimal string")
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value):
+    if len(value) > 128 or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value):
         _fail("invalid_value", path, "Expected a finite positive decimal price")
     try:
         number = Decimal(value)
         if not number.is_finite() or number <= 0:
             raise ValueError
+        if len(number.as_tuple().digits) > 40 or not -100 <= number.adjusted() <= 100:
+            _fail("invalid_value", path, "Price exceeds supported precision or magnitude")
         return Fraction(number)
     except (InvalidOperation, ValueError, OverflowError):
         _fail("invalid_value", path, "Expected a finite positive decimal price")

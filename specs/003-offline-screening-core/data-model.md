@@ -17,7 +17,7 @@
 | `Filters` | `rs_threshold: int[1..99] \| null`, `rs_operator: ">" \| ">="`, `sma_enabled: bool`, `rs_line_mode: null \| "at_high" \| "breakout"` |
 
 - `Date` 嚴格使用有效的 `YYYY-MM-DD`。`AwareTimestamp` 是有明確 UTC offset 或 `Z` 的 ISO 8601 時間；比較時轉為同一 UTC 時間尺度。識別字為非空且無首尾空白的字串，按原字串比較，不自動改大小寫。
-- `DecimalString` 為符合 `(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?` 的字串，轉為精確十進位後必須有限且大於零。JSON 數字、NaN、Infinity、空白及底線形式皆拒絕。
+- `DecimalString` 為符合 `(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?` 的字串，轉為精確十進位後必須有限且大於零。JSON 數字、NaN、Infinity、空白及底線形式皆拒絕。輸入至多128字元、十進位係數至多40位、數量級為10的−100至100次方，超出以 invalid_value 拒絕，避免無界整數分數分配。
 - `markets` 含一或兩個不同市場。每個市場 `sessions` 非空、日期唯一且嚴格遞增，`as_of` 等於最後日期；各 `closed_at` 不晚於 `cutoff`。呼叫者宣告其為完整市場交易日曆；離線核心不由平日推測休市日，也不能驗證真實日曆有無漏日。
 - `universe` 的 `symbol` 唯一，可以為空。所有 `listed_on` 必須存在於本市場日曆且不晚於 `as_of`；日曆須涵蓋從最早上市日至 `as_of` 的完整市場交易日。`H = index(as_of) - index(listed_on) + 1`，不用下載列數計算股齡。
 - TW 排名只支援普通股；US 支援普通股、ADR、REIT。TW 的 ADR／REIT 為不支援設定，拒絕整份輸入；ETF／指數在兩市場都可宣告為基準，會列入報告但排除排名及匹配。未知資產分類拒絕，不猜測。
