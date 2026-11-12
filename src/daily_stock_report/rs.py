@@ -1,0 +1,70 @@
+"""Exact partial-history scores and independent market percentile ranking."""
+
+from collections.abc import Mapping
+from fractions import Fraction
+from itertools import groupby
+
+from .models import Market, RankResult, ScoreResult
+
+HORIZONS = (63, 126, 189, 252)
+BASE_WEIGHTS = (Fraction(2, 5), Fraction(1, 5), Fraction(1, 5), Fraction(1, 5))
+SCALE = 10**12
+
+
+def _quantized(value: Fraction) -> int:
+    """Exact ROUND_HALF_UP to twelve decimal places, without Decimal context."""
+    numerator = value.numerator * SCALE
+    integer, remainder = divmod(abs(numerator), value.denominator)
+    if remainder * 2 >= value.denominator:
+        integer += 1
+    return -integer if numerator < 0 else integer
+
+
+def sorting_score(value: Fraction) -> str:
+    integer = _quantized(value)
+    sign = "-" if integer < 0 else ""
+    magnitude = abs(integer)
+    return f"{sign}{magnitude // SCALE}.{magnitude % SCALE:012d}"
+
+
+def score_security(market: Market, symbol: str) -> ScoreResult:
+    instrument = market.instrument(symbol)
+    history = market.history(symbol)
+    if instrument.kind in ("etf", "index"):
+        return ScoreResult(symbol, history, (), (), None, None, "excluded_asset", ("excluded_asset",))
+    periods = tuple(k for k in HORIZONS if k < history)
+    selected = BASE_WEIGHTS[:len(periods)]
+    total = sum(selected, Fraction(0))
+    weights = tuple(weight / total for weight in selected)
+    prices = market.prices(symbol)
+    if prices is None:
+        return ScoreResult(symbol, history, periods, weights, None, None,
+                           "source_incomplete", ("missing_series",))
+    required = market.sessions[-(max(periods) + 1):] if periods else market.sessions[-1:]
+    missing = tuple(session.date for session in required if session.date not in prices)
+    if missing:
+        return ScoreResult(symbol, history, periods, weights, None, None,
+                           "source_incomplete", ("missing_required_bar",), missing)
+    if not periods:
+        return ScoreResult(symbol, history, (), (), None, None,
+                           "insufficient_history", ("insufficient_history",))
+    current = prices[market.as_of]
+    raw = sum((weight * (current / prices[market.sessions[-k - 1].date] - 1)
+               for k, weight in zip(periods, weights)), Fraction(0))
+    return ScoreResult(symbol, history, periods, weights, raw, sorting_score(raw), "computed")
+
+
+def rank_scores(scores: Mapping[str, Fraction]) -> Mapping[str, RankResult]:
+    ordered = sorted((_quantized(raw), symbol, raw) for symbol, raw in scores.items())
+    count = len(ordered)
+    result = {}
+    lower = 0
+    for _, grouped in groupby(ordered, key=lambda item: item[0]):
+        group = list(grouped)
+        equal = len(group)
+        rating = None if count < 2 else max(1, min(99, 50 * (2 * lower + equal - 1) // (count - 1)))
+        for _, symbol, raw in group:
+            result[symbol] = RankResult(sorting_score(raw), rating,
+                                        "ranked" if rating is not None else "insufficient_population")
+        lower += equal
+    return {symbol: result[symbol] for symbol in sorted(result)}
