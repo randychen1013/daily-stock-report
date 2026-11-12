@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET, require_POST
 from daily_stock_report.strategy_config import SettingsValidationError
 from .evaluation import evaluate_settings
 from .forms import StrategyForm
-from .services import ServiceConflict, confirm_preview, create_preview, get_preview, get_strategy, list_strategies
+from .services import ServiceConflict, confirm_preview, create_preview, get_preview, get_strategy, get_strategy_state, list_strategies
 
 
 def present_result(result):
@@ -36,13 +36,11 @@ def strategy_list(request):
 
 @require_GET
 def strategy_detail(request, strategy_id):
-    strategy = get_strategy(request.user, strategy_id)
-    latest = strategy.history.select_related("preview").filter(revision=strategy.revision).first()
-    run = latest.runs.first() if latest else None
+    state = get_strategy_state(request.user, strategy_id)
+    strategy = state.strategy
     return render(request, "webapp/detail.html", {"strategy": strategy,
         "config_json": json.dumps(strategy.config, ensure_ascii=False, indent=2),
-        "last_run": run, "result": present_result(run.result) if run else
-        present_result(latest.preview.result) if latest else None})
+        "last_run": state.run, "result": present_result(state.result) if state.result else None})
 
 
 def strategy_edit(request, strategy_id=None):

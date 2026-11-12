@@ -34,6 +34,12 @@ uv run --locked stock-report-web runserver 127.0.0.1:8765 --noreload
 本輪的本機測試帳號存在忽略的`data/local/web-development/local-test-accounts.json`，請勿提交或貼出密碼。
 [完整操作](specs/007-member-settings-web/quickstart.md)與[權限／HTTP驗證](specs/007-member-settings-web/validation.md)。
 
+## 會員讀取API
+
+登入後可用`/api/v1/`讀取自己的身份、共享已確認設定、股票清單、執行歷史與固定報表；沿用session，未登入JSON401，列表每頁25筆。
+沒有私人draft、帳號email／password／外部憑證，也未提供寫入或原生App登入。
+[端點與操作](specs/013-member-read-api/quickstart.md)、[驗證](specs/013-member-read-api/validation.md)。
+
 ## 更新清單與歷史
 
 已確認設定可按「更新我的股票清單」，結果綁定該版設定；所有會員可唯讀歷史，只有本人能更新。

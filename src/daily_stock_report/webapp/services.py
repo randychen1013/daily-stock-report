@@ -1,6 +1,7 @@
 """One authorization and transaction boundary for settings operations."""
 
 from copy import deepcopy
+from dataclasses import dataclass
 import json
 import sqlite3
 from uuid import UUID
@@ -14,7 +15,7 @@ from django.utils import timezone
 
 from daily_stock_report.models import ValidationIssue
 from daily_stock_report.strategy_config import SettingsValidationError, settings_digest, validate_settings
-from .models import SettingPreview, Strategy, StrategyRevision
+from .models import ScreeningRun, SettingPreview, Strategy, StrategyRevision
 
 
 class ServiceConflict(ValueError):
@@ -62,6 +63,23 @@ def get_strategy(user, strategy_id):
 def list_strategies(user):
     require_member(user)
     return Strategy.objects.select_related("owner").all()
+
+
+@dataclass(frozen=True)
+class StrategyState:
+    strategy: Strategy
+    revision: StrategyRevision | None
+    run: ScreeningRun | None
+    result: dict | None
+
+
+def get_strategy_state(user, strategy_id):
+    """Capture one setting revision and read only its confirmed result."""
+    strategy = get_strategy(user, strategy_id)
+    revision = strategy.history.select_related('preview').filter(revision=strategy.revision).first()
+    run = revision.runs.first() if revision else None
+    result = run.result if run else revision.preview.result if revision else None
+    return StrategyState(strategy, revision, run, result)
 
 
 def get_preview(user, preview_id):

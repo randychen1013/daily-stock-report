@@ -1,8 +1,14 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
-from . import chart_views, views, run_views, report_views
+from . import chart_views, views, run_views, report_views, api_views
 
 urlpatterns = [
+    path("api/v1/session/", api_views.session, name="api-session"),
+    path("api/v1/strategies/", api_views.strategies, name="api-strategies"),
+    path("api/v1/strategies/<str:strategy_id>/", api_views.strategy_detail, name="api-strategy"),
+    path("api/v1/strategies/<str:strategy_id>/runs/", api_views.strategy_runs, name="api-strategy-runs"),
+    path("api/v1/runs/<str:run_id>/", api_views.run_detail, name="api-run"),
+    path("api/v1/runs/<str:run_id>/report/", api_views.run_report, name="api-run-report"),
     path("login/", auth_views.LoginView.as_view(template_name="webapp/login.html"), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("password/change/", auth_views.PasswordChangeView.as_view(template_name="webapp/password_change.html"), name="password_change"),

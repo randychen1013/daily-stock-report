@@ -123,6 +123,23 @@ def main():
         code, _, report_text = request(client, run_url + "notifications/")
         assert code == 200 and all(label in report_text for label in ("Gmail", "LINE", "Notion", "尚未投遞"))
     assert "/login/" in request(session(), run_url + "notifications/")[1]
+    strategy_id = urlsplit(saved_url).path.strip('/').split('/')[-1]
+    run_id = urlsplit(run_url).path.strip('/').split('/')[-1]
+    for client in (owner, friend):
+        code, _, identity = request(client, '/api/v1/session/')
+        assert code == 200 and json.loads(identity)['api_version'] == '1'
+        code, _, api_strategy = request(client, f'/api/v1/strategies/{strategy_id}/')
+        value = json.loads(api_strategy)
+        assert code == 200 and value['strategy']['id'] == strategy_id and value['run_id'] == run_id
+        assert value['strategy']['can_edit'] is (client is owner)
+        assert request(client, '/api/v1/strategies/')[0] == 200
+        assert request(client, f'/api/v1/strategies/{strategy_id}/runs/')[0] == 200
+        code, _, api_run = request(client, f'/api/v1/runs/{run_id}/')
+        assert code == 200 and json.loads(api_run)['settings_revision'] == 1
+        code, _, api_report = request(client, f'/api/v1/runs/{run_id}/report/')
+        assert code == 200 and name in json.loads(api_report)['text']
+    code, _, unauthorized = request(session(), '/api/v1/session/')
+    assert code == 401 and json.loads(unauthorized)['error']['code'] == 'authentication_required'
     _, _, friend_detail = request(friend, saved_url)
     assert request(friend, run_action, {"csrfmiddlewaretoken": Page(friend_detail).token("/logout/"),
                                       "expected_revision": "1"})[0] == 403
@@ -148,7 +165,8 @@ def main():
               "paired_chart_page", "authenticated_chart_data", "javascript_modules", "logout"]}
     result["checks"].extend(["owner_refresh", "refresh_csrf", "same_day_reuse", "stale_run_409",
                              "member_history_read", "foreign_refresh_403", "anonymous_run_redirect",
-                             "three_channel_report_preview", "member_report_read", "anonymous_report_redirect"])
+                             "three_channel_report_preview", "member_report_read", "anonymous_report_redirect",
+                             "member_read_api_v1", "api_owner_flags", "api_json_401"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 
