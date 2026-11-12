@@ -108,12 +108,24 @@ def main():
     assert request(friend, saved_url + "edit/")[0] == 403
     assert request(friend, preview_url)[0] == 403
     assert request(owner, "/static/webapp/app.css")[0] == 200
+    code, _, chart = request(owner, "/charts/US/?symbol=US_S3")
+    assert code == 200 and chart.count('<canvas') == 2
+    code, _, chart_json = request(owner, "/charts/US/data/?symbol=US_S3")
+    chart_data = json.loads(chart_json)
+    assert code == 200 and chart_data["chart_version"] == "1" and chart_data["is_demo"] is True
+    assert len(chart_data["sessions"]) == 253
+    assert request(friend, "/charts/US/data/?symbol=US_S3")[0] == 200
+    assert "/login/" in request(session(), "/charts/US/data/")[1]
+    for module in ("chart.mjs", "chart-model.mjs"):
+        with owner.open(base + "/static/webapp/" + module, timeout=15) as asset:
+            assert asset.status == 200 and "javascript" in asset.headers["Content-Type"]
     for client in (owner, friend):
         _, _, page_text = request(client, "/")
         assert request(client, "/logout/", {"csrfmiddlewaretoken": Page(page_text).token("/logout/")})[0] == 200
     result = {"status": "passed", "base_url": base, "strategy_path": urlsplit(saved_url).path,
               "source": "synthetic_demo", "checks": ["login", "csrf", "preview", "confirm", "replay_409",
-              "cross_member_read_200", "cross_member_write_403", "private_draft_403", "static_asset", "logout"]}
+              "cross_member_read_200", "cross_member_write_403", "private_draft_403", "static_asset",
+              "paired_chart_page", "authenticated_chart_data", "javascript_modules", "logout"]}
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

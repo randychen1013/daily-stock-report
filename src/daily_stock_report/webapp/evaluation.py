@@ -1,12 +1,12 @@
 """Apply saved settings to an explicit source without network or notifications."""
 
 from dataclasses import replace
-from fractions import Fraction
 
 from django.conf import settings
 
 from daily_stock_report import parse_snapshot
 from daily_stock_report.demo import demo_snapshot
+from daily_stock_report.candles import demo_candles
 from daily_stock_report.market_data import DataSourceError, build_research_low_input, build_research_snapshot
 from daily_stock_report.models import Filters, SnapshotValidationError
 from daily_stock_report.preview import SwingRule, preview
@@ -21,10 +21,8 @@ def evaluate_settings(config):
     try:
         if settings.STOCK_REPORT_SOURCE == "demo":
             snapshot = parse_snapshot(demo_snapshot())
-            # These lows are deliberately synthetic, not derived from real quotes.
-            lows = {market.market: {series.symbol: tuple(LowBar(bar.date, bar.close * Fraction(99, 100), bar.available_at)
-                                                        for bar in series.bars) for series in market.series}
-                    for market in snapshot.markets}
+            lows = {market: {symbol: tuple(LowBar(bar.date, bar.low, bar.available_at) for bar in rows)
+                             for symbol, rows in series.items()} for market, series in demo_candles(snapshot).items()}
             source_name = "合成示範資料（非真實行情）"
         elif (settings.STOCK_REPORT_SOURCE == "finmind-local" and settings.DEBUG
               and settings.STOCK_REPORT_SAMPLE_DIR):

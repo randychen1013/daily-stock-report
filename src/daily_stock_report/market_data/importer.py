@@ -32,6 +32,14 @@ class ResearchLowInput:
     quality: dict
 
 
+@dataclass(frozen=True)
+class ResearchCandleInput:
+    market: Market
+    candles: dict
+    snapshot_id: str
+    quality: dict
+
+
 def _fail(code, message):
     raise DataSourceError(code, message)
 
@@ -283,3 +291,34 @@ def build_research_low_input(directory: Path, market: str) -> ResearchLowInput:
         diagnostics.append({"symbol": instrument.symbol, "valid_lows": len(bars), "missing_low_dates": missing})
     quality = {**imported.quality, "low_prices": diagnostics}
     return ResearchLowInput(selected, lows, snapshot.snapshot_id, quality)
+
+
+def build_research_candle_input(directory: Path, market: str) -> ResearchCandleInput:
+    """Verify original daily OHLC without filling missing exchange quotes."""
+    from fractions import Fraction
+    from ..candles import Candle
+
+    if market not in ("TW", "US"):
+        _fail("unsupported_market", "Select TW or US for the research chart.")
+    manifest_raw, records = _load_records(directory)
+    imported = _normalize_records(manifest_raw, records, None)
+    snapshot = parse_snapshot(imported.snapshot)
+    selected = next(item for item in snapshot.markets if item.market == market)
+    dataset, fields = (("TaiwanStockPrice", ("open", "max", "min", "close")) if market == "TW"
+                       else ("USStockPrice", ("Open", "High", "Low", "Close")))
+    candles, diagnostics = {}, []
+    for instrument in selected.universe:
+        rows, retrieved, _ = records[(dataset, instrument.symbol)]
+        bars, missing = [], []
+        for row in sorted(rows, key=lambda row: row["date"]):
+            values = [_close(row.get(field)) for field in fields]
+            if any(value is None for value in values):
+                missing.append(row["date"])
+                continue
+            opening, high, low, close = (Fraction(Decimal(value)) for value in values)
+            if not low <= min(opening, close) <= max(opening, close) <= high:
+                _fail("invalid_ohlc", "Daily OHLC values are inconsistent.")
+            bars.append(Candle(_day(row["date"]), opening, high, low, close, retrieved))
+        candles[instrument.symbol] = tuple(bars)
+        diagnostics.append({"symbol": instrument.symbol, "valid_candles": len(bars), "missing_dates": missing})
+    return ResearchCandleInput(selected, candles, snapshot.snapshot_id, {**imported.quality, "ohlc": diagnostics})

@@ -1,0 +1,1 @@
+{% extends 'webapp/base.html' %}{% block content %}<section class="card"><h1>目前無法顯示圖表</h1><p>資料尚未就緒，或選擇的標的不在目前來源中。請選擇可用市場，資料不足不代表股票沒有波動。</p><a href="{% url 'chart-view' market='TW' %}">台股圖表</a> · <a href="{% url 'chart-view' market='US' %}">美股圖表</a></section>{% endblock %}

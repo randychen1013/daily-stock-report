@@ -193,7 +193,8 @@ def test_user_names_are_escaped_and_security_headers_are_present(client, members
     login(client, members[1]); page = client.get(reverse("strategy-detail", args=[strategy.pk]))
     assert b'<script>' not in page.content and b'&lt;script&gt;' in page.content
     assert page["Cache-Control"] == "private, no-store"
-    assert "script-src 'none'" in page["Content-Security-Policy"]
+    assert "script-src 'self'" in page["Content-Security-Policy"]
+    assert "unsafe-inline" not in page["Content-Security-Policy"]
     assert page["X-Frame-Options"] == "DENY" and page["X-Content-Type-Options"] == "nosniff"
 
 

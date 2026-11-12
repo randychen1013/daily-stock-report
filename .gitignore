@@ -2,6 +2,7 @@
 .venv/
 .venv-*/
 .local-python/
+.local-tools/
 venv/
 __pycache__/
 *.py[cod]

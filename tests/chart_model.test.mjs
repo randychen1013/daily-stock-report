@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {alignSeries, makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice} from '../src/daily_stock_report/webapp/static/webapp/chart-model.mjs';
+
+const days = ['2026-07-29', '2026-07-30', '2026-07-31', '2026-08-03'];
+const bar = date => ({date, open:'100', high:'102', low:'99', close:'101'});
+
+test('missing sessions stay empty on the shared market calendar', () => {
+  const stock = alignSeries(days, [bar(days[0]),bar(days[2])]);
+  const benchmark = alignSeries(days, days.map(bar));
+  const frame = visibleEntries(days, stock, benchmark, makeViewport(days.length));
+  assert.deepEqual(frame.map(row=>row.date), days);
+  assert.equal(frame[1].stock, null);
+  assert.equal(frame[1].benchmark.date, days[1]);
+  assert.equal(frame[2].stock.date, frame[2].benchmark.date);
+});
+test('rejects duplicated, unordered or nonmarket dates', () => {
+  assert.throws(()=>alignSeries(days,[bar(days[0]),bar(days[0])]), RangeError);
+  assert.throws(()=>alignSeries(days,[bar('2026-08-01')]), RangeError);
+  assert.throws(()=>alignSeries([...days].reverse(),[]), RangeError);
+});
+test('invalid OHLC and nonfinite numbers never turn into candles', () => {
+  for (const value of [0,-1,'NaN','Infinity',true,null])
+    assert.throws(()=>alignSeries(days,[{...bar(days[0]),low:value}]), RangeError);
+  assert.throws(()=>alignSeries(days,[{...bar(days[0]),low:'101'}]), RangeError);
+});
+test('pan clamps at either end without changing visible count', () => {
+  const initial=makeViewport(253,80);
+  assert.equal(initial.first,173);
+  assert.equal(pan(initial,-999).first,0);
+  assert.equal(pan(initial,999).first,173);
+  assert.equal(pan(initial,-10).count,80);
+  assert.equal(initial.first,173);
+});
+test('zoom preserves cursor date while sharing one viewport', () => {
+  const initial=pan(makeViewport(253,80),-40);
+  const before=indexAt(initial,.5);
+  const after=zoom(initial,.5,.5);
+  assert.equal(after.count,40);
+  assert.ok(Math.abs(indexAt(after,.5)-before)<=1);
+});
+test('zoom limits and short histories never create invalid ranges', () => {
+  assert.equal(zoom(makeViewport(253),.0001).count,10);
+  assert.equal(zoom(makeViewport(253),100).count,253);
+  assert.deepEqual(makeViewport(4),{total:4,first:0,count:4});
+  assert.equal(zoom(makeViewport(4),.5).count,4);
+});
+test('cursor clamps to the same visible dates on both panes', () => {
+  const view=makeViewport(253,80);
+  assert.equal(indexAt(view,-1),173);
+  assert.equal(indexAt(view,2),252);
+});
+test('mismatched series and invalid viewport values are rejected', () => {
+  assert.throws(()=>makeViewport(0),RangeError);
+  assert.throws(()=>zoom(makeViewport(20),0),RangeError);
+  assert.throws(()=>visibleEntries(days,[],[],makeViewport(4)),RangeError);
+});
+test('small positive quotes are never displayed as a fabricated zero', () => {
+  assert.notEqual(formatPrice(0.0000000123),'0');
+  assert.match(formatPrice(0.0000000123),/e-8/);
+  assert.equal(formatPrice(100.5),'100.5');
+});

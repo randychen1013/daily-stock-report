@@ -37,6 +37,11 @@ jobs:
           enable-cache: false
       - name: Install the project Python version
         run: uv python install
+      - name: Install pinned frontend test runtime
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Tests, Django checks, migration drift and package build
         run: sh scripts/check.sh
       - name: Isolated real HTTP workflow

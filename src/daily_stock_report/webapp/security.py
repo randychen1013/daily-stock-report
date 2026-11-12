@@ -27,7 +27,7 @@ class PrivateResponseMiddleware:
             response = self.get_response(request)
         response["Cache-Control"] = "private, no-store"
         response["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; "
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "
             "form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
         )
         return response

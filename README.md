@@ -34,6 +34,13 @@ uv run --locked stock-report-web runserver 127.0.0.1:8765 --noreload
 本輪的本機測試帳號存在忽略的`data/local/web-development/local-test-accounts.json`，請勿提交或貼出密碼。
 [完整操作](specs/007-member-settings-web/quickstart.md)與[權限／HTTP驗證](specs/007-member-settings-web/validation.md)。
 
+## 上下同步K線
+
+登入後從「同步圖表」或股票連結進入：上方標的、下方自選基準，共用市場日期及水平視窗。
+拖曳、滾輪／按鈕及鍵盤可操作；缺日保留空位，上市前區間不假造價格。來源／截止及示範／研究標示可見。
+[操作與驗證限制](specs/009-synchronized-candles/quickstart.md)：目前通過狀態模型、HTTP及套件驗證，Work瀏覽器控制停用，尚無視覺驗收。
+完整開發檢查另需`.node-version`的Node24.22.3，本機已安裝在忽略的`.local-tools/`；後端與瀏覽器使用者不需Node伺服器，沒有npm依賴或外部圖表CDN。
+
 ## 真實行情研究
 
 ```sh
@@ -122,5 +129,5 @@ STOCK_REPORT_STATE_DIR="$smoke_state" STOCK_REPORT_SMOKE_PORT=8766 sh scripts/ch
 `scripts/check.sh` 執行鎖檔同步、行為測試與套件建置。計算與輸入驗證採 TDD，驗收案例涵蓋正常、拒絕與資料不足。
 既有 Python 3.9 環境保留於忽略的 `.venv-python39-backup-20261112/`；新的 `.venv/` 用 3.14.10。
 
-尚待完成：低點正式策略與設定介面、正式行情與授權、帳號及唯讀分享、設定預覽保存、網頁／Android、同步圖表、Gmail／Notion／LINE、遠端 CI/CD 與手機測試／正式環境。
+尚待完成：正式行情調整／完整母體與授權、每日清單更新與三通知、完整帳號生命週期、Android、圖表視覺／手機驗收、遠端 CI/CD 與正式環境。
 完整需求見 [需求摘要](docs/requirements-summary.md)，開發原則見 [constitution](.specify/memory/constitution.md)。
