@@ -1,0 +1,6 @@
+# 006模型
+
+SwingRule為不可變benchmark／first／second／left／right／radius，沒有策略數值預設。
+Preview保留base_report及每市場low_comparisons，最終markets逐股列base_matches、swing_matches及matches。swing_enabled分辨關閉條件和啟用但未定；unresolved_symbols保留個股未定。
+頂層preview_version、snapshot_id、is_demo、price_basis、cutoff、mode、scope、rule_versions及status。市場source或確認不完整時最終清單null，不清掉仍可用的原RS診斷。
+呼叫者提供的LowBar屬同Snapshot宣告口徑；日期／available_at經核心驗證，無法靠數值本身證明供應商調整因子。
