@@ -119,6 +119,10 @@ def main():
     assert request(owner, run_action, {**run_fields, "expected_revision": "2"})[0] == 409
     assert request(friend, run_url)[0] == 200
     assert request(friend, saved_url + "runs/")[0] == 200
+    for client in (owner, friend):
+        code, _, report_text = request(client, run_url + "notifications/")
+        assert code == 200 and all(label in report_text for label in ("Gmail", "LINE", "Notion", "尚未投遞"))
+    assert "/login/" in request(session(), run_url + "notifications/")[1]
     _, _, friend_detail = request(friend, saved_url)
     assert request(friend, run_action, {"csrfmiddlewaretoken": Page(friend_detail).token("/logout/"),
                                       "expected_revision": "1"})[0] == 403
@@ -143,7 +147,8 @@ def main():
               "cross_member_read_200", "cross_member_write_403", "private_draft_403", "static_asset",
               "paired_chart_page", "authenticated_chart_data", "javascript_modules", "logout"]}
     result["checks"].extend(["owner_refresh", "refresh_csrf", "same_day_reuse", "stale_run_409",
-                             "member_history_read", "foreign_refresh_403", "anonymous_run_redirect"])
+                             "member_history_read", "foreign_refresh_403", "anonymous_run_redirect",
+                             "three_channel_report_preview", "member_report_read", "anonymous_report_redirect"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

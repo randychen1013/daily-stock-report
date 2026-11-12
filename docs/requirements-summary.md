@@ -1,4 +1,6 @@
 目前需求重點與下一步判斷
+
+最新執行／報表進度：010保存版本綁定清單與唯讀歷史、同日去重與一次批次入口；011從保存結果產生Gmail／LINE／Notion格式與登入預覽。574 Python＋9前端及本機HTTP通過。尚未連接實際通知、排程或正式每日行情；預覽不是投遞成功。
 ======================
 
 日期：2026-11-11（Asia/Taipei）。這是對目前討論的閱讀版整理。首輪七個 Goldfish 視角已完成概念審查，成果見[概念簡報](egm/concepts_brief.md)與[審查報告](egm/reviews/concept-001/goldfish_review_report.md)；已建立[低點設定頁的 Spec Kit 規格草稿](../specs/001-benchmark-low-settings/spec.md)，整套產品仍待規劃。

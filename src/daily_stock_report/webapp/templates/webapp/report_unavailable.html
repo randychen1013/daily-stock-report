@@ -1,0 +1,1 @@
+{% extends 'webapp/base.html' %}{% block content %}<section class="card"><h1>這份通知預覽暫時無法產生</h1><p>已保存結果或設定資訊無法完整驗證，系統未產生或投遞通知。請回到執行紀錄檢查。</p><a href="{% url 'run-detail' run_id=run.pk %}">返回執行紀錄</a></section>{% endblock %}

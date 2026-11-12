@@ -41,6 +41,12 @@ uv run --locked stock-report-web runserver 127.0.0.1:8765 --noreload
 `uv run --locked stock-report-web run_saved_strategies`提供一次批次入口，未安裝排程，也不下載行情或發通知。
 [操作與契約](specs/010-saved-screening-runs/quickstart.md)、[驗證](specs/010-saved-screening-runs/validation.md)。
 
+## 三通知報表預覽
+
+從執行紀錄進入「預覽 Gmail／LINE／Notion 報表」，三者使用同一份保存結果與行情日期；長清單完整分段，未就緒不冒充零檔。
+已產生無收件人的MIME、LINE文字與Notion段落格式，**尚未投遞**；帳號連結、每日表格結構、目的地與排程另接。
+[純模組與操作](specs/011-notification-report-previews/quickstart.md)、[驗證](specs/011-notification-report-previews/validation.md)。
+
 ## 上下同步K線
 
 登入後從「同步圖表」或股票連結進入：上方標的、下方自選基準，共用市場日期及水平視窗。
