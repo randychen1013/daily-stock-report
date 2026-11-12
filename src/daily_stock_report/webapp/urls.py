@@ -1,8 +1,13 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
-from . import chart_views, views, run_views, report_views, api_views
+from . import chart_views, views, run_views, report_views, api_views, api_write_views
 
 urlpatterns = [
+    path("api/v1/strategy-previews/", api_write_views.preview_create, name="api-preview-create"),
+    path("api/v1/strategies/<str:strategy_id>/previews/", api_write_views.strategy_preview, name="api-strategy-preview"),
+    path("api/v1/previews/<str:preview_id>/", api_write_views.preview_detail, name="api-preview"),
+    path("api/v1/previews/<str:preview_id>/confirm/", api_write_views.preview_confirm, name="api-preview-confirm"),
+    path("api/v1/strategies/<str:strategy_id>/run/", api_write_views.strategy_run, name="api-strategy-run"),
     path("api/v1/session/", api_views.session, name="api-session"),
     path("api/v1/strategies/", api_views.strategies, name="api-strategies"),
     path("api/v1/strategies/<str:strategy_id>/", api_views.strategy_detail, name="api-strategy"),

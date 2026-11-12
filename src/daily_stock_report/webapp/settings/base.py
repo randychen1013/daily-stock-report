@@ -65,3 +65,5 @@ STOCK_REPORT_SAMPLE_DIR = None
 
 DEPLOYMENT_ENVIRONMENT = "development"
 APP_BUILD_REF = "local"
+
+CSRF_FAILURE_VIEW = 'daily_stock_report.webapp.csrf.failure'

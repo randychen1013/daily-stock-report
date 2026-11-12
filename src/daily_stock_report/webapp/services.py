@@ -104,7 +104,7 @@ def _target(user, strategy_id, revision):
 def create_preview(user, *, strategy_id=None, name, config, expected_revision=None, evaluator=None):
     fresh = require_member(user)
     target = _target(fresh, strategy_id, expected_revision)
-    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or "\x00" in name:
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or any(ord(c) < 32 or 127 <= ord(c) <= 159 or 0xD800 <= ord(c) <= 0xDFFF for c in name):
         raise SettingsValidationError((ValidationIssue("invalid_value", "$.name", "Provide a name of 1 to 80 characters."),))
     normalized = validate_settings(config)
     result = {"status": "not_evaluated"} if evaluator is None else evaluator(deepcopy(normalized))

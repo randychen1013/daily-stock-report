@@ -56,10 +56,18 @@ def main():
 
     def session(): return build_opener(LocalRedirect(), HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def request(client, path, fields=None):
+    def request(client, path, fields=None, *, json_value=None, csrf_token=None):
         url = urljoin(base, path)
         if urlsplit(url).netloc != urlsplit(base).netloc or urlsplit(url).scheme != "http": raise RuntimeError("Nonlocal request refused.")
-        req = Request(url, data=None if fields is None else urlencode(fields).encode(), headers={"Referer": base + "/"})
+        headers = {"Referer": base + "/"}
+        data = None if fields is None else urlencode(fields).encode()
+        if json_value is not None:
+            if fields is not None: raise RuntimeError("Choose form or JSON body.")
+            headers['Content-Type'] = 'application/json; charset=utf-8'
+            data = json.dumps(json_value, ensure_ascii=False).encode('utf-8')
+        if csrf_token is not None:
+            headers['X-CSRFToken'] = csrf_token
+        req = Request(url, data=data, headers=headers)
         try:
             with client.open(req, timeout=15) as response:
                 return response.status, response.geturl(), response.read().decode()
@@ -129,6 +137,10 @@ def main():
     for client in (owner, friend):
         code, _, identity = request(client, '/api/v1/session/')
         assert code == 200 and json.loads(identity)['api_version'] == '1'
+        identity_value = json.loads(identity)
+        assert identity_value['app']['environment'] == 'development' and identity_value['app']['source_label']
+        if client is owner: owner_csrf = identity_value['csrf_token']
+        else: friend_csrf = identity_value['csrf_token']
         code, _, api_strategy = request(client, f'/api/v1/strategies/{strategy_id}/')
         value = json.loads(api_strategy)
         assert code == 200 and value['strategy']['id'] == strategy_id and value['run_id'] == run_id
@@ -139,6 +151,32 @@ def main():
         assert code == 200 and json.loads(api_run)['settings_revision'] == 1
         code, _, api_report = request(client, f'/api/v1/runs/{run_id}/report/')
         assert code == 200 and name in json.loads(api_report)['text']
+    json_body = {'name': name + '-JSON', 'config': value['strategy']['config']}
+    code, _, csrf_error = request(owner, '/api/v1/strategy-previews/', json_value=json_body)
+    assert code == 403 and json.loads(csrf_error)['error']['code'] == 'csrf_failed'
+    code, _, preview_json = request(owner, '/api/v1/strategy-previews/', json_value=json_body, csrf_token=owner_csrf)
+    assert code == 201
+    json_preview_path = '/api/v1/previews/' + json.loads(preview_json)['preview']['id'] + '/'
+    assert request(owner, json_preview_path)[0] == 200
+    assert request(friend, json_preview_path)[0] == 403
+    code, _, confirmation = request(owner, json_preview_path + 'confirm/', json_value={}, csrf_token=owner_csrf)
+    assert code == 200
+    json_strategy_id = json.loads(confirmation)['strategy']['id']
+    assert request(owner, json_preview_path + 'confirm/', json_value={}, csrf_token=owner_csrf)[0] == 409
+    edited_config = json.loads(json.dumps(json_body['config']))
+    edited_config['markets']['US']['filters']['rs_threshold'] = 90
+    code, _, edited_preview = request(owner, f'/api/v1/strategies/{json_strategy_id}/previews/',
+        json_value={'name': json_body['name'], 'config': edited_config, 'expected_revision': 1}, csrf_token=owner_csrf)
+    assert code == 201
+    edited_path = '/api/v1/previews/' + json.loads(edited_preview)['preview']['id'] + '/confirm/'
+    code, _, edited = request(owner, edited_path, json_value={}, csrf_token=owner_csrf)
+    assert code == 200 and json.loads(edited)['strategy']['revision'] == 2
+    json_run_path = f'/api/v1/strategies/{json_strategy_id}/run/'
+    for expected_status, created in ((201, True), (200, False)):
+        code, _, json_run = request(owner, json_run_path, json_value={'expected_revision': 2}, csrf_token=owner_csrf)
+        assert code == expected_status and json.loads(json_run)['created'] is created
+    assert request(friend, json_run_path, json_value={'expected_revision': 2}, csrf_token=friend_csrf)[0] == 403
+    assert request(owner, json_run_path, json_value={'expected_revision': 1}, csrf_token=owner_csrf)[0] == 409
     code, _, unauthorized = request(session(), '/api/v1/session/')
     assert code == 401 and json.loads(unauthorized)['error']['code'] == 'authentication_required'
     _, _, friend_detail = request(friend, saved_url)
@@ -167,7 +205,9 @@ def main():
     result["checks"].extend(["owner_refresh", "refresh_csrf", "same_day_reuse", "stale_run_409",
                              "member_history_read", "foreign_refresh_403", "anonymous_run_redirect",
                              "three_channel_report_preview", "member_report_read", "anonymous_report_redirect",
-                             "member_read_api_v1", "api_owner_flags", "api_json_401"])
+                             "member_read_api_v1", "api_owner_flags", "api_json_401",
+                             "api_json_csrf", "api_preview_confirm_update", "api_private_preview",
+                             "api_run_reuse", "api_foreign_run_403", "api_build_metadata"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 
