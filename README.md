@@ -60,6 +60,9 @@ Notion格式依確認需求為每日新頁面內含完整股票表格，長清�
 
 投遞前資料檢查與安全重試為獨立純API：核對TW／US各自預期行情日，正式阻擋demo／research；不確定寫入須核對，不能直接重送。[政策與邊界](specs/012-delivery-readiness-policy/quickstart.md)。目前未接worker或真實投遞。
 
+LINE接收邊界另有純驗證API：原bytes驗簽後才解析私訊／群組綁定命令，事件不可變且不輸出敏感repr。
+[驗證與後續綁定邊界](specs/016-line-webhook-verification/quickstart.md)。尚無公開webhook或真實會員綁定，驗簽成功不代表同意收件。
+
 ## 上下同步K線
 
 登入後從「同步圖表」或股票連結進入：上方標的、下方自選基準，共用市場日期及水平視窗。

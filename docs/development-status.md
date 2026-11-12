@@ -17,7 +17,8 @@
 - 013：六個會員唯讀v1 JSON API，HTML／JSON共用同版狀態與report服務；未交付原生App或寫入API。
 - 014：Notion每日頁面／完整股票表格的目的地無關計畫與預覽，結構化Report；未連接實際母頁或投遞。
 - 015：owner-only JSON預覽／確認／run，session＋CSRF、嚴格JSON與安全錯誤、共用serializer及app版本metadata。
-- Python3.14.10，uv鎖檔；875 Python＋9前端測試、sdist／wheel、乾淨安裝與真實資料重現通過。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 016：LINE原bytes簽章／嚴格JSON／私訊與群組精確綁定事件純驗證，尚無公開webhook或connection啟用。
+- Python3.14.10，uv鎖檔；1010 Python全回歸＋9前端，另官方向量後136個LINE子集合通過，現1011 Python案例已驗；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -55,3 +56,5 @@ CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/q
 014每日Notion頁面見[quickstart](../specs/014-notion-daily-page-plan/quickstart.md)。只準備內容／完整表格與分批計畫，不假造遠端id、不實際寫入。
 
 015寫入API見[quickstart](../specs/015-member-write-api/quickstart.md)，所有寫入走現有owner／active／CAS服務；私人preview僅owner。讀取／寫入皆本機可驗，沒有因此完成手機App／正式行情／外部通知。
+
+016純LINE驗證見[quickstart](../specs/016-line-webhook-verification/quickstart.md)。下一步私有intent與持久去重，不將驗簽當member授權；仍無外部通知或公開部署。
