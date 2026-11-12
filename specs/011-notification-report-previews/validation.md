@@ -9,3 +9,5 @@ HTTP本人及朋友可讀、匿名登入、POST405／未知404、private no-stor
 本機8765與全新隔離8766的完整smoke均通過（報表三格式、成員讀、匿名拒絕及既有設定／清單／圖表流程），隔離server自動停止。Wheel內容核對包含新模組／view／templates；本輪未聲稱另做全新wheel安裝。
 
 SpecKit模板與prerequisites通過，無extensions hooks。未執行EGM完整審查；既有代理額度限制由主代理完成。Work瀏覽器控制停用，未做視覺驗收。無實際Gmail／LINE／Notion請求、帳號連結、投遞、排程或雲端部署；第三方API接受與重試另驗。
+
+後續整合修正：新增ensure_ascii=True大小案例先失敗，Notion分批改按escaped JSON保守計數，避免未來預設序列化超500KB。31項純報表／HTTP回歸通過，UTF8與escaped兩種都在上限內。

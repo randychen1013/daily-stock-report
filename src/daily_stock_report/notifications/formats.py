@@ -49,7 +49,9 @@ def notion_batches(report):
         block = {"object": "block", "type": "paragraph", "paragraph": {
             "rich_text": [{"type": "text", "text": {"content": chunk}}]}}
         candidate = [*current, block]
-        if len(candidate) > 100 or len(json.dumps({"children": candidate}, ensure_ascii=False).encode()) >= 490000:
+        # Count escaped JSON too: a transport may use the standard library's
+        # default ensure_ascii=True rather than literal UTF-8 characters.
+        if len(candidate) > 100 or len(json.dumps({"children": candidate}, ensure_ascii=True).encode()) >= 490000:
             batches.append(tuple(current)); current = []
         current.append(block)
     if current:

@@ -64,6 +64,7 @@ def test_notion_preserves_every_character_and_caps_blocks_and_request_bytes(text
     assert "".join(block["paragraph"]["rich_text"][0]["text"]["content"] for block in blocks) == text
     assert all(1 <= len(batch) <= 100 for batch in batches)
     assert all(len(json.dumps({"children": batch}, ensure_ascii=False).encode()) < 500000 for batch in batches)
+    assert all(len(json.dumps({"children": batch}, ensure_ascii=True).encode()) < 500000 for batch in batches)
     assert all(len(block["paragraph"]["rich_text"][0]["text"]["content"].encode("utf-16-le")) // 2 <= 2000 for block in blocks)
 
 
