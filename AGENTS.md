@@ -1,5 +1,17 @@
 # Project collaboration instructions
 
+## Continuous authorized work
+
+The user has explicitly asked the agent to keep developing without waiting for
+routine "continue" messages. A phase completion, test pass, commit, or handoff
+note is a checkpoint, not a reason to end the turn. Continue with the next
+independent, authorized work unit while resources allow. Ask only when a concrete
+missing decision or authorization is necessary, and keep unaffected work moving.
+Assess resources before each phase as required by the constitution. Do not claim
+an exact token/quota remainder when it is unavailable. Preserve verified work and
+recoverable instructions when an actual platform/resource limit prevents further
+progress; do not invent a need for confirmation to stop at a milestone.
+
 ## Git progress tracking
 
 The user has explicitly delegated Git workflow decisions to the coding agent.
