@@ -37,10 +37,12 @@ def strategy_list(request):
 @require_GET
 def strategy_detail(request, strategy_id):
     strategy = get_strategy(request.user, strategy_id)
-    latest = strategy.history.select_related("preview").order_by("-revision").first()
+    latest = strategy.history.select_related("preview").filter(revision=strategy.revision).first()
+    run = latest.runs.first() if latest else None
     return render(request, "webapp/detail.html", {"strategy": strategy,
         "config_json": json.dumps(strategy.config, ensure_ascii=False, indent=2),
-        "result": present_result(latest.preview.result) if latest else None})
+        "last_run": run, "result": present_result(run.result) if run else
+        present_result(latest.preview.result) if latest else None})
 
 
 def strategy_edit(request, strategy_id=None):

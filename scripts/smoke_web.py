@@ -107,6 +107,22 @@ def main():
     assert request(friend, saved_url)[0] == 200
     assert request(friend, saved_url + "edit/")[0] == 403
     assert request(friend, preview_url)[0] == 403
+    code, _, detail = request(owner, saved_url)
+    assert code == 200
+    run_action = saved_url + "run/"
+    run_fields = {"csrfmiddlewaretoken": Page(detail).token(urlsplit(run_action).path), "expected_revision": "1"}
+    assert request(owner, run_action, {"expected_revision": "1"})[0] == 403
+    code, run_url, run_text = request(owner, run_action, run_fields)
+    assert code == 200 and "/runs/" in run_url and "執行日不是行情日期" in run_text
+    code, repeated_url, _ = request(owner, run_action, run_fields)
+    assert code == 200 and repeated_url == run_url
+    assert request(owner, run_action, {**run_fields, "expected_revision": "2"})[0] == 409
+    assert request(friend, run_url)[0] == 200
+    assert request(friend, saved_url + "runs/")[0] == 200
+    _, _, friend_detail = request(friend, saved_url)
+    assert request(friend, run_action, {"csrfmiddlewaretoken": Page(friend_detail).token("/logout/"),
+                                      "expected_revision": "1"})[0] == 403
+    assert "/login/" in request(session(), run_url)[1]
     assert request(owner, "/static/webapp/app.css")[0] == 200
     code, _, chart = request(owner, "/charts/US/?symbol=US_S3")
     assert code == 200 and chart.count('<canvas') == 2
@@ -126,6 +142,8 @@ def main():
               "source": "synthetic_demo", "checks": ["login", "csrf", "preview", "confirm", "replay_409",
               "cross_member_read_200", "cross_member_write_403", "private_draft_403", "static_asset",
               "paired_chart_page", "authenticated_chart_data", "javascript_modules", "logout"]}
+    result["checks"].extend(["owner_refresh", "refresh_csrf", "same_day_reuse", "stale_run_409",
+                             "member_history_read", "foreign_refresh_403", "anonymous_run_redirect"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

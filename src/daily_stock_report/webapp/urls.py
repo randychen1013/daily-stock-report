@@ -1,6 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
-from . import chart_views, views
+from . import chart_views, views, run_views
 
 urlpatterns = [
     path("login/", auth_views.LoginView.as_view(template_name="webapp/login.html"), name="login"),
@@ -13,6 +13,9 @@ urlpatterns = [
     path("strategies/new/", views.strategy_edit, name="strategy-new"),
     path("strategies/<uuid:strategy_id>/", views.strategy_detail, name="strategy-detail"),
     path("strategies/<uuid:strategy_id>/edit/", views.strategy_edit, name="strategy-edit"),
+    path("strategies/<uuid:strategy_id>/run/", run_views.strategy_run, name="strategy-run"),
+    path("strategies/<uuid:strategy_id>/runs/", run_views.strategy_runs, name="strategy-runs"),
+    path("runs/<uuid:run_id>/", run_views.run_detail, name="run-detail"),
     path("previews/<uuid:preview_id>/", views.preview_detail, name="preview-detail"),
     path("previews/<uuid:preview_id>/confirm/", views.preview_confirm, name="preview-confirm"),
 ]

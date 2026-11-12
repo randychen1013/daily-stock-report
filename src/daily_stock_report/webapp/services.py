@@ -23,7 +23,7 @@ class ServiceConflict(ValueError):
         super().__init__(message)
 
 
-def _member(user, *, lock=False):
+def require_member(user, *, lock=False):
     if not getattr(user, "is_authenticated", False) or getattr(user, "pk", None) is None:
         raise PermissionDenied
     query = get_user_model().objects
@@ -55,17 +55,17 @@ def _own(user, instance):
 
 
 def get_strategy(user, strategy_id):
-    _member(user)
+    require_member(user)
     return _get(Strategy, strategy_id)
 
 
 def list_strategies(user):
-    _member(user)
+    require_member(user)
     return Strategy.objects.select_related("owner").all()
 
 
 def get_preview(user, preview_id):
-    fresh = _member(user)
+    fresh = require_member(user)
     draft = _get(SettingPreview, preview_id)
     _own(fresh, draft)
     return draft
@@ -84,7 +84,7 @@ def _target(user, strategy_id, revision):
 
 
 def create_preview(user, *, strategy_id=None, name, config, expected_revision=None, evaluator=None):
-    fresh = _member(user)
+    fresh = require_member(user)
     target = _target(fresh, strategy_id, expected_revision)
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or "\x00" in name:
         raise SettingsValidationError((ValidationIssue("invalid_value", "$.name", "Provide a name of 1 to 80 characters."),))
@@ -101,14 +101,14 @@ def create_preview(user, *, strategy_id=None, name, config, expected_revision=No
         raise ServiceConflict("invalid_preview", "The result cannot be preserved as a bounded preview.") from None
     # Recheck after evaluation; do not save a stale or newly unauthorized draft.
     with transaction.atomic():
-        fresh = _member(user, lock=True)
+        fresh = require_member(user, lock=True)
         target = _target(fresh, target.pk if target else None, expected_revision)
         return SettingPreview.objects.create(owner=fresh, strategy=target,
             expected_revision=target.revision if target else 0, name=name.strip(), config=normalized,
             config_digest=settings_digest(normalized), result=result)
 
 
-def _retryable(error):
+def retryable_database_error(error):
     cause = error.__cause__
     return (getattr(cause, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
             or getattr(cause, "sqlstate", None) in ("40001", "40P01"))
@@ -117,7 +117,7 @@ def _retryable(error):
 def confirm_preview(user, preview_id):
     try:
         with transaction.atomic():
-            fresh = _member(user, lock=True)
+            fresh = require_member(user, lock=True)
             draft = _get(SettingPreview, preview_id)
             _own(fresh, draft)
             now = timezone.now()
@@ -152,6 +152,6 @@ def confirm_preview(user, preview_id):
     except IntegrityError:
         raise ServiceConflict("concurrent_update", "The confirmation conflicted with another update; refresh the setting.") from None
     except OperationalError as error:
-        if _retryable(error):
+        if retryable_database_error(error):
             raise ServiceConflict("concurrent_update", "The database is busy; reopen the preview and retry.") from None
         raise

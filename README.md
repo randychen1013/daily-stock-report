@@ -34,6 +34,13 @@ uv run --locked stock-report-web runserver 127.0.0.1:8765 --noreload
 本輪的本機測試帳號存在忽略的`data/local/web-development/local-test-accounts.json`，請勿提交或貼出密碼。
 [完整操作](specs/007-member-settings-web/quickstart.md)與[權限／HTTP驗證](specs/007-member-settings-web/validation.md)。
 
+## 更新清單與歷史
+
+已確認設定可按「更新我的股票清單」，結果綁定該版設定；所有會員可唯讀歷史，只有本人能更新。
+同日相同結果沿用紀錄，改版後保留舊結果，資料未就緒不冒充零檔。執行日與行情日期分開。
+`uv run --locked stock-report-web run_saved_strategies`提供一次批次入口，未安裝排程，也不下載行情或發通知。
+[操作與契約](specs/010-saved-screening-runs/quickstart.md)、[驗證](specs/010-saved-screening-runs/validation.md)。
+
 ## 上下同步K線
 
 登入後從「同步圖表」或股票連結進入：上方標的、下方自選基準，共用市場日期及水平視窗。
@@ -76,14 +83,14 @@ uv run --locked stock-report swing-research data/local/finmind-pilot-20261111 --
 使用日最低價，個股在各基準日期前後的市場交易日窗口取嚴格低點；固定依最低價、最近、較早選點。
 上例的截至11月11日資料尚不足以完成radius3窗口，退出1並回報等待確認；不把未定當零結果。明示radius2則可完成研究比較。
 純計算API為`daily_stock_report.swings.compare_swing_lows`；來源API為`market_data.build_research_low_input`。
-[規則與介面](specs/005-swing-low-core/contracts/swing-api.md)、[驗證證據](specs/005-swing-low-core/validation.md)。正式策略保存、圖表與App仍待開發。
+[規則與介面](specs/005-swing-low-core/contracts/swing-api.md)、[驗證證據](specs/005-swing-low-core/validation.md)。設定保存及圖表已有本機入口；正式全市場服務與App仍待開發。
 已確認IPO太晚的股票可排除低點比較，仍留在可計算的部分期間RS排名；來源漏價及未知IPO截短不能冒充這種排除。
 
 ## 多條件組合預覽
 
 `daily_stock_report.preview.preview`先保留原市場RS排名，再與可選低點規則交集；原RS／均線及低點原因都保留。
 各市場獨立處理；資料未定時清單為null，個股條件未定另列`unresolved_symbols`。關閉低點不需要Low資料。
-這是Python套件API，沒有新增預覽CLI、設定保存或網頁入口。[操作範例](specs/006-combined-screening-preview/quickstart.md)及[真實驗證](specs/006-combined-screening-preview/validation.md)。
+此組合核心是Python套件API，由成員設定網頁呼叫；沒有獨立預覽CLI。[操作範例](specs/006-combined-screening-preview/quickstart.md)及[真實驗證](specs/006-combined-screening-preview/validation.md)。
 
 ## 計算與 API
 
@@ -129,5 +136,5 @@ STOCK_REPORT_STATE_DIR="$smoke_state" STOCK_REPORT_SMOKE_PORT=8766 sh scripts/ch
 `scripts/check.sh` 執行鎖檔同步、行為測試與套件建置。計算與輸入驗證採 TDD，驗收案例涵蓋正常、拒絕與資料不足。
 既有 Python 3.9 環境保留於忽略的 `.venv-python39-backup-20261112/`；新的 `.venv/` 用 3.14.10。
 
-尚待完成：正式行情調整／完整母體與授權、每日清單更新與三通知、完整帳號生命週期、Android、圖表視覺／手機驗收、遠端 CI/CD 與正式環境。
+尚待完成：正式行情調整／完整母體與授權、正式每日行情更新／排程與三通知、完整帳號生命週期、Android、圖表視覺／手機驗收、遠端 CI/CD 與正式環境。
 完整需求見 [需求摘要](docs/requirements-summary.md)，開發原則見 [constitution](.specify/memory/constitution.md)。

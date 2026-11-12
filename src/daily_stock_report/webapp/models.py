@@ -52,3 +52,23 @@ class StrategyRevision(models.Model):
         ordering = ["revision"]
         constraints = [models.UniqueConstraint(fields=["strategy", "revision"], name="unique_strategy_revision"),
                        models.CheckConstraint(condition=models.Q(revision__gte=1), name="history_revision_positive")]
+
+
+class ScreeningRun(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    revision = models.ForeignKey(StrategyRevision, on_delete=models.PROTECT, related_name="runs")
+    run_day = models.DateField()
+    config_digest = models.CharField(max_length=64)
+    result_digest = models.CharField(max_length=64)
+    source_snapshot_id = models.CharField(max_length=512, blank=True)
+    status = models.CharField(max_length=24, choices=[("complete", "已完成"), ("incomplete", "等待確認"),
+                                                     ("data_unavailable", "資料未就緒")])
+    trigger = models.CharField(max_length=12, choices=[("manual", "本人更新"), ("batch", "批次執行")])
+    build_ref = models.CharField(max_length=64)
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["revision", "run_day", "result_digest"],
+                                               name="unique_screening_run_result")]
