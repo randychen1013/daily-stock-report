@@ -61,10 +61,10 @@ Notion格式依確認需求為每日新頁面內含完整股票表格，長清�
 投遞前資料檢查與安全重試為獨立純API：核對TW／US各自預期行情日，正式阻擋demo／research；不確定寫入須核對，不能直接重送。[政策與邊界](specs/012-delivery-readiness-policy/quickstart.md)。目前未接worker或真實投遞。
 
 LINE接收邊界另有純驗證API：原bytes驗簽後才解析私訊／群組綁定命令，事件不可變且不輸出敏感repr。
-[驗證與後續綁定邊界](specs/016-line-webhook-verification/quickstart.md)。尚無公開webhook或真實會員綁定，驗簽成功不代表同意收件。
+[驗證與後續綁定邊界](specs/016-line-webhook-verification/quickstart.md)。callback尚未公開部署、未驗真實LINE綁定，驗簽成功不代表同意收件。
 
 私有綁定核心已加入一次性碼雜湊／過期／限流、本人查詢與取消、待確認候選及持久事件去重；群組需核對已驗個人身份。
-[服務與邊界](specs/017-private-line-link-intents/quickstart.md)。另有[本人密碼確認／撤銷服務](specs/018-line-confirmation-core/quickstart.md)，含持久失敗限制及撤銷群組連帶處理；尚無管理網頁或公開callback；[LINE帳號準備](docs/integrations/line-setup.md)可於之後依步驟完成。
+[服務與邊界](specs/017-private-line-link-intents/quickstart.md)。另有[本人密碼確認／撤銷服務](specs/018-line-confirmation-core/quickstart.md)，含持久失敗限制及撤銷群組連帶處理；[私有管理網頁與callback端點](specs/019-line-management-web/quickstart.md)已提供，尚未公開部署；[LINE帳號準備](docs/integrations/line-setup.md)可於之後依步驟完成。
 
 ## 上下同步K線
 

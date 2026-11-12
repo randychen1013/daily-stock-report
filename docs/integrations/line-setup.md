@@ -12,3 +12,5 @@
 網站部署到可由LINE存取的HTTPS位置、且公開webhook與綁定確認流程完成後，才有實際callback網址。本機127.0.0.1或虛構網址都不能當成已完成的外部webhook；可先完成帳號／頻道步驟，網址由部署階段提供。
 
 目前沒有建立真實外部帳號、驗證真實LINE連線或發送訊息。配額與正式發送條件在實際接通前另核對。
+
+本機已實作[管理頁與callback端點](../../specs/019-line-management-web/quickstart.md)，部署後的callback路徑為`/integrations/line/webhook/`。真正外部HTTPS host尚未指定，不能把本機路徑當成已接通。

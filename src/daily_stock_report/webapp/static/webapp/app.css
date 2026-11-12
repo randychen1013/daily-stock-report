@@ -3,3 +3,4 @@
 .chart-controls{display:flex;align-items:end;gap:18px;flex-wrap:wrap}.chart-controls label{flex:1;min-width:160px}.chart-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px}.chart-toolbar button{padding:7px 12px}.chart-pane{margin-top:24px;min-width:0}.chart-pane h2{font-size:16px;margin-bottom:8px}.chart-pane h2 small{font-size:12px;font-weight:400}.chart-pane canvas{display:block;width:100%;height:260px;touch-action:pan-y pinch-zoom;cursor:crosshair;outline-offset:3px}.chart-pane:last-of-type canvas{height:220px}#chart-status{color:#5f716b}@media(max-width:700px){.chart-pane canvas{height:220px}.chart-pane:last-of-type canvas{height:190px}.chart-controls{align-items:stretch}}
 
 .report-text{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}
+.line-command{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem;user-select:all}

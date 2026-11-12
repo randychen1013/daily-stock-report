@@ -196,6 +196,16 @@ def main():
         with owner.open(base + "/static/webapp/" + module, timeout=15) as asset:
             assert asset.status == 200 and "javascript" in asset.headers["Content-Type"]
     for client in (owner, friend):
+        code, _, line_page = request(client, '/connections/line/')
+        assert code == 200 and '我的 LINE 連結' in line_page and 'LINE 尚未設定' in line_page
+        assert request(client, '/connections/line/requests/', {'kind': 'user'})[0] == 403
+        fields = {'csrfmiddlewaretoken': Page(line_page).token('/logout/'), 'kind': 'user'}
+        code, _, unavailable = request(client, '/connections/line/requests/', fields)
+        assert code == 409 and 'LINE 尚未設定' in unavailable
+    assert '/login/' in request(session(), '/connections/line/')[1]
+    assert request(session(), '/integrations/line/webhook/')[0] == 405
+    assert request(session(), '/integrations/line/webhook/', json_value={'events': []})[0] == 503
+    for client in (owner, friend):
         _, _, page_text = request(client, "/")
         assert request(client, "/logout/", {"csrfmiddlewaretoken": Page(page_text).token("/logout/")})[0] == 200
     result = {"status": "passed", "base_url": base, "strategy_path": urlsplit(saved_url).path,
@@ -207,7 +217,9 @@ def main():
                              "three_channel_report_preview", "member_report_read", "anonymous_report_redirect",
                              "member_read_api_v1", "api_owner_flags", "api_json_401",
                              "api_json_csrf", "api_preview_confirm_update", "api_private_preview",
-                             "api_run_reuse", "api_foreign_run_403", "api_build_metadata"])
+                             "api_run_reuse", "api_foreign_run_403", "api_build_metadata",
+                             "private_line_page", "line_form_csrf", "line_channel_disabled",
+                             "anonymous_line_redirect", "line_callback_disabled_503"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

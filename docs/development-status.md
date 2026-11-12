@@ -20,7 +20,8 @@
 - 016：LINE原bytes簽章／嚴格JSON／私訊與群組精確綁定事件純驗證，尚無公開webhook或connection啟用。
 - 017：私有一次性LINE intent／hash／TTL／限流、owner查詢取消、待確認候選與持久receipt；group比對已驗個人actor，不啟用identity。
 - 018：本人現行密碼確認／撤銷、持久五次失敗鎖定、receipt重查、私人connection、個人撤銷連帶群組；尚未HTTP流程。
-- Python3.14.10，uv鎖檔；1184 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 019：LINE私人管理網頁／一次性指令／密碼確認撤銷，以及唯一CSRF豁免的rawsigned callback端點；尚未公開部署或真實LINE驗收。
+- Python3.14.10，uv鎖檔；1274 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -36,7 +37,7 @@ sh scripts/check.sh
 
 ## 下一個工作單位
 
-設定保存／預覽確認與後端權限已在007交付：已登入者可讀其他人的設定／清單，只有本人可修改，不加管理員例外或公開匿名存取。憑證與共享設定分離。網頁已有可操作入口，自動檢查流程已定義並本機驗證；圖表程式與資料介面已實作，清單更新／執行紀錄已可操作，三通知共用報表預覽已交付，投遞檢查與重試純政策已交付，會員唯讀API已交付，Notion每日頁面／完整表格預覽已交付，JSON設定寫入API已交付；LINE雙目的地連接、外部投遞與Android仍待做；正式部署需指定遠端與hosting，不自行發佈。
+設定保存／預覽確認與後端權限已在007交付：已登入者可讀其他人的設定／清單，只有本人可修改，不加管理員例外或公開匿名存取。憑證與共享設定分離。網頁已有可操作入口，自動檢查流程已定義並本機驗證；圖表程式與資料介面已實作，清單更新／執行紀錄已可操作，三通知共用報表預覽已交付，投遞檢查與重試純政策已交付，會員唯讀API已交付，Notion每日頁面／完整表格預覽已交付，JSON設定寫入API已交付；真實LINE雙目的地驗收、外部投遞與Android仍待做；正式部署需指定遠端與hosting，不自行發佈。
 正式母體、企業事件與授權、圖表視覺驗收、Gmail／Notion／LINE、測試／正式環境CI/CD及手機試用仍待完成。不得把本機研究或套件測試當成這些成果。
 低點數值仍需由使用者在預覽中明示／確認，沒有自動保存成正式策略；取最低／最近／較早是明示研究選點設計。
 無遠端Git，local commits不是異地備份；不自行發佈或猜測遠端目的地。
@@ -45,7 +46,7 @@ sh scripts/check.sh
 
 CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/quickstart.md)。遠端網址非阻塞詢問中，未自行建立／發布；不等待例行繼續指令。
 
-009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session99687；停止／重啟前核對本次程序，避免影響其他工作。
+009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session52027；停止／重啟前核對本次程序，避免影響其他工作。
 
 010操作與版本／日期邊界見[quickstart](../specs/010-saved-screening-runs/quickstart.md)。資料仍固定到2026-11-11，手動／批次更新不會自動下載新行情。
 
@@ -63,6 +64,8 @@ CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/q
 
 LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.md)可先準備測試帳號／頻道，真正callback URL待部署與私有綁定確認流程完成。
 
-017操作見[quickstart](../specs/017-private-line-link-intents/quickstart.md)。candidate本人確認服務已在018交付；沒有公開LINE callback或真實綁定。0003已套用本機DB，HTTP基線再驗通過。
+017操作見[quickstart](../specs/017-private-line-link-intents/quickstart.md)。candidate本人確認服務已在018交付；LINE callback尚未公開部署或真實驗收。0003已套用本機DB，HTTP基線再驗通過。
 
-018服務見[quickstart](../specs/018-line-confirmation-core/quickstart.md)。0004已套用，錯誤計數durable，不能放在caller atomic裡。下一單位HTTP／UI後需重啟8765。
+018服務見[quickstart](../specs/018-line-confirmation-core/quickstart.md)。0004已套用，錯誤計數durable，不能放在caller atomic裡。HTTP／UI已在019接入。
+
+019操作見[quickstart](../specs/019-line-management-web/quickstart.md)，本機可登入開啟/connections/line/，目前依尚無帳號顯示未配置，不能當真實LINE已接通。callback path已有，外部HTTPS仍待部署。下一單位私人v1 API。

@@ -1,0 +1,26 @@
+{% extends 'webapp/base.html' %}
+{% block title %}我的 LINE 連結{% endblock %}
+{% block content %}
+<h1>我的 LINE 連結</h1>
+<p>這裡只有你能查看及管理。先綁定個人 LINE，再設定群組。</p>
+<div class="notice">目前提供連結設定，尚未開始實際通知投遞。已確認連結不代表已收到通知。</div>
+{% if not line_configured %}
+<section class="card"><h2>LINE 尚未設定</h2>
+<p>網站尚未完成 LINE 連線設定，請由網站管理者完成設定。</p>
+<p>連線設定完成後，就能在這裡取得綁定指令。現有連結仍可撤銷。</p></section>
+{% else %}
+<section class="card"><h2>建立連結</h2>
+{% if not personal_connected %}<form method="post" action="{% url 'line-intent-create' %}">{% csrf_token %}<input type="hidden" name="kind" value="user"><button type="submit">取得個人 LINE 綁定指令</button></form>{% endif %}
+{% if personal_connected and not group_connected %}<form method="post" action="{% url 'line-intent-create' %}">{% csrf_token %}<input type="hidden" name="kind" value="group"><button type="submit">取得群組綁定指令</button></form>{% elif not personal_connected %}<p>個人連結確認後，即可建立群組綁定指令。</p>{% endif %}
+<p>指令有效 15 分鐘；同類新指令會取消舊的未確認請求。若要更換已確認連結，請先撤銷。</p></section>
+{% endif %}
+<h2>已確認的連結</h2>
+{% for connection in connections %}<section class="card">
+<h3>{% if connection.kind == 'user' %}個人 LINE{% else %}LINE 群組{% endif %}</h3>
+<p>識別後綴 {{ connection.target_suffix }} · 確認時間 {{ connection.created_at|date:'Y-m-d H:i' }}</p>
+{% if connection.kind == 'user' %}<p>撤銷個人連結也會撤銷相關群組，並取消尚未確認的綁定請求。</p>{% else %}<p>撤銷這個群組會保留你的個人連結。</p>{% endif %}
+<form method="post" action="{% url 'line-connection-revoke' connection_id=connection.connection_id %}">{% csrf_token %}
+<label>目前的登入密碼 <input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label><button type="submit">撤銷連結</button></form>
+</section>{% empty %}<p>尚未確認任何 LINE 連結。</p>{% endfor %}
+{% if revoked %}<h2>最近撤銷的連結</h2><p>最多顯示最近 10 筆。</p><ul>{% for connection in revoked %}<li>{% if connection.kind == 'user' %}個人{% else %}群組{% endif %} {{ connection.target_suffix }} · 已撤銷 {{ connection.revoked_at|date:'Y-m-d H:i' }}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

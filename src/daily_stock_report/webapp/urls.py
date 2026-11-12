@@ -1,8 +1,15 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
-from . import chart_views, views, run_views, report_views, api_views, api_write_views
+from . import chart_views, views, run_views, report_views, api_views, api_write_views, line_views, line_webhook_view
 
 urlpatterns = [
+    path('connections/line/', line_views.connections, name='line-connections'),
+    path('connections/line/requests/', line_views.intent_create, name='line-intent-create'),
+    path('connections/line/requests/<str:intent_id>/', line_views.intent_detail, name='line-intent-detail'),
+    path('connections/line/requests/<str:intent_id>/cancel/', line_views.intent_cancel, name='line-intent-cancel'),
+    path('connections/line/requests/<str:intent_id>/confirm/', line_views.intent_confirm, name='line-intent-confirm'),
+    path('connections/line/<str:connection_id>/revoke/', line_views.connection_revoke, name='line-connection-revoke'),
+    path('integrations/line/webhook/', line_webhook_view.webhook, name='line-webhook'),
     path("api/v1/strategy-previews/", api_write_views.preview_create, name="api-preview-create"),
     path("api/v1/strategies/<str:strategy_id>/previews/", api_write_views.strategy_preview, name="api-strategy-preview"),
     path("api/v1/previews/<str:preview_id>/", api_write_views.preview_detail, name="api-preview"),

@@ -46,13 +46,14 @@ def _write():
         raise
 
 
-def _owned(model, owner, identifier):
+def _owned(model, owner, identifier, *, lock=True):
     try:
         key = UUID(str(identifier))
     except (ValueError, TypeError, AttributeError):
         raise Http404 from None
     try:
-        value = model.objects.select_for_update(of=('self',)).get(pk=key)
+        query = model.objects.select_for_update(of=('self',)) if lock else model.objects
+        value = query.get(pk=key)
     except model.DoesNotExist:
         raise Http404 from None
     if value.owner_id != owner.pk:
@@ -172,6 +173,11 @@ def confirm_line_link_intent(user, intent_id, *, password):
 def list_line_connections(user):
     owner = require_member(user)
     return tuple(_state(value) for value in LineConnection.objects.filter(owner=owner))
+
+
+def get_line_connection(user, connection_id):
+    owner = require_member(user)
+    return _state(_owned(LineConnection, owner, connection_id, lock=False))
 
 
 @sensitive_variables('password')

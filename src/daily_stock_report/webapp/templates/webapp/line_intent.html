@@ -1,0 +1,16 @@
+{% extends 'webapp/base.html' %}
+{% block title %}LINE 綁定狀態{% endblock %}
+{% block content %}
+<h1>{% if intent.kind == 'user' %}個人 LINE{% else %}LINE 群組{% endif %}綁定狀態</h1>
+<section class="card">
+{% if intent.state == 'pending' %}<p>等待 LINE 回傳。傳送指令後，請重新整理此頁。</p>
+{% elif intent.state == 'claimed' %}<p>已收到 LINE 回傳，尚待你確認。</p><p>識別後綴 {{ intent.target_suffix }}</p>
+<p>請確認是你剛才傳送的指令，再輸入目前登入密碼。若不是你的操作，請取消。</p>
+<form method="post" action="{% url 'line-intent-confirm' intent_id=intent.intent_id %}">{% csrf_token %}<label>目前的登入密碼 <input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label><button type="submit">確認這個連結</button></form>
+{% elif intent.state == 'confirmed' %}<p>這份請求已確認。連結是否仍有效，請到我的 LINE 連結頁查看。</p>
+{% elif intent.state == 'expired' %}<p>綁定請求已過期，請重新建立。</p>
+{% else %}<p>這份綁定請求已取消。</p>{% endif %}
+<p>請求有效至 {{ intent.expires_at|date:'Y-m-d H:i' }}。完整指令不會在狀態頁再次顯示。</p>
+{% if intent.state == 'pending' or intent.state == 'claimed' %}<form method="post" action="{% url 'line-intent-cancel' intent_id=intent.intent_id %}">{% csrf_token %}<button class="quiet" type="submit">取消這次綁定</button></form>{% endif %}
+</section><p><a href="{% url 'line-connections' %}">返回我的 LINE 連結</a></p>
+{% endblock %}
