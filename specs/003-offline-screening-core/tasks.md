@@ -43,8 +43,8 @@
 
 ## Phase 6: Validation & Cross-Cutting
 
-- [ ] T014 依 specs/003-offline-screening-core/quickstart.md 執行全測試、CLI故障與可重現性、uv build；乾淨暫存環境安裝 wheel 並比對示例（SC-001–004）。
-- [ ] T015 更新 docs/requirements-summary.md、docs/project-intake.md、docs/development-tools.md 與本檔完成紀錄，記實際環境、驗證與剩餘產品工作；檢查 diff、提交並合併 main。
+- [x] T014 依 specs/003-offline-screening-core/quickstart.md 執行全測試、CLI故障與可重現性、uv build；乾淨暫存環境安裝 wheel 並比對示例（SC-001–004）。
+- [x] T015 更新 docs/requirements-summary.md、docs/project-intake.md、docs/development-tools.md 與本檔完成紀錄，記實際環境、驗證與剩餘產品工作；檢查 diff、提交並合併 main。
 
 ## Dependencies & Execution Order
 
@@ -61,3 +61,7 @@ US1 低階計分可獨立驗證，US2 條件可單獨驗證；最終協調器串
 
 先交付 US1 的確定性計分，再完成條件／CLI。每階段跑相關測試，最後一次完整交付檢查。
 不得把未確認的低點參數、資料商、帳號、手機／通知或部署當已完成；完整要求保留。
+
+## 完成驗證
+
+15項任務已完成，187項測試、locked檢查、sdist/wheel與乾淨環境CLI比對通過；詳見validation.md。合併須在本次文件檢查及提交成功後進行；實際分支／提交以Git紀錄核對。完整產品未完成。

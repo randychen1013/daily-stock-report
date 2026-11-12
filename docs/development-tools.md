@@ -1,19 +1,21 @@
 開發工具安裝紀錄
 ================
 
-已於 2026-11-11（Asia/Taipei）完成安裝。後續已使用 Spec Kit 建立[專案原則 v1.0.0](../.specify/memory/constitution.md)、[低點設定頁規格草稿](../specs/001-benchmark-low-settings/spec.md)及[自訂 RS 與 RS 線規格草稿](../specs/002-relative-strength-filters/spec.md)；技術計畫尚未建立。
+已於 2026-11-11（Asia/Taipei）完成工具安裝。後續已建立[現行原則 v1.2.0](../.specify/memory/constitution.md)、001／002 規格，以及 [003 計畫與任務](../specs/003-offline-screening-core/plan.md)。2026-11-12 完成[離線核心](../README.md)的187項測試、品質腳本、build及wheel乾淨安裝驗證。
 
 | 工具 | 版本 | 安裝位置／用途 |
 | --- | --- | --- |
 | uv | 0.13.7 | `~/.local/bin/uv`，管理獨立工具環境 |
 | Spec Kit／Specify CLI | 1.4.0 | `~/.local/bin/specify`，以 Python 3.14.7 執行 |
 | Elephant Goldfish Model | 0.1.1 | Codex 使用者外掛 `egm@egm` |
+| 專案 Python | 3.14.10 | `.venv/`；uv 管理的本機 runtime 在忽略的 `.local-python/` |
+| pytest | 9.2.0 | 專案 dev dependency，由 uv.lock 固定 |
 
 Spec Kit 從官方 `github/spec-kit` 的 `v1.4.0` 安裝，對應 commit `0019fa14d12f45edabc2cc3176c9168a68bd0f97`。EGM 的官方 marketplace 來源固定在 `v0.1.1`。
 
 Spec Kit 已在本專案完成 Codex 初始化：
 
-- `.specify/`：模板、Bash 腳本、核心工作流程、整合資訊，以及已填寫的專案 constitution v1.0.0。
+- `.specify/`：模板、Bash 腳本、核心工作流程、整合資訊，以及現行 constitution v1.2.0。
 - `.agents/skills/`：9 個 `speckit-*` 技能。
 - Spec Kit 事件處理已停用，先使用手動技能流程。
 
@@ -37,7 +39,7 @@ codex plugin list --json
 - Codex 外掛清單確認 `egm@egm` 為 `installed=true`、`enabled=true`，版本 `0.1.1`。
 - 已確認 EGM 的技能、角色與標準檔案完整。
 
-安裝當次只驗證安裝與整合檔案。後續已完成首輪七個 fresh-context Goldfish 視角的概念審查，見[審查紀錄](egm/reviews/concept-001/goldfish_review_report.md)，並建立低點設定頁的 Spec Kit 規格草稿與示意原型；產品程式與行情驗證仍未完成。這不代表 EGM 的其他工作流程皆已驗證。既有專案 `.venv` 仍為 Python 3.9.6；Spec Kit 使用自己的 Python 3.14.7 工具環境。
+安裝當次只驗證工具。後續完成首輪七個 fresh-context Goldfish 概念視角，見[審查紀錄](egm/reviews/concept-001/goldfish_review_report.md)，以及003的[單次實作準備角色審閱](../specs/003-offline-screening-core/review.md)，未冒稱完整 review loop。現已實作離線核心，仍未驗證真實行情／App／外部通知。新 `.venv` 為 Python3.14.10，原3.9.6環境完整更名保留於忽略的 `.venv-python39-backup-20261112/`；Spec Kit CLI 仍使用自己的Python3.14.7工具環境。
 
 初始化前的原始文件與 Notebook 備份保留在 `/tmp/daily-stock-report-before-spec-kit-amq2omzy/project-baseline.tar.gz`，未包含 `.venv`。此暫存備份不保證長期保留。
 
