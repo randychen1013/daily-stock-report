@@ -122,3 +122,5 @@
 依據文件：[原始想法](../初步專案想法.md)、[詳細需求紀錄](project-intake.md)、[自然語言例子](natural-language-examples.md)、[待審查工作假設](egm/working-hypothesis.md)、[開發原則](../.specify/memory/constitution.md)。
 
 通知形式確認見[2026-11-12決策](decisions/2026-11-12-notification-destinations.md)；實際帳號／目的地尚未連接。
+
+2026-11-13：目前尚無LINE官方帳號／Messaging API頻道，後續需[建立測試帳號與頻道](integrations/line-setup.md)。不改變第一版私訊與群組都要的要求。

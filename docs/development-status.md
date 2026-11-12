@@ -58,3 +58,5 @@ CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/q
 015寫入API見[quickstart](../specs/015-member-write-api/quickstart.md)，所有寫入走現有owner／active／CAS服務；私人preview僅owner。讀取／寫入皆本機可驗，沒有因此完成手機App／正式行情／外部通知。
 
 016純LINE驗證見[quickstart](../specs/016-line-webhook-verification/quickstart.md)。下一步私有intent與持久去重，不將驗簽當member授權；仍無外部通知或公開部署。
+
+LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.md)可先準備測試帳號／頻道，真正callback URL待部署與私有綁定確認流程完成。
