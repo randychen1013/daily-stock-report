@@ -53,5 +53,3 @@ def read_json_object(request, keys):
         return body
     except (ValueError, UnicodeError, RecursionError):
         raise ApiInputError() from None
-
-
