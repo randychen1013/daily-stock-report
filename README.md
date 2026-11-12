@@ -159,7 +159,7 @@ STOCK_REPORT_STATE_DIR="$smoke_state" STOCK_REPORT_SMOKE_PORT=8766 sh scripts/ch
 
 ## 測試與後續
 
-`scripts/check.sh` 執行鎖檔同步、行為測試與套件建置。計算與輸入驗證採 TDD，驗收案例涵蓋正常、拒絕與資料不足。
+`scripts/check.sh` 執行鎖檔同步、行為測試與套件建置，包含[真實SQLite競爭回歸](specs/021-line-sqlite-concurrency/quickstart.md)（隔離暫存DB）。計算與輸入驗證採 TDD，驗收案例涵蓋正常、拒絕與資料不足。
 既有 Python 3.9 環境保留於忽略的 `.venv-python39-backup-20261112/`；新的 `.venv/` 用 3.14.10。
 
 尚待完成：正式行情調整／完整母體與授權、正式每日行情更新／排程與三通知、完整帳號生命週期、Android、圖表視覺／手機驗收、遠端 CI/CD 與正式環境。
