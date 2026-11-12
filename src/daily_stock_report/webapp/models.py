@@ -74,4 +74,4 @@ class ScreeningRun(models.Model):
                                                name="unique_screening_run_result")]
 
 # Register provider-specific private models with this app.
-from .line_models import LineIdentity, LineLinkIntent, LineLinkReceipt
+from .line_models import LineConnection, LineIdentity, LineLinkIntent, LineLinkReceipt, LineReauthGuard

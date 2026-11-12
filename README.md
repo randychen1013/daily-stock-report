@@ -64,7 +64,7 @@ LINE接收邊界另有純驗證API：原bytes驗簽後才解析私訊／群組�
 [驗證與後續綁定邊界](specs/016-line-webhook-verification/quickstart.md)。尚無公開webhook或真實會員綁定，驗簽成功不代表同意收件。
 
 私有綁定核心已加入一次性碼雜湊／過期／限流、本人查詢與取消、待確認候選及持久事件去重；群組需核對已驗個人身份。
-[服務與邊界](specs/017-private-line-link-intents/quickstart.md)。尚未啟用收件目的地或新增callback；[LINE帳號準備](docs/integrations/line-setup.md)可於之後依步驟完成。
+[服務與邊界](specs/017-private-line-link-intents/quickstart.md)。另有[本人密碼確認／撤銷服務](specs/018-line-confirmation-core/quickstart.md)，含持久失敗限制及撤銷群組連帶處理；尚無管理網頁或公開callback；[LINE帳號準備](docs/integrations/line-setup.md)可於之後依步驟完成。
 
 ## 上下同步K線
 

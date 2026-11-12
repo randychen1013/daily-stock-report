@@ -19,7 +19,8 @@
 - 015：owner-only JSON預覽／確認／run，session＋CSRF、嚴格JSON與安全錯誤、共用serializer及app版本metadata。
 - 016：LINE原bytes簽章／嚴格JSON／私訊與群組精確綁定事件純驗證，尚無公開webhook或connection啟用。
 - 017：私有一次性LINE intent／hash／TTL／限流、owner查詢取消、待確認候選與持久receipt；group比對已驗個人actor，不啟用identity。
-- Python3.14.10，uv鎖檔；1110 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 018：本人現行密碼確認／撤銷、持久五次失敗鎖定、receipt重查、私人connection、個人撤銷連帶群組；尚未HTTP流程。
+- Python3.14.10，uv鎖檔；1184 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -62,4 +63,6 @@ CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/q
 
 LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.md)可先準備測試帳號／頻道，真正callback URL待部署與私有綁定確認流程完成。
 
-017操作見[quickstart](../specs/017-private-line-link-intents/quickstart.md)。目前candidate仍須後續本人密碼再次驗證／確認；沒有公開LINE callback或真實綁定。0003已套用本機DB，HTTP基線再驗通過。
+017操作見[quickstart](../specs/017-private-line-link-intents/quickstart.md)。candidate本人確認服務已在018交付；沒有公開LINE callback或真實綁定。0003已套用本機DB，HTTP基線再驗通過。
+
+018服務見[quickstart](../specs/018-line-confirmation-core/quickstart.md)。0004已套用，錯誤計數durable，不能放在caller atomic裡。下一單位HTTP／UI後需重啟8765。

@@ -61,3 +61,29 @@ class LineLinkReceipt(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['bot_user_id', 'event_id'], name='unique_line_binding_event')]
+
+
+class LineConnection(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='line_connections')
+    identity = models.ForeignKey(LineIdentity, on_delete=models.PROTECT, related_name='connections')
+    bot_user_id = models.CharField(max_length=33)
+    kind = models.CharField(max_length=8, choices=[('user', '個人'), ('group', '群組')])
+    target_id = models.CharField(max_length=128)
+    confirmed_intent = models.OneToOneField(LineLinkIntent, on_delete=models.PROTECT, related_name='connection')
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['owner', 'kind'], condition=models.Q(revoked_at__isnull=True), name='unique_active_line_connection'),
+            models.CheckConstraint(condition=models.Q(kind__in=['user', 'group']), name='line_connection_kind'),
+        ]
+
+
+class LineReauthGuard(models.Model):
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, primary_key=True, related_name='line_reauth_guard')
+    failed_attempts = models.PositiveIntegerField(default=0)
+    window_started_at = models.DateTimeField(null=True, blank=True)
+    locked_until = models.DateTimeField(null=True, blank=True)
