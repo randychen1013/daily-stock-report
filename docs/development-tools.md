@@ -7,6 +7,8 @@
 
 006組合預覽套件累計365項測試及乾淨wheel真實來源API驗證通過，見[006紀錄](../specs/006-combined-screening-preview/validation.md)。
 
+007加入Django5.2.19 LTS、Axes9.0.0及pytest-django4.14.0，鎖定uv.lock；累計498測試、Django／migration／build、乾淨wheel及本機HTTP通過，見[007紀錄](../specs/007-member-settings-web/validation.md)。
+
 | 工具 | 版本 | 安裝位置／用途 |
 | --- | --- | --- |
 | uv | 0.13.7 | `~/.local/bin/uv`，管理獨立工具環境 |

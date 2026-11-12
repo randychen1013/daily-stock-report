@@ -1,20 +1,28 @@
 [project]
 name = "daily-stock-report"
 version = "0.1.0.dev0"
-description = "Deterministic offline stock-screening core"
+description = "Validated stock screening and authenticated member settings"
 requires-python = ">=3.14,<3.15"
-dependencies = []
+dependencies = [
+    "django>=5.2.19,<5.3",
+    "django-axes>=9.0,<10",
+]
 
 [project.scripts]
 stock-report = "daily_stock_report.cli:main"
+stock-report-web = "daily_stock_report.webapp.manage:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["pytest>=9.2,<10"]
+dev = [
+    "pytest>=9.2,<10",
+    "pytest-django>=4.14,<5",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --import-mode=importlib"
+DJANGO_SETTINGS_MODULE = "daily_stock_report.webapp.settings.test"

@@ -1,6 +1,6 @@
 # Daily Stock Report
 
-台股與美股選股專案。已有**離線計算核心**及**真實行情研究匯入**，驗證主 RS、RS 線與均線條件。
+台股與美股選股專案。已有**離線計算核心**、**真實行情研究匯入**及**成員設定網頁**，驗證主 RS、RS 線與均線條件。
 目前可下載小批量真實資料、離線重跑；完整日用產品仍在開發，示例不是投資推薦。
 
 ## 開始使用
@@ -18,6 +18,21 @@ sh scripts/check.sh
 `demo` 用固定虛構日曆及價格，TW／US 各四股及一個指數。四股 RS 預期為 1、33、66、99。
 `demo --snapshot` 可查看完整輸入；`screen` 只讀指定本機 JSON，不下載、不修改資料、不發通知。
 正常完成含零結果 exit 0，資料不完整 exit 1，格式／設定錯誤 exit 2。報告 stdout、錯誤 stderr。
+
+## 成員設定網頁
+
+```sh
+uv sync --locked
+uv run --locked stock-report-web migrate --noinput
+uv run --locked stock-report-web create_member your-handle
+uv run --locked stock-report-web runserver 127.0.0.1:8765 --noreload
+```
+
+開啟 http://127.0.0.1:8765/ 。可登入、修改密碼、建立／預覽／確認保存設定，並唯讀查看其他成員的已保存設定與結果。
+預覽15分鐘、單次確認、舊版本不能覆寫新版；後端同時檢查本人權限，沒有管理員例外。設定名稱與參數由畫面輸入，低點參數不自動預設。
+本機預設合成資料，頁面明示環境／版本；正式行情、公開部署與手機App仍待交付。
+本輪的本機測試帳號存在忽略的`data/local/web-development/local-test-accounts.json`，請勿提交或貼出密碼。
+[完整操作](specs/007-member-settings-web/quickstart.md)與[權限／HTTP驗證](specs/007-member-settings-web/validation.md)。
 
 ## 真實行情研究
 
