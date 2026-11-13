@@ -1,21 +1,25 @@
 """Bounded US raw-data acquisition, separate from screening or delivery readiness."""
 
 from datetime import date, datetime, timedelta
-from datetime import timezone
-import base64
 import fcntl
-import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import stat
-import tempfile
 import time
-from urllib.error import HTTPError
 from urllib.parse import parse_qsl, urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
+
+from .acquisition_io import (
+    MAX_BYTES,
+    RawClient as _Client,
+    _NoRedirect,
+    cache_response as _cached,
+    load_private as _read,
+    save_private_json as _save,
+    strict_json as _json,
+)
 
 
 CALENDAR_START = date(2025, 8, 1)
@@ -121,147 +125,8 @@ def validate_tickers(payload) -> int:
     return len(rows)
 
 
-MAX_BYTES = 20 * 1024 * 1024
 INTERVAL = 12.5
 EXCHANGES = ("XNAS", "XNYS", "XASE")
-
-
-def _pairs(pairs):
-    obj = {}
-    for key, value in pairs:
-        if key in obj:
-            raise ValueError("Duplicate JSON field")
-        obj[key] = value
-    return obj
-
-
-def _json(raw):
-    def invalid(_):
-        raise ValueError("Nonfinite JSON value")
-    try:
-        return json.loads(raw, object_pairs_hook=_pairs, parse_constant=invalid)
-    except (ValueError, UnicodeError, RecursionError):
-        raise ValueError("Invalid acquisition JSON") from None
-
-
-def _read(path):
-    try:
-        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as handle:
-            info = os.fstat(handle.fileno())
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                    or stat.S_IMODE(info.st_mode) & 0o077):
-                raise ValueError("Acquisition file is not private")
-            raw = handle.read(40 * 1024 * 1024 + 1)
-        if len(raw) > 40 * 1024 * 1024:
-            raise ValueError("Acquisition file exceeds size limit")
-        return raw
-    except OSError:
-        raise ValueError("Acquisition file is unavailable") from None
-
-
-def _save(path, obj, *, replace=False):
-    raw = (json.dumps(obj, ensure_ascii=True, sort_keys=True) + "\n").encode()
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".acquisition-", delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(raw)
-            handle.flush()
-            os.fsync(handle.fileno())
-        if replace:
-            os.replace(temporary, path)
-        else:
-            os.link(temporary, path)  # atomic publication, never overwrite a cache
-    except OSError:
-        raise ValueError("Acquisition evidence could not be saved") from None
-    finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
-
-
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-class _Client:
-    def __init__(self, destination, key, transport, sleep, clock):
-        self.destination, self.key = destination, key
-        self.transport, self.sleep, self.clock = transport, sleep, clock
-        self.last_request = None
-        rate = destination / "rate.json"
-        if rate.exists() or rate.is_symlink():
-            obj = _json(_read(rate))
-            if not isinstance(obj, dict) or not _number(obj.get("last_request")):
-                raise ValueError("Invalid saved request clock")
-            self.last_request = obj["last_request"]
-        self.opener = build_opener(_NoRedirect())
-
-    def get(self, url):
-        for attempt in range(3):
-            now = self.clock()
-            if not _number(now) or now < 0:
-                raise ValueError("Invalid request clock")
-            if self.last_request is not None:
-                if self.last_request > now + 60:
-                    raise ValueError("Request clock moved backwards")
-                pause = max(0, INTERVAL - (now - self.last_request))
-                if pause:
-                    self.sleep(pause)
-            self.last_request = self.clock()
-            _save(self.destination / "rate.json", {"last_request": self.last_request}, replace=True)
-            headers = {"Authorization": "Bearer " + self.key,
-                       "User-Agent": "daily-stock-report-private-verification/0.1"}
-            try:
-                if self.transport is None:
-                    with self.opener.open(Request(url, headers=headers), timeout=30) as response:
-                        raw = response.read(MAX_BYTES + 1)
-                else:
-                    raw = self.transport(url, headers)
-            except HTTPError as error:
-                code = error.code
-                error.close()
-                if code in (401, 403) or 300 <= code < 400 or code not in (429, 500, 502, 503, 504):
-                    raise ValueError("Provider request was rejected") from None
-                if code == 429:
-                    self.sleep(60)
-            except Exception:
-                pass  # upstream diagnostics can contain credentials
-            else:
-                if (not isinstance(raw, bytes) or len(raw) > MAX_BYTES
-                        or self.key.encode() in raw):
-                    raise ValueError("Unsafe or oversized provider response")
-                return raw
-            if attempt == 2:
-                raise ValueError("Provider request failed after bounded attempts") from None
-        raise ValueError("Provider request failed")
-
-
-def _cached(client, name, url, validator):
-    path = client.destination / name
-    if path.exists() or path.is_symlink():
-        envelope = _json(_read(path))
-        try:
-            if not isinstance(envelope, dict) or envelope["request_url"] != url:
-                raise ValueError
-            raw = base64.b64decode(envelope["raw_base64"], validate=True)
-            if len(raw) > MAX_BYTES or hashlib.sha256(raw).hexdigest() != envelope["sha256"]:
-                raise ValueError
-            parsed = datetime.fromisoformat(envelope["retrieved_at"])
-            if parsed.utcoffset() is None:
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            raise ValueError("Cached response identity or fingerprint is invalid") from None
-        payload = _json(raw)
-        validator(payload)
-        return payload
-    raw = client.get(url)
-    payload = _json(raw)
-    validator(payload)
-    _save(path, {"request_url": url, "sha256": hashlib.sha256(raw).hexdigest(),
-                 "retrieved_at": datetime.fromtimestamp(client.clock(), timezone.utc).isoformat(),
-                 "raw_base64": base64.b64encode(raw).decode("ascii")})
-    return payload
 
 
 def _validate_types(payload):

@@ -18,3 +18,5 @@ ranked_count只算pr實際非None列數，blocked_incomplete／只有一個raw�
 module market_data.us_verification_fetch，與純計算模組分開。us_sessions(as_of:date,count:int=314)->tuple[date,...]，僅支援已核對2025-08-01至2026-12-31範圍，截止須為交易日，拒絕不足窗口；2026-11-12的314日始於2025-08-15。next_ticker_url(str|None)->str|None只接受官方Massive／舊Polygon HTTPS ticker分頁，回傳固定Massive域名且拒絕credential query、不明參數、userinfo／fragment／port／跨path。validate_daily(payload,session)->int核對envelope、調整旗標、唯一代碼、NY日期、非負有限close與QQQ；0只允許原始保存，不能因此稱可算價格。validate_tickers(payload)->int核對完整page的非空rows與唯一ticker；這不代表股票類型已分類。
 
 acquire(destination,as_of,key,...)只保存公開行情／原始分類與來源指紋，key僅送可信域名header；resume不改寫不符身分或指紋的檔案。完成狀態名是raw_acquisition_complete，不是full_market_verified或Gmail已送。新增下載不改純計算及現有產品API。
+
+共用IO移至market_data.acquisition_io：RawClient(destination,key,transport=None,sleep=...,clock=...,provider=...)、cache_response、load_private、save_private_json、strict_json。provider固定Massive／Fugle／匿名FinMind三者，origin／header／12.5或1.1秒速率綁定；FinMind拒絕任何key，避免錯送。ProviderHTTPError僅公開status_code，不帶上游URL／body／reason。caller負責私有目錄與job lock；原US aliases／cache格式與續傳相容，仍不得同時啟動多個同來源工作繞過帳號額度。

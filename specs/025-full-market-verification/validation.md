@@ -19,3 +19,7 @@
 先由獨立代理完成helper missingmodule RED（143參數案例），root另完成acquire缺函式 RED（10個續傳／安全情境）；實作後153新測試GREEN。涵蓋原始bytes與指紋、跨來源分頁拒絕、每次12.5秒、有限重試、401不重試、私有檔案、key反射不落檔、損壞／不同請求cache拒絕、來源失敗後保留已完成部分並續傳。另一輪read-only review未發現HIGH／MEDIUM啟動阻礙；不代表跨頁完整母體／上市日已驗。真實12598筆grouped response另以新validator通過。
 
 完整scripts/check.sh：1776 Python、16 JavaScript通過；Django0問題、migration無漂移、sdist／wheel成功。無新增HTTP／DB／手機UI，不宣稱這些新增驗收。美股下載已啟動，當下進度以忽略目錄manifest.json為準；其raw_acquisition_complete不等T006／T007完成，沒有發信。
+
+共用IO抽離：新module先RED，84新案例GREEN，舊153個美股案例仍全通過；三來源origin／auth／匿名隔離、provider rate狀態、未授權轉址、safe status_code及cache相容均驗。獨立review無HIGH／MEDIUM。另實測免費ParValueChange目前23筆，已含6949 2026-09-07事件，修正早期樣本「缺該筆」觀察；這仍不是整體完整性證明。2540 2025-09-30的Result前價79.5、參考56.07，Dividend另有cash1、stock4元，證明必須分開讀cash與stock資訊，不能把完整還原因子當作純股本因子。
+
+抽離後完整scripts/check.sh再次通過：1860 Python、16 JavaScript，Django0問題、migration無漂移、sdist／wheel成功。美股已啟動的程序載入舊版本仍繼續執行；新版續傳保留原cache及legacy Massive rate相容，沒有因此重啟重抓。
