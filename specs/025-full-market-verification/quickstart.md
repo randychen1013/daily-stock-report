@@ -20,3 +20,9 @@ sh scripts/check.sh
 ```
 
 真正Gmail附件／發送仍待資料帳號與全市場驗收，詳tasks T006/T007。使用者已確認本人Gmail與TAIEX／QQQ，私有地址不在Git。允許評估付費但沒有授權購買。
+
+## 可篩選附件工具（目前只驗合成資料）
+
+scripts/verification-workbook/render.mjs以verification_to_dict JSON及可選公司／交易所metadata輸出兩張Excel Table，原生autoFilter、凍結前2欄／前6列，所有股票列保留。以Codex load_workspace_dependencies提供的Node與@oai/artifact-tool執行；node_modules本機symlink被忽略，不是應用依賴，不能在一般CI假設已安裝。model.mjs的7個純JS測試已加入一般check.sh。
+
+renderer只呈現已算快照，不以浮點顯示值重算exact MA旗標；保留測試／declared scope／未知與來源價格口徑。測試JSON與XLSX僅在data/local/verification-workbook-test，不是本次真實清單，不寄送。資料方案與下一步見[設定指引](../../docs/integrations/verification-data-setup.md)。

@@ -9,3 +9,7 @@
 使用者已確認本人Gmail與TAIEX／QQQ，private delivery inputs保存於忽略目錄0600，不寫地址進Git。使用者沒有行情帳號，允許評估付費，未授權購買。來源／授權／完整口徑是目前唯一全量寄送外部依賴。
 
 純計算完成：60新測試、1623 Python＋9前端／check／migration／build通過；獨立review與600組oracle吻合，研究7股整合仍非全市場，無寄送。中途即時quota primary43%used／weekly82%used，ordinaryUsageAllowed true，未動用reset。T006/T007需外部資料帳號／完整性／價格口徑，保持未完成。
+
+Excel工具準備已驗：兩張18欄table／autoFilter／frozen2cols6rows／typed日期／來源與demo標示；合成XLSX兩sheet實際render＋視覺檢查及ZIP XML結構通過。7新model JS tests進check.sh，完整1623 Python＋16 JS通過。沒有真實全市場附件或Gmail投遞。付費比較與零費用試取具體步驟見docs/integrations/verification-data-setup.md；目前等待資料帳號方案選擇與外部帳號接通，沒有購買。
+
+最新即時resource：primary57%used／weekly84%used、ordinaryUsageAllowed true，仍有43%／16%可用，未動reset。Generic計算／匯出準備已完成；剩下T006/T007需先接通外部資料帳號並核對價格口徑，不以額度不足為假理由停止。private方案方向提問尚待回覆，實際full market mail尚未送出。

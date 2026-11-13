@@ -43,5 +43,7 @@ service-account*.json
 
 # Frontend dependencies and local output
 node_modules/
+# Bundled runtime dependency directories may be linked symbolically.
+node_modules
 *.log
 .DS_Store

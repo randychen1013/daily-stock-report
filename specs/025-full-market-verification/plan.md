@@ -11,3 +11,7 @@ PR一次先以全部eligible score建立市場池，任一應有required price�
 build_verification_export(snapshot)回root來源／is_demo／price_basis／cutoff／固定declared_snapshot_universe scope及兩市場表，永不自行標all_market。verification_to_dict顯式序列化（numbers／bool／None、日期ISO、periods及exact weights），用作未來Excel來源，不把JSON成功當全市場或已寄信。
 
 本單位完成條件：先RED新tests、實作／邊界／舊回歸／build、文檔／Git。完整XLSX與寄送只在真實來源、母體／價格口徑對帳完成後做；不交付假資料附件。暫缺來源不影響純計算實作。沒有新provider dependencies／訂閱／購買／送信。
+
+## 附件工具準備子單位
+
+最近quota primary43%used／weekly82%used，足夠有界renderer準備與驗證，未動reset。Spreadsheets技能與bundledartifact-tool API已讀，使用loader提供Node/libs；scripts/verification-workbook內node_modules只是忽略的本機symlink，不是app依賴。render.mjs從純export JSON生成兩個filterable Excel Table，標示demo／declared scope，僅測試檔不寄送。model.mjs負責typed values／null與中文欄位、安全literalstrings、唯一symbol與count核對，不重算PR／MA（來源是已算快照）。用Node tests驗model，artifact-tool export/render並以ZIP XML驗table autoFilter／freeze／rowcount。受完整來源未齊影響，實際user全量附件與Gmail仍未交付，不勾T006/T007。

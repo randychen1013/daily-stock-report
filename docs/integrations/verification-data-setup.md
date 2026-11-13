@@ -1,0 +1,38 @@
+# 本人全市場驗證的資料方案
+
+查核2026-11-13；使用者已確認TAIEX／QQQ及本人Gmail，目前沒有行情帳號，可評估付費，但未授權購買。欄位計算與Excel版型已準備；尚未取得真實全市場資料或寄送。
+
+## 建議先做零費用試取
+
+| 市場／供應商 | 費用與門檻 | 可做什麼 | 尚須核對 |
+| --- | --- | --- | --- |
+| 台股FinLab VIP試用 | 首次登入7天，不需信用卡 | 批次台股歷史、上市櫃membership | 對照官方母體、股類、更新日與調整口徑 |
+| 美股Massive Stocks Basic | 免費帳號／API key，5次/分鐘 | Daily Market Summary按日期批次、兩年歷史 | 全股票母體、QQQ／拆股價格、缺價／停牌 |
+
+[FinLab方案](https://finlab.finance/pricing)、[FinLab登入與下載說明](https://studio.finlab.finance/docs/getting-started)、[Massive整市場日資料](https://massive.com/docs/rest/stocks/aggregates/daily-market-summary)、[Massive方案](https://massive.com/pricing?product=stocks)。美股約315個歷史交易日的價量約315請求，另需母體分頁／日曆核對／重試；免費速率下預估約1小時以上，不保證固定交付時間。台灣／美國最新完成交易日不同，需各自標明。
+
+FinLab公開美股測試範圍不能直接當本案全美股；美股完整來源仍用Massive等可核對母體的方案，不把S&P500／Nasdaq100成分股冒充全部。
+
+## 若需要付費
+
+| 方案 | 目前價格 | 本次用途評估 |
+| --- | --- | --- |
+| FinMind Backer | NT$699／單月，1600次/小時，單次付款不自動續扣 | 可以評估台股date-wide批次；有別於免費逐股300/h，但還原價語意仍須驗 |
+| FinLab VIP | NT$888／月，最低12月，合計NT$10656；試用期優惠749／月，最低NT$8988 | 本次一次驗證先用7天試用即可核對，不直接購長約 |
+
+[FinMind官方方案](https://finmind.github.io/Pricing/)與[FinLab官方方案](https://finlab.finance/pricing)。這些是當日查核價格，不是已下單；價格與可用權限仍以實際結帳／帳號為準。
+
+## 價格口徑必須先解決
+
+本案002原工程定義是股本事件（拆／併股、股票股利等）調整的價格，現金股利不再投入。FinMind TaiwanStockPriceAdj含除權息等；FinLab還原價也含除息，且不等同精準的現金股利再投資。不能未核對就與使用者已選的TAIEX價格指數混用。付費本身不能保證指標口徑已正確。
+
+試取先驗公司／板別母體、代表性拆股／減資／除息事件與指數／QQQ序列。若決定改含股息口徑並改台股報酬指數，必須另外明示給使用者，不能偷偷替代已選的加權價格指數。這是尚需資料驗證的實際依賴，不能以『有Adj_Close欄』略過。
+
+## 下一步操作
+
+1. 本人可先開通FinLab試用及Massive免費帳號，使用官方網站的註冊／登入流程。這個選擇正在私有對話確認，尚未替使用者建立帳號。
+2. 完成後只需告知帳號已就緒，不要貼密碼／API key到聊天。再依當時官方登入流程與本機私有設定接通，不將秘密放Git或命令列歷史。
+3. 先小量取樣／母體對帳，核對調整口徑。權限／來源完整可確認後，才啟動可恢復全量下載。
+4. 真實全量股票與欄位、資料不足原因及附件篩選結構核對完成後，依已授權的本人地址寄送Gmail，記錄provider回應；不再要求例行寄送許可。
+
+本次個人驗證與未來5–10人共享／商用來源授權分開。[FinLab條款](https://finlab.finance/terms)、[Massive條款](https://massive.com/legal/market-data-terms-of-service)、[FinMind授權](https://finmind.github.io/Disclaimer/)需按實際用途核對；未購買或聲稱已取得商用權。
