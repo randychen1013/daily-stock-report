@@ -1,0 +1,13 @@
+# 025技術計畫
+
+新增獨立verification.py純計算，不改現有strategy_config／SMA整體condition／當日RS線／設定資料庫。採immutable DTO，Market／Snapshot須由既有loader驗證；重用公開score_security與rank_scores（不得跨模組引用私有_screen_market）。所有eligible common_stock/reit/adr照既定母體保留，etf/index排除於股票列；名稱／板別等provider metadata由後續來源join，不猜測。
+
+moving_average_columns每條MA各自驗含當日完整窗口，exact Fraction算值與strict比較，缺歷史或bar回None及獨立reason。不對照浮點顯示值，不依賴原filter.sma_enabled。
+
+rs_line_history掃最近63個市場anchors；每個anchor需當天及前251日的個股／benchmark完整有效值。已知IPO／觀測起點早於window才可算，不能縮year窗口。至少一個valid突破=>True；63個完整全無突破=>False；其他None。最近可確認date只取valid突破最大日。checked_sessions／window_complete另揭露未可判斷區間。314市場日期可完整掃63×252；不是252日報酬253個close的規則，兩者勿混。
+
+PR一次先以全部eligible score建立市場池，任一應有required price漏掉，該市場所有PR blocked_incomplete；不足歷史仍保留無PR，不把缺漏當新股。MA／RS線額外較長窗口缺漏不偷偷改PR窗口或母體。不同市場獨立。
+
+build_verification_export(snapshot)回root來源／is_demo／price_basis／cutoff／固定declared_snapshot_universe scope及兩市場表，永不自行標all_market。verification_to_dict顯式序列化（numbers／bool／None、日期ISO、periods及exact weights），用作未來Excel來源，不把JSON成功當全市場或已寄信。
+
+本單位完成條件：先RED新tests、實作／邊界／舊回歸／build、文檔／Git。完整XLSX與寄送只在真實來源、母體／價格口徑對帳完成後做；不交付假資料附件。暫缺來源不影響純計算實作。沒有新provider dependencies／訂閱／購買／送信。

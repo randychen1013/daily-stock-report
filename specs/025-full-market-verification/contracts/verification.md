@@ -1,0 +1,12 @@
+# Verification calculation API v1
+
+module daily_stock_report.verification，inputs為經parse_snapshot/load_snapshot驗證的Market／Snapshot，不讀env/network/DB。
+
+- moving_average_columns(market,symbol)->MovingAverageColumns(sma50:Fraction|None,sma150,sma200,above_50_150:bool|None,above_50_200,above_150_200,reason_codes:tuple)。單項H>=n且最後n市場日期有bar才算；MA pair任一None=>None，tieFalse。reasons sorted：insufficient_sma{n}_history／missing_sma{n}_price。
+- rs_line_history(market,symbol)->RsLineHistory(ever_new_high:bool|None,latest_confirmed_date:date|None,checked_sessions:int,requested_sessions:int,window_complete:bool,reason_codes:tuple)。requested固定63。每anchor窗口含該日252dates；必須已到個股與benchmark有效上市／觀測開始且兩者每個市場日期有close。strict > past251最大ratio。yes witness=>True evenotherunknown；全部63valid且無yes=>False；elseNone。latest只validwitness，checked只validanchors。reasons sorted：missing_benchmark／insufficient_rs_line_history／missing_rs_line_price，無原因emptytuple。
+- build_verification_export(snapshot)->VerificationExport(snapshot_id,is_demo,schema_version,price_basis,cutoff,scope,markets)。scope always declared_snapshot_universe。markets sorted TW/US，每VerificationMarket(market,as_of,benchmark,universe_id,universe_version,ranking_status,stock_count,ranked_count,rows)。rows sorted symbol，全eligible common_stock/reit/adr不刪；etf/index只當benchmark不入rows／PR。每VerificationSecurity(symbol,close,moving_averages,score:ScoreResult,pr:int|None,ranking_status,rs_line)。reuseScoreResult forhistory／periods／weights／raw／reason。
+- verification_to_dict(export)->plainJSON-ready dict。rootkeys以上metadata，cutoffISO；markets以上header／rows。row keys symbol,close,sma50,sma150,sma200,sma50_gt150,sma50_gt200,sma150_gt200,ma_reason_codes,pr,pr_status,score_status,history_sessions,short_history,pr_periods,pr_weights,pr_raw,rs_line_new_high_3m,rs_line_latest_confirmed_high_date,rs_line_checked_sessions,rs_line_requested_sessions,rs_line_window_complete,rs_line_reason_codes。價格與raw用finite float或None，flags bool/None，exactweights用[{period,numerator,denominator}]，日期ISO/None；short_history history<253。
+
+ranking_status table：blocked_incomplete若任一eligible score source_incomplete，否則ranked若raw>=2個，否則insufficient_population。Row ranking_status：blocked市場全部blocked_incomplete；非computed依score_status；computed用table status。PR仍用rank_scores既有12位排序／midrank。filters不影響驗證全部欄位，尤其不依原門檻／100檔刪列。
+
+不提供full_ready／send函式；scope／is_demo／pricebasis不能消失。純算出列不證明provider母體／歷史／調整或授權。基準None=>rs_history未知checked0，不影響PR／MA。mutation-free／frozen DTO。新資料列metadata由來源join，不在此造公司名稱／交易所。
