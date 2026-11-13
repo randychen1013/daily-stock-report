@@ -11,3 +11,11 @@
 附件renderer準備：先missing model.mjs Node RED，後7個JS model tests GREEN（count／typed date／unknown非false／201列保留／formula literal／NaN與日期／exact旗標／demo與幣別）。使用bundled Node24.22.1及artifact-tool建立唯一合成測試XLSX，兩工作表均render並實際view_image檢視，字形／欄名／數值／未知與TWD/USD標示可讀，無clipping。輸出ZIP XML驗兩個table各18欄、ref及autoFilter A6:R10、pane xSplit2/ySplit6/C7，兩表各4股票完整；不是native Excel點擊驗收。合成檔保存在忽略的data/local，不作使用者交付。
 
 新增renderer／model語法與7個model tests至check_frontend.sh；最後完整檢查1623 Python＋16 JavaScript／Django／migration／build通過。bundled artifact renderer不在CI自動跑，native filter結構與渲染為本機驗證；一般CI只跑無外部依賴的model tests。T006/T007真實全量資料／附件／寄送仍未完成。
+
+## 免費來源接通與可續傳美股取得
+
+真實6個API讀取均200：Fugle TSE1507／OTC1406筆原始代碼、2330／6488／IX0001各2026-11-12一筆行情，Massive該日12598筆原始行情含QQQ且adjusted=true。這些含非普通股，不當成股票母體計數。另取得TIB31筆、官方上市1099／上櫃897 issuer、FinMind335個交易日，與Fugle335日TAIEX日期集合完全相同、無重複、最新2026-11-13。FinMind明示存託憑證分類與masters交集有10個代碼，初步普通股候選1986；5個master ID不在Fugle預設清單，需查停牌等原因，不能直接刪掉。
+
+先由獨立代理完成helper missingmodule RED（143參數案例），root另完成acquire缺函式 RED（10個續傳／安全情境）；實作後153新測試GREEN。涵蓋原始bytes與指紋、跨來源分頁拒絕、每次12.5秒、有限重試、401不重試、私有檔案、key反射不落檔、損壞／不同請求cache拒絕、來源失敗後保留已完成部分並續傳。另一輪read-only review未發現HIGH／MEDIUM啟動阻礙；不代表跨頁完整母體／上市日已驗。真實12598筆grouped response另以新validator通過。
+
+完整scripts/check.sh：1776 Python、16 JavaScript通過；Django0問題、migration無漂移、sdist／wheel成功。無新增HTTP／DB／手機UI，不宣稱這些新增驗收。美股下載已啟動，當下進度以忽略目錄manifest.json為準；其raw_acquisition_complete不等T006／T007完成，沒有發信。

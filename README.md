@@ -168,4 +168,4 @@ STOCK_REPORT_STATE_DIR="$smoke_state" STOCK_REPORT_SMOKE_PORT=8766 sh scripts/ch
 
 ## 全市場驗證欄位準備
 
-[025驗證API](specs/025-full-market-verification/quickstart.md)提供三個獨立MA比較、既有PR及近63日曾創252日RS線高點；保留所有宣告股票及未知狀態，不套100檔限制。這是計算準備，完整來源與可篩選Gmail附件仍待實際接通，不能把研究7股當全市場。
+[025驗證API](specs/025-full-market-verification/quickstart.md)提供三個獨立MA比較、既有PR及近63日曾創252日RS線高點；保留所有宣告股票及未知狀態，不套100檔限制。Fugle／Massive免費API已接通，美股314日可續傳取得工具已驗；完整母體／價格口徑及真實Gmail附件仍待驗收，不能把研究7股或原始下載進度當成全市場清單。

@@ -12,3 +12,9 @@ ranking_status table：blocked_incomplete若任一eligible score source_incomple
 不提供full_ready／send函式；scope／is_demo／pricebasis不能消失。純算出列不證明provider母體／歷史／調整或授權。基準None=>rs_history未知checked0，不影響PR／MA。mutation-free／frozen DTO。新資料列metadata由來源join，不在此造公司名稱／交易所。
 
 ranked_count只算pr實際非None列數，blocked_incomplete／只有一個raw可算時均0，不是raw可算的scoreable數。
+
+## 美股原始取得 API
+
+module market_data.us_verification_fetch，與純計算模組分開。us_sessions(as_of:date,count:int=314)->tuple[date,...]，僅支援已核對2025-08-01至2026-12-31範圍，截止須為交易日，拒絕不足窗口；2026-11-12的314日始於2025-08-15。next_ticker_url(str|None)->str|None只接受官方Massive／舊Polygon HTTPS ticker分頁，回傳固定Massive域名且拒絕credential query、不明參數、userinfo／fragment／port／跨path。validate_daily(payload,session)->int核對envelope、調整旗標、唯一代碼、NY日期、非負有限close與QQQ；0只允許原始保存，不能因此稱可算價格。validate_tickers(payload)->int核對完整page的非空rows與唯一ticker；這不代表股票類型已分類。
+
+acquire(destination,as_of,key,...)只保存公開行情／原始分類與來源指紋，key僅送可信域名header；resume不改寫不符身分或指紋的檔案。完成狀態名是raw_acquisition_complete，不是full_market_verified或Gmail已送。新增下載不改純計算及現有產品API。

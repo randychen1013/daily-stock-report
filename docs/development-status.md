@@ -85,6 +85,6 @@ LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.m
 
 024證據見[validation](../specs/024-line-diagnostic-redaction/validation.md)。下一單位ledger／遷移／亂序接收恢復步驟與資源邊界見[恢復點](development-handoff.md)，沒有例行使用者確認待問。
 
-目前使用者優先工作已改為[025全市場Gmail驗證](../specs/025-full-market-verification/spec.md)，先於LINE ledger。新增純計算已60新測試、1623 Python＋9前端通過；來源／XLSX／實際寄送仍待，候選資料方案已研究，沒有付款／註冊。本人收件與TAIEX／QQQ已確認（地址只在忽略私有檔），當前外部缺口是資料帳號與全量價格口徑核對。
+目前使用者優先工作已改為[025全市場Gmail驗證](../specs/025-full-market-verification/spec.md)，先於LINE ledger。純計算已60新測試、附件工具已合成驗證；本人收件與TAIEX／QQQ已確認（地址只在忽略私有檔）。Fugle／Massive免費API已由本人提供的key接通，沒有付款，不再等待帳號。
 
-025附件工具準備已完成本機合成資料驗證（2表18欄、原生filter/freeze、7個JS tests），完整1623 Python＋16 JavaScript通過；T006/T007全量來源與真實寄送未完成。現在先等資料方案／帳號接通，具體比較見[資料設定](integrations/verification-data-setup.md)。不將內部測試XLSX提供成使用者要求的完整清單。
+025另完成有界314日曆／固定origin／私有指紋cache／限速與續傳取得，153新測試、完整1776 Python＋16 JavaScript／check／migration／build通過，獨立review無HIGH／MEDIUM。美股實際下載中，台股已有335日TAIEX與日曆對帳及完整公司母體候選，但股票分類、停牌與價格口徑仍待驗；T006/T007仍未完成，尚未寄送。不將內部測試XLSX或raw_acquisition_complete當成使用者完整清單。

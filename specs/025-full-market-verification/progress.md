@@ -19,3 +19,7 @@ Excel工具準備已驗：兩張18欄table／autoFilter／frozen2cols6rows／typ
 成本原則再次明確為「免費優先，沒有才付費」：具體化為免費符合需求就優先採用，只有完整性／正確性／使用授權等具體缺口才評估付費，購買前另取同意。此文件單位前查primary73%used／weekly87%used、ordinaryUsageAllowed true，足夠完成需求同步、文字審查、diff check與Git；未啟動新的資料取得或寄送。此單位僅改文件，不重跑或宣稱新的應用測試。
 
 手機金鑰交接指引：研究單位前即時primary79%used／weekly87%used，普通使用仍可用；縮小為Apple官方步驟核對、獨立文字審查、文件／diff check與Git，不新增金鑰上傳服務。文件定義執行時要求輸入→固定檔名→私人iCloud儲存→本人只回報路徑→Mac無輸出匯入及清理。未讀真實金鑰，未驗本人手機操作；工具提供的cloud環境秘密輸入不等於已接通這個本機專案，不引導本人向未確認的目的地輸入秘密。
+
+後續本人已提供臨時行情key並私存0600，Fugle／Massive6個有界讀取均成功；不再等待iCloud或帳號。SpecKit implement前置與requirements7/7通過、無extension hooks；T006a完成。美股取得工具完成153新測試，整體1776 Python＋16 JS／check／migration／build通過、獨立review無HIGH／MEDIUM；有界314日曆與私有可續傳原始bytes，現已啟動實際全量下載。T006b下載／母體品質、T006c台股口徑及T007寄信仍未完成。實際下載起點2025-08-15／截止2026-11-12，不能把程序啟動當已取得314日。
+
+開始整合檢查時primary35%used／weekly93%used、ordinaryUsageAllowed true，未動reset／購買。台股已取得335日TAIEX與獨立日曆完全吻合、TIB31、官方masters與免費分類；普通股候選1986及5個預設行情母體缺席待查。免費事件資料需逐股，暫無已驗完整的capital-only序列；一般含息還原價或保留原價格口徑的選擇已透過私有對話詢問，尚未回覆，既定口徑不變；不影響美股原始下載。

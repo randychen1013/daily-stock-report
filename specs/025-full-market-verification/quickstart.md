@@ -21,6 +21,21 @@ sh scripts/check.sh
 
 真正Gmail附件／發送仍待資料帳號與全市場驗收，詳tasks T006/T007。使用者已確認本人Gmail與TAIEX／QQQ，私有地址不在Git。允許評估付費但沒有授權購買。
 
+## 美股真實原始資料續傳
+
+Fugle／Massive免費帳號已接通，不重問收件人、基準或帳號。金鑰只放忽略的本機私有檔，不能填在命令列：
+
+```sh
+.venv/bin/python -u -m daily_stock_report.market_data.us_verification_fetch \
+  --as-of 2026-11-12 \
+  --destination data/local/us-verification-20261112-v1 \
+  --key-file data/local/market-data-credentials/keys.json
+```
+
+相同命令可續傳，執行前先看manifest與現有程序，避免同一工作重啟；程序鎖亦會拒絕並行寫入。三交易所XNAS／XNYS／XASE完整分頁與314日來源分檔，每檔內含原始bytes（base64）、SHA256、請求身分與取得時間。約5次/分鐘，限速等待可能超過一小時；這是本機程序，不保證Mac睡眠或重啟後自動執行。raw_acquisition_complete仍保留full_market_verified=false；上市日、改名映射、缺日與股票分類完成前不能寄送。
+
+此日曆有界2025-08-01至2026-12-31，假日依[NYSE現行日曆](https://www.nyse.com/trade/hours-calendars)及[ICE公布的2025／2026表](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx)核對；非通用長期日曆服務。提早收盤日仍包含，11/11銀行假日不排除。
+
 ## 可篩選附件工具（目前只驗合成資料）
 
 scripts/verification-workbook/render.mjs以verification_to_dict JSON及可選公司／交易所metadata輸出兩張Excel Table，原生autoFilter、凍結前2欄／前6列，所有股票列保留。以Codex load_workspace_dependencies提供的Node與@oai/artifact-tool執行；node_modules本機symlink被忽略，不是應用依賴，不能在一般CI假設已安裝。model.mjs的7個純JS測試已加入一般check.sh。

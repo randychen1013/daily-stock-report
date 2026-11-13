@@ -15,3 +15,9 @@ build_verification_export(snapshot)回root來源／is_demo／price_basis／cutof
 ## 附件工具準備子單位
 
 最近quota primary43%used／weekly82%used，足夠有界renderer準備與驗證，未動reset。Spreadsheets技能與bundledartifact-tool API已讀，使用loader提供Node/libs；scripts/verification-workbook內node_modules只是忽略的本機symlink，不是app依賴。render.mjs從純export JSON生成兩個filterable Excel Table，標示demo／declared scope，僅測試檔不寄送。model.mjs負責typed values／null與中文欄位、安全literalstrings、唯一symbol與count核對，不重算PR／MA（來源是已算快照）。用Node tests驗model，artifact-tool export/render並以ZIP XML驗table autoFilter／freeze／rowcount。受完整來源未齊影響，實際user全量附件與Gmail仍未交付，不勾T006/T007。
+
+## 真實來源接通與美股續傳子單位
+
+本人提供的臨時key已私存，未入Git；6個Fugle／Massive免費讀取均200。新增market_data/us_verification_fetch.py，固定官方HTTPS、header認證、拒絕HTTP重新導向、白名單分頁來源並正規回Massive域名、每次12.5秒以上、有限重試與不可隱藏的失敗。按日與交易所分頁分檔，resume必須核對請求身分及SHA256；單一程序鎖、私有檔案、沒有金鑰／上游錯誤體輸出。原始取得不代表普通股分類、上市日、改名映射或價格／PR已可驗收。
+
+交易日僅支援2025-08-01至2026-12-31的已查核NYSE假日表，保留提早收盤日為交易日；本次截止2026-11-12取最後314日。此有界日曆不宣稱通用交易日服務。public helpers us_sessions／next_ticker_url／validate_daily／validate_tickers先RED，再實作與回歸；下載原始資料放忽略目錄，完整報告仍受T006其餘驗證與T007限制。開始本單位額度primary15%used／weekly90%used，預估足夠完成有界下載工具、測試、Git與啟動續傳；較長限速等待不當成資料已取得。

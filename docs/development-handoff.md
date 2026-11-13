@@ -1,5 +1,18 @@
 # 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
 
+優先接續實際下載與資料核對，不再等待key、帳號或Mac解鎖。Fugle／Massive免費連線已驗；keys已私存data/local/market-data-credentials/keys.json（0600），不得輸出、提交或回讀聊天。本人收件與TAIEX／QQQ已確認，寄信授權有效，尚未寄送。成本原則免費優先，付費須先明示缺口、費用並取得同意。
+
+- 已驗美股工具：market_data/us_verification_fetch.py，153新測試；完整1776 Python＋16 JS、Django／migration／build通過，獨立review無HIGH／MEDIUM。按XNAS／XNYS／XASE完整分頁＋314日，2025-08-15至2026-11-12；cache保留原始bytes/base64、SHA256、請求URL與取得時間，0600。原始下載完成仍full_market_verified=false，不能冒稱清單已可寄。
+- 當前美股目錄data/local/us-verification-20261112-v1，讀manifest.json看實際進度；執行session／私有狀態看data/local/verification-request-20261113/credential-handoff-status.json。先核對現有程序／鎖，再依025quickstart相同CLI續傳，不啟動重複下載、不重跑或刪除已驗cache。這是本機程序，不保證Mac睡眠／重啟自動繼續。
+- 真實有界取樣data/local/free-provider-probe-20261113-v1：6個200，包括美股12598筆／QQQ與Fugle上市櫃原始清單。台股另data/local/tw-verification-source-20261113-v1：TIB31、官方masters1099+897、335交易日與335日TAIEX完全吻合，最新2026-11-13；剔除FinMind明示TDR分類交集10後普通股候選1986，5個masters ID不在Fugle預設清單，需核對停牌等原因，保留不刪。
+- 下一步需分類／全母體對帳、上市日／改名映射／缺日處理及正確價格口徑。Fugle還原價含現金股利，原spec則只調整股本事件；不能悄換benchmark或把還原價說成split-only。免費FinMind股利／減資可逐股查，無data_id批次需付費；par/split全表仍有覆蓋疑點。一般還原價先驗證與保留原口徑繼續查事件的選擇正在私有對話詢問，沒有答覆就維持原規格；不影響US原始下載。
+- 既有verification.py／Excel renderer已驗，見025contracts／quickstart。模板與合成XLSX不是交付。最終仍需真實全股票輸出、原生filter／視覺／完整性驗收，再由已連線Gmail寄本人；不要寄樣本或狀態信充數。T006b／c、T007尚未完成。
+- 上次資源primary35%used／weekly93%used、ordinary allowed true，未動reset／購買；每階段重查共享額度。新的意味明確進度要先Git提交，主分支／commit用git log核對，不將階段提交當作停止理由。
+
+以下是025早期準備時的歷史狀態；以本節最新接續點為準。
+
+## 025早期準備紀錄
+
 最新使用者目標是完整台美股可篩選清單，先查額度，再寄本人Gmail；不要接續舊LINE ledger工作。025 spec／純欄位計算／Excel renderer準備已完成，T006/T007真實來源與寄送仍未完成。主分支與最後commit用git log確認，勿把階段準備當任務交付。
 
 最新成本決定：免費優先，免費無法滿足完整性、正確性與使用授權才評估付費；先指出具體缺口、費用與訂閱條件，購買前取得本人同意。不是付費概括授權，不再重問免費／付費偏好。帳號接通與價格口徑仍需驗證，尚未寄送。
