@@ -15,3 +15,5 @@ Excel工具準備已驗：兩張18欄table／autoFilter／frozen2cols6rows／typ
 最新即時resource：primary57%used／weekly84%used、ordinaryUsageAllowed true，仍有43%／16%可用，未動reset。Generic計算／匯出準備已完成；剩下T006/T007需先接通外部資料帳號並核對價格口徑，不以額度不足為假理由停止。private方案方向提問尚待回覆，實際full market mail尚未送出。
 
 使用者已回覆希望找其他免費來源，尤其Yahoo。開始本研究單位前即時primary61%used／weekly85%used、ordinaryUsageAllowed true，估計足夠完成兩項並行公開來源查核、文件與Git，不另啟動全量下載。Fugle免費歷史60/min成為台股優先試取候選；Massive免費為美股優先，FinMind免費作備援。Yahoo Gold CSV／第三方yfinance／自動存取條款與價格欄位已區分；資料覆蓋不冒充已驗全量。此單位只有研究文件，驗證為原始來源核對及diff whitespace，不重複宣稱執行應用測試。收件人／TAIEX與QQQ已確認，免費會員及行情口徑仍需接通驗證，尚未寄送。
+
+成本原則再次明確為「免費優先，沒有才付費」：具體化為免費符合需求就優先採用，只有完整性／正確性／使用授權等具體缺口才評估付費，購買前另取同意。此文件單位前查primary73%used／weekly87%used、ordinaryUsageAllowed true，足夠完成需求同步、文字審查、diff check與Git；未啟動新的資料取得或寄送。此單位僅改文件，不重跑或宣稱新的應用測試。

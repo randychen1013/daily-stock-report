@@ -2,6 +2,8 @@
 
 最新使用者目標是完整台美股可篩選清單，先查額度，再寄本人Gmail；不要接續舊LINE ledger工作。025 spec／純欄位計算／Excel renderer準備已完成，T006/T007真實來源與寄送仍未完成。主分支與最後commit用git log確認，勿把階段準備當任務交付。
 
+最新成本決定：免費優先，免費無法滿足完整性、正確性與使用授權才評估付費；先指出具體缺口、費用與訂閱條件，購買前取得本人同意。不是付費概括授權，不再重問免費／付費偏好。帳號接通與價格口徑仍需驗證，尚未寄送。
+
 - 收件人已由本人確認、基準確定TAIEX／QQQ；private input在忽略的data/local/verification-request-20261113/delivery.json（0600），勿輸出或提交。使用者目前無行情帳號，最新回覆要求其他免費來源、詢問Yahoo；不再等待原本試用／付費路線問題。沒有授權購買或建立外部帳號，不需要再問本人信箱／基準。
 - 最新推薦台股Fugle Basic免費會員＋美股Massive Basic免費會員，FinMind免費作台股備援；證據、限制及操作見docs/integrations/free-market-data-comparison.md與verification-data-setup.md。兩者需key但無需先付費；Fugle歷史60/min、區間小於一年，約2000股兩段理論67分鐘以上；Massive約314價量請求+metadata，預估1h以上。完整母體與調整口徑尚未實取驗證，不承諾註冊即正確。Yahoo官方CSV需Gold、yfinance非官方且自動存取條款有限制，未安裝／繞過或全量下載。FinLab7天試用與FinMindBacker699只保留比較，不再當預設。
 - 核對價格口徑很重要：002工程定義不含現金股利再投入；Fugle／FinLab／FinMind還原價包含除息，不能未驗就與已選TAIEX價格指數混用。Fugle免費不含股務事件API，不能直接拿原價忽略股本事件；Yahoo auto_adjust=False的Close本身已拆股調整，與AdjClose不同。付款不保證口徑正確。若改總報酬benchmark，需明示並由使用者選，不能偷偷換指數。
