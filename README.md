@@ -66,6 +66,7 @@ LINE接收邊界另有純驗證API：原bytes驗簽後才解析私訊／群組�
 私有綁定核心已加入一次性碼雜湊／過期／限流、本人查詢與取消、待確認候選及持久事件去重；群組需核對已驗個人身份。
 [服務與邊界](specs/017-private-line-link-intents/quickstart.md)。另有[本人密碼確認／撤銷服務](specs/018-line-confirmation-core/quickstart.md)，含持久失敗限制及撤銷群組連帶處理；[私有管理網頁與callback端點](specs/019-line-management-web/quickstart.md)已提供，尚未公開部署；[LINE帳號準備](docs/integrations/line-setup.md)可於之後依步驟完成。
 私人[LINE v1 API](specs/020-private-line-api/quickstart.md)可用同源session＋CSRF操作相同流程，只回本人遮蔽資訊；尚無App專用登入或原生App。
+[失效事件純解析](specs/022-line-lifecycle-verification/quickstart.md)已驗證封鎖與離群證據，尚未接入callback或資料庫撤銷。
 
 ## 上下同步K線
 

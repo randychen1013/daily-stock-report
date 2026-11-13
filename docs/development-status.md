@@ -23,7 +23,8 @@
 - 019：LINE私人管理網頁／一次性指令／密碼確認撤銷，以及唯一CSRF豁免的rawsigned callback端點；尚未公開部署或真實LINE驗收。
 - 020：7個私人LINE v1 API，session＋CSRF、一次性ticket與遮蔽DTO、JSON／分頁共用helper；非原生App。
 - 021：真實file SQLite／獨立thread強制競爭15次的自動pytest gate，單一啟用／counter／receipt與清理。
-- Python3.14.10，uv鎖檔；1405 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 022：unfollow(user)／leave(group) immutable純驗證，保留時序與mode，未接DB／HTTP撤銷。
+- Python3.14.10，uv鎖檔；1541 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -75,3 +76,5 @@ LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.m
 020 API與helper見[quickstart](../specs/020-private-line-api/quickstart.md)，1404 Python＋9前端與兩套HTTP通過。下一單位LINE unfollow／leave lifecycle，避免未來發送忽略失效狀態；實際channel／HTTPS仍未配置。
 
 021操作見[quickstart](../specs/021-line-sqlite-concurrency/quickstart.md)，check.sh會自動執行，不需外部服務／真實帳號。下一單位仍為LINE lifecycle，先核官方unfollow／leave與時序規則。
+
+022純API與後續邊界見[quickstart](../specs/022-line-lifecycle-verification/quickstart.md)。下一步mixed signed batch／統一持久event ledger與舊binding receipt遷移，再定義亂序與重新綁定規則後接atomic撤銷。現有callback仍正常binding-only，未稱失效自動處理完成。

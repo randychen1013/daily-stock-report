@@ -1,4 +1,4 @@
-"""Verify original LINE webhook bytes before extracting binding commands.
+"""Verify original LINE webhook bytes before extracting typed evidence.
 
 No HTTP endpoint, persistence, account activation, or outbound request lives
 here. A verified provider event is not a verified application member.
@@ -136,7 +136,7 @@ def validate_line_configuration(*, channel_secret, destination):
         raise LineWebhookError('not_configured')
 
 
-def verify_binding_events(body, signature, *, channel_secret, destination):
+def _verified_events(body, signature, *, channel_secret, destination):
     validate_line_configuration(channel_secret=channel_secret, destination=destination)
     if type(body) is not bytes:
         raise LineWebhookError('invalid_payload')
@@ -153,9 +153,12 @@ def verify_binding_events(body, signature, *, channel_secret, destination):
         raise LineWebhookError('wrong_destination')
     if len(payload['events']) > _MAX_EVENTS:
         raise LineWebhookError('events_too_large')
+    return payload['events']
+
+
+def _deduplicate(events):
     seen = {}
-    for raw_event in payload['events']:
-        event = _binding(raw_event)
+    for event in events:
         if event is None:
             continue
         previous = seen.get(event.event_id)
@@ -165,3 +168,50 @@ def verify_binding_events(body, signature, *, channel_secret, destination):
             event = replace(previous, is_redelivery=previous.is_redelivery or event.is_redelivery)
         seen[event.event_id] = event
     return tuple(seen.values())
+
+
+def verify_binding_events(body, signature, *, channel_secret, destination):
+    events = _verified_events(body, signature, channel_secret=channel_secret, destination=destination)
+    return _deduplicate(_binding(event) for event in events)
+
+
+@dataclass(frozen=True)
+class LineLifecycleEvent:
+    event_id: str = field(repr=False)
+    event_type: str
+    source_type: str
+    target_id: str = field(repr=False)
+    timestamp_ms: int
+    mode: str
+    is_redelivery: bool
+
+    def __post_init__(self):
+        _identifier(self.event_id); _identifier(self.target_id)
+        if ((self.event_type, self.source_type) not in (('unfollow', 'user'), ('leave', 'group'))
+                or type(self.timestamp_ms) is not int or not 0 <= self.timestamp_ms <= 2**63 - 1
+                or self.mode not in ('active', 'standby') or type(self.is_redelivery) is not bool):
+            raise LineWebhookError('invalid_event')
+
+
+def _lifecycle(event):
+    if not isinstance(event, dict):
+        raise LineWebhookError('invalid_payload')
+    kind = event.get('type')
+    if kind not in ('unfollow', 'leave'):
+        return None
+    try:
+        source = event['source']
+        if not isinstance(source, dict):
+            raise LineWebhookError('invalid_event')
+        if kind == 'leave' and source.get('type') == 'room':
+            return None
+        target = source['userId'] if kind == 'unfollow' else source['groupId']
+        return LineLifecycleEvent(event['webhookEventId'], kind, source['type'], target,
+                                  event['timestamp'], event['mode'], event['deliveryContext']['isRedelivery'])
+    except (KeyError, TypeError):
+        raise LineWebhookError('invalid_event') from None
+
+
+def verify_lifecycle_events(body, signature, *, channel_secret, destination):
+    events = _verified_events(body, signature, channel_secret=channel_secret, destination=destination)
+    return _deduplicate(_lifecycle(event) for event in events)
