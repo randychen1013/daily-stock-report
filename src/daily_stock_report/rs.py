@@ -32,6 +32,13 @@ def score_security(market: Market, symbol: str) -> ScoreResult:
     history = market.history(symbol)
     if instrument.kind in ("etf", "index"):
         return ScoreResult(symbol, history, (), (), None, None, "excluded_asset", ("excluded_asset",))
+    if market.history_is_lower_bound(symbol) and history < 253:
+        # Missing old quotes or an unknown IPO must not become a young-stock
+        # partial score. Full-return scoring needs at least 253 observed dates.
+        reason = ('unverified_listing_history' if instrument.listed_on is None
+                  else 'insufficient_observed_history')
+        return ScoreResult(symbol, history, (), (), None, None,
+                           'source_incomplete', (reason,))
     periods = tuple(k for k in HORIZONS if k < history)
     selected = BASE_WEIGHTS[:len(periods)]
     total = sum(selected, Fraction(0))

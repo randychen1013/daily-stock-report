@@ -37,6 +37,14 @@ snapshot schema3（OBSERVED_SCHEMA）沿用schema2的history_start欄位，但�
 
 ## 精確股本調整計算器
 
+market_data.us_verification_snapshot提供build_us_verification_payload(plan,daily_sources,details_mapping)與load_us_verification_snapshot(root)，回{payload,snapshot,metadata,quality}。讀取已完成原始行情／可用Overview／404，全部候選加QQQ ETF基準生成schema4，metadata.notes為array[str]；不讀key、網路或寫檔。每個daily來源與plan指紋／coverage逐一核對，available_at保留原取得時間、cutoff含所有來源與metadata最大時間，非歷史可得性回測證明；有界US close支援已核對早收盤與DST。真正目前證券list_date在窗口內時不混入更早同代碼報價；非交易日或type／FIGI等矛盾保留候選並將不可信bars標未知，不自動接別名或補價。無metadata仍保留None上市日與真正觀測下限，空資料保留H0。quality保存source／metadata evidence與逐列理由，full_market_verified始終false。未知或缺漏仍阻擋PR，不把讀成合法snapshot視為寄送許可。
+
+schema4（UNRESOLVED_SCHEMA）沿用3的價格口徑與欄位，但允許短／空觀測下限，以完整保留未釐清上市歷史的候選。lower-bound history_start=None時不得有任何bar，Market.history回0；有bar仍須post-observation、在日曆內與cutoff內。score_security對未知IPO或已知舊股的下限H<253一律source_incomplete，periods／weights為空，不假裝真新股partial RS；原因分別unverified_listing_history／insufficient_observed_history。真正已確認且在窗口內上市的新股仍採原partial-rs-v1；H>=253仍需完整required bars。ETF／index排除與整池缺價閘門不變，MA與RS線按各自完整窗口算，不能把未知填否。
+
+VerificationSecurity末尾新增預設listing metadata欄位，build_verification_export僅對4填入；verification_to_dict僅對4新增listed_on／history_start（ISO或None）、history_sessions_is_lower_bound、score_reason_codes、score_missing_dates。1／2／3有效輸入與輸出鍵不變。4的short_history只表示觀測日期少於253，不等於已證IPO不足一年。既有notification parser仍不接受4，不啟用舊每日投遞流程。
+
+workbook model支援4的品質欄位，資料說明區分本股上市歷史未確認／已知舊股觀測不足／具體PR缺價日，與本股可算但其他股票缺漏而整池暫停。來源metadata可帶name／venue／notes純文字，所有文字仍防formula injection；TSE／OTC／TIB分別顯示上市／上櫃／上市創新板。原18欄與兩表不改、來源scope與demo標記保留。型別／計數與安全文字經JS驗，正式附件visual驗收仍待真實完整兩市場資料。
+
 台股轉板補史module market_data.tw_history_supplement：build_supplement_plan(v1plan)->獨立v2plan或None（沒有近期掛牌候選）。保留真實source listed_on不改，另加history_query_from=calendar0與parent_plan_sha256；v2僅price，所有近期掛牌候選均選入、每段最多300日。requests_for既有v1行為不變，新v2從calendar0查，不能由query start推IPO。
 
 collect_after_primary(destination,supplement_plan,primary_plan,primary_directory,key,*,collector=collect,sleep=...,wait=True)於原始鎖等待、核對私有身分／完整狀態／精確plan衍生，保留1.1秒跨job間隔，再持有原鎖執行獨立補史collector。原job失敗或未完整即停止，不發新請求；不同目錄、指紋與自己的lock／cache保留續傳。此依序工作只協調這組primary／supplement，不宣稱帳號全域排程器或跨休眠自動復原。CLI使用相同public API，只印安全metadata。補史完成後還需合併重疊bar、IPO／轉板核對，不能直接沿用原raw audit對上市日的下界限制。

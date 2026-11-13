@@ -43,6 +43,9 @@ class VerificationSecurity:
     pr: int | None
     ranking_status: str
     rs_line: RsLineHistory
+    listed_on: date | None = None
+    history_start: date | None = None
+    history_sessions_is_lower_bound: bool = False
 
 
 @dataclass(frozen=True)
@@ -138,7 +141,7 @@ def rs_line_history(market: Market, symbol: str) -> RsLineHistory:
     return RsLineHistory(answer, latest, checked, requested, complete, tuple(sorted(reasons)))
 
 
-def _market_table(market: Market) -> VerificationMarket:
+def _market_table(market: Market, *, include_listing_quality=False) -> VerificationMarket:
     symbols = sorted(item.symbol for item in market.universe if item.kind not in ('etf', 'index'))
     scores = {symbol: score_security(market, symbol) for symbol in symbols}
     incomplete = any(score.score_status == 'source_incomplete' for score in scores.values())
@@ -147,12 +150,16 @@ def _market_table(market: Market) -> VerificationMarket:
     rankings = {} if incomplete else rank_scores(computed)
     rows = []
     for symbol in symbols:
+        instrument = market.instrument(symbol)
         score = scores[symbol]
         status = ('blocked_incomplete' if incomplete else
                   score.score_status if score.score_status != 'computed' else ranking_status)
         rows.append(VerificationSecurity(symbol, (market.prices(symbol) or {}).get(market.as_of),
             moving_average_columns(market, symbol), score,
-            rankings[symbol].rs if symbol in rankings else None, status, rs_line_history(market, symbol)))
+            rankings[symbol].rs if symbol in rankings else None, status, rs_line_history(market, symbol),
+            listed_on=instrument.listed_on if include_listing_quality else None,
+            history_start=instrument.history_start if include_listing_quality else None,
+            history_sessions_is_lower_bound=include_listing_quality and market.history_is_lower_bound(symbol)))
     return VerificationMarket(market.market, market.as_of, market.benchmark, market.universe_id,
         market.universe_version, ranking_status, len(rows), sum(row.pr is not None for row in rows), tuple(rows))
 
@@ -160,7 +167,8 @@ def _market_table(market: Market) -> VerificationMarket:
 def build_verification_export(snapshot: Snapshot) -> VerificationExport:
     return VerificationExport(snapshot.snapshot_id, snapshot.is_demo, snapshot.schema_version,
         snapshot.price_basis, snapshot.cutoff, 'declared_snapshot_universe',
-        tuple(_market_table(market) for market in sorted(snapshot.markets, key=lambda item: item.market)))
+        tuple(_market_table(market, include_listing_quality=snapshot.schema_version == '4')
+              for market in sorted(snapshot.markets, key=lambda item: item.market)))
 
 
 def verification_to_dict(export: VerificationExport) -> dict:
@@ -172,7 +180,7 @@ def verification_to_dict(export: VerificationExport) -> dict:
         rows = []
         for row in market.rows:
             ma, line, score = row.moving_averages, row.rs_line, row.score
-            rows.append({
+            encoded = {
                 'symbol': row.symbol, 'close': number(row.close),
                 'sma50': number(ma.sma50), 'sma150': number(ma.sma150), 'sma200': number(ma.sma200),
                 'sma50_gt150': ma.above_50_150, 'sma50_gt200': ma.above_50_200, 'sma150_gt200': ma.above_150_200,
@@ -185,7 +193,16 @@ def verification_to_dict(export: VerificationExport) -> dict:
                 'rs_line_latest_confirmed_high_date': line.latest_confirmed_date.isoformat() if line.latest_confirmed_date else None,
                 'rs_line_checked_sessions': line.checked_sessions, 'rs_line_requested_sessions': line.requested_sessions,
                 'rs_line_window_complete': line.window_complete, 'rs_line_reason_codes': list(line.reason_codes),
-            })
+            }
+            if export.schema_version == '4':
+                encoded.update({
+                    'listed_on': row.listed_on.isoformat() if row.listed_on else None,
+                    'history_start': row.history_start.isoformat() if row.history_start else None,
+                    'history_sessions_is_lower_bound': row.history_sessions_is_lower_bound,
+                    'score_reason_codes': list(score.reason_codes),
+                    'score_missing_dates': [day.isoformat() for day in score.missing_dates],
+                })
+            rows.append(encoded)
         markets.append({'market': market.market, 'as_of': market.as_of.isoformat(), 'benchmark': market.benchmark,
             'universe_id': market.universe_id, 'universe_version': market.universe_version,
             'ranking_status': market.ranking_status, 'stock_count': market.stock_count,

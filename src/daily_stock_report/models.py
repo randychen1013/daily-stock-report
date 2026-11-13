@@ -88,6 +88,8 @@ class Market:
         instrument = self.instrument(symbol)
         start = (instrument.history_start if self.history_is_lower_bound(symbol)
                  else instrument.listed_on)
+        if start is None:
+            return 0
         return len(self.sessions) - next(i for i, s in enumerate(self.sessions) if s.date == start)
 
     def history_is_lower_bound(self, symbol: str) -> bool:

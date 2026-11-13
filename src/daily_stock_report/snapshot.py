@@ -18,6 +18,9 @@ RESEARCH_SCHEMA = "2"
 # Schema 3 separates a validated price convention from listing-date evidence.
 # Observation bounds never certify provider coverage or invent an IPO date.
 OBSERVED_SCHEMA = "3"
+# Schema 4 can retain unresolved short/empty observation histories. Scoring
+# must distinguish these from a verified IPO with genuinely partial history.
+UNRESOLVED_SCHEMA = "4"
 RULE = "partial-rs-v1"
 BASIS = "split-adjusted-price-v1"
 RESEARCH_BASIS = "provider-close-unverified-v1"
@@ -139,7 +142,7 @@ def _market(value, path, cutoff, basis, rule, schema):
     for i, item in enumerate(_list(obj["universe"], path + ".universe")):
         p = f"{path}.universe[{i}]"
         keys = ("symbol", "kind", "listed_on")
-        observed = schema in (RESEARCH_SCHEMA, OBSERVED_SCHEMA)
+        observed = schema in (RESEARCH_SCHEMA, OBSERVED_SCHEMA, UNRESOLVED_SCHEMA)
         row = _object(item, keys + (("history_start",) if observed else ()), p)
         symbol = _string(row["symbol"], p + ".symbol")
         kind = _choice(row["kind"], ("common_stock", "adr", "reit", "etf", "index"), p + ".kind", "unsupported_configuration")
@@ -156,7 +159,8 @@ def _market(value, path, cutoff, basis, rule, schema):
                 _fail("invalid_reference", p + ".history_start", "Observation start must be a declared post-listing session")
         lower_bound = observed and (listed is None or listed < sessions[0].date)
         if lower_bound:
-            if history_start is None or sum(s.date >= history_start for s in sessions) < 253:
+            if schema != UNRESOLVED_SCHEMA and (
+                    history_start is None or sum(s.date >= history_start for s in sessions) < 253):
                 _fail("unsupported_configuration", p + ".history_start",
                       "Unknown or pre-calendar listing requires at least 253 observed market sessions")
         elif listed not in calendar:
@@ -190,7 +194,7 @@ def _market(value, path, cutoff, basis, rule, schema):
             instrument = universe[symbol]
             start = (instrument.history_start if instrument.listed_on is None
                      or instrument.listed_on < sessions[0].date else instrument.listed_on)
-            if day not in calendar or day < start:
+            if day not in calendar or start is None or day < start:
                 _fail("invalid_reference", b + ".date", "Price must belong to a post-listing market session")
             if bars and day <= bars[-1].date:
                 _fail("duplicate" if day == bars[-1].date else "invalid_value", b + ".date", "Bars must be unique and increasing")
@@ -207,7 +211,8 @@ def _market(value, path, cutoff, basis, rule, schema):
 def parse_snapshot(mapping: Mapping[str, object]) -> Snapshot:
     obj = _object(mapping, ("schema_version", "snapshot_id", "is_demo", "price_basis",
                             "rule_version", "cutoff", "markets"), "$")
-    schema = _choice(obj["schema_version"], (SCHEMA, RESEARCH_SCHEMA, OBSERVED_SCHEMA), "$.schema_version", "unsupported_version")
+    schema = _choice(obj["schema_version"], (SCHEMA, RESEARCH_SCHEMA, OBSERVED_SCHEMA, UNRESOLVED_SCHEMA),
+                     "$.schema_version", "unsupported_version")
     rule = _choice(obj["rule_version"], (RULE,), "$.rule_version", "unsupported_version")
     if schema == RESEARCH_SCHEMA and obj["price_basis"] == BASIS:
         _fail("unsupported_version", "$.schema_version", "Research schema requires its explicit unverified price basis")

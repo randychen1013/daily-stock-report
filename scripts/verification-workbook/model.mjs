@@ -33,6 +33,31 @@ const reasonLabels = {
 };
 const prLabels = {ranked: '已排名', blocked_incomplete: '來源不完整',
   insufficient_history: '歷史不足', insufficient_population: '排名樣本不足'};
+const scoreLabels = {missing_series: '缺少價格序列', missing_required_bar: 'PR期間價格缺漏',
+  insufficient_history: '不足64個交易日，暫無PR',
+  unverified_listing_history: '上市歷史尚未確認，不能當新股計算PR',
+  insufficient_observed_history: '已知為舊股，觀測期間不足一年'};
+
+function qualityNotes(row, schema, asOfDate) {
+  if (schema !== '4') return [];
+  if (typeof row.history_sessions_is_lower_bound !== 'boolean'
+      || !Number.isInteger(row.history_sessions) || row.history_sessions < 0
+      || !Array.isArray(row.score_reason_codes) || !Array.isArray(row.score_missing_dates)
+      || row.score_reason_codes.some(code => typeof code !== 'string' || !Object.hasOwn(scoreLabels, code))) invalid();
+  for (const value of [row.listed_on, row.history_start]) {
+    if (value !== null && day(value) > asOfDate) invalid();
+  }
+  if (row.history_sessions_is_lower_bound && row.history_sessions < 253
+      && (row.score_status !== 'source_incomplete' || row.pr !== null || row.pr_periods.length !== 0)) invalid();
+  const notes = row.score_reason_codes.map(code => scoreLabels[code]);
+  if (row.pr_status === 'blocked_incomplete' && row.score_status === 'computed') {
+    notes.push('本市場有其他股票資料缺漏，PR暫停排名');
+  }
+  const dates = row.score_missing_dates;
+  if (dates.some(value => day(value) > asOfDate)) invalid();
+  if (dates.length) notes.push(`PR缺價日期：${dates.slice(0, 3).join('、')}${dates.length > 3 ? ` 等${dates.length}日` : ''}`);
+  return notes;
+}
 
 export function prepareWorkbook(source, metadata = {}) {
   if (!source || typeof source.is_demo !== 'boolean' || source.scope !== 'declared_snapshot_universe'
@@ -76,14 +101,19 @@ export function prepareWorkbook(source, metadata = {}) {
       const reasons = [...(row.ma_reason_codes ?? []), ...(row.rs_line_reason_codes ?? [])];
       if (reasons.some(code => typeof code !== 'string' || !reasonLabels[code])) invalid();
       const info = metadata[market.market]?.[row.symbol] ?? {};
-      const venue = {TWSE: '上市', TPEx: '上櫃'}[info.venue] ?? info.venue ?? '未提供';
+      const venue = {TWSE: '上市', TSE: '上市', TPEx: '上櫃', OTC: '上櫃', TIB: '上市（創新板）',
+        XNAS: 'Nasdaq', XNYS: 'NYSE', XASE: 'NYSE American'}[info.venue] ?? info.venue ?? '未提供';
+      const sourceNotes = info.notes ?? [];
+      if (!Array.isArray(sourceNotes) || sourceNotes.some(note => typeof note !== 'string')) invalid();
+      const notes = [...reasons.map(code => reasonLabels[code]),
+        ...qualityNotes(row, source.schema_version, asOfDate), ...sourceNotes];
       return [literal(row.symbol), literal(info.name ?? '未提供'), literal(venue), numeric(row.close),
         numeric(row.sma50), numeric(row.sma150), numeric(row.sma200),
         flag(row.sma50_gt150), flag(row.sma50_gt200), flag(row.sma150_gt200),
         row.pr === null ? '資料不足' : row.pr, row.pr_periods.join(', '), flag(row.rs_line_new_high_3m),
         highDate, checked, flag(row.rs_line_window_complete),
         row.pr_status === 'ranked' && row.short_history ? '短歷史排名' : prLabels[row.pr_status],
-        [...new Set(reasons.map(code => reasonLabels[code]))].join('；') || '—'];
+        literal([...new Set(notes)].join('；') || '—')];
     });
     const name = market.market === 'TW' ? '台股' : '美股';
     return {sheetName: name, title: name + '驗證清單' + (source.is_demo ? '（合成測試）' : ''),

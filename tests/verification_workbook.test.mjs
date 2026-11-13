@@ -53,10 +53,11 @@ test('all declared rows are retained without a 100-stock cap', () => {
 });
 test('provider text cannot become a workbook formula', () => {
   const source = input(); source.markets[0].rows[0].symbol = '=UNTRUSTED';
-  const metadata = {TW: {'=UNTRUSTED': {name: '=HYPERLINK("bad")', venue: '+bad'}}};
+  const metadata = {TW: {'=UNTRUSTED': {name: '=HYPERLINK("bad")', venue: '+bad', notes: ['=UNTRUSTED()']}}};
   const values = prepareWorkbook(source, metadata).markets[0].rows[0];
   assert.equal(values[0], "'=UNTRUSTED");
   assert.equal(values[1], "'=HYPERLINK(\"bad\")"); assert.equal(values[2], "'+bad");
+  assert.equal(values[17], "'=UNTRUSTED()");
 });
 test('invalid counts, duplicate IDs, nonfinite numbers and inconsistent high evidence are rejected', () => {
   for (const mutate of [
@@ -83,4 +84,40 @@ test('demo and declared-universe provenance stays visible', () => {
   assert.equal(result.markets[1].benchmark, 'QQQ');
   assert.equal(result.markets[0].currency, 'TWD');
   assert.equal(result.markets[1].currency, 'USD');
+});
+
+test('unresolved listing history stays unknown and explains why PR is blocked', () => {
+  const source = input(); source.schema_version = '4';
+  for (const market of source.markets) {
+    market.ranked_count = 0;
+    Object.assign(market.rows[0], {listed_on: null, history_start: '2026-01-01',
+      history_sessions: 200, history_sessions_is_lower_bound: true, short_history: true,
+      score_status: 'source_incomplete', score_reason_codes: ['unverified_listing_history'],
+      score_missing_dates: [], pr: null, pr_status: 'blocked_incomplete', pr_periods: []});
+  }
+  const metadata = {TW: {TEST: {name: '候選', venue: 'TIB', notes: ['原始掛牌歷史待核對']}}};
+  const values = prepareWorkbook(source, metadata).markets[0].rows[0];
+  assert.equal(values[2], '上市（創新板）');
+  assert.match(values[17], /上市歷史尚未確認/);
+  assert.match(values[17], /原始掛牌歷史待核對/);
+  assert.doesNotMatch(values[16], /短歷史排名/);
+  const bad = structuredClone(source);
+  bad.markets[0].rows[0].score_reason_codes = ['made_up'];
+  assert.throws(() => prepareWorkbook(bad));
+});
+
+test('market-wide PR blockage is distinguished from a missing price on this stock', () => {
+  const source = input(); source.schema_version = '4';
+  for (const market of source.markets) {
+    market.ranked_count = 0;
+    Object.assign(market.rows[0], {listed_on: null, history_start: '2025-01-01',
+      history_sessions: 314, history_sessions_is_lower_bound: true, short_history: false,
+      score_reason_codes: [], score_missing_dates: [], pr: null, pr_status: 'blocked_incomplete'});
+  }
+  const result = prepareWorkbook(source);
+  assert.match(result.markets[0].rows[0][17], /其他股票資料缺漏/);
+  Object.assign(source.markets[0].rows[0], {score_status: 'source_incomplete',
+    score_reason_codes: ['missing_required_bar'], score_missing_dates: ['2026-11-10']});
+  assert.match(prepareWorkbook(source).markets[0].rows[0][17], /2026-11-10/);
+  assert.match(prepareWorkbook(source).markets[0].rows[0][17], /PR期間價格缺漏/);
 });

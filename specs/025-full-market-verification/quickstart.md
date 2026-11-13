@@ -59,6 +59,16 @@ scripts/verification-workbook/render.mjs以verification_to_dict JSON及可選公
 renderer只呈現已算快照，不以浮點顯示值重算exact MA旗標；保留測試／declared scope／未知與來源價格口徑。測試JSON與XLSX僅在data/local/verification-workbook-test，不是本次真實清單，不寄送。資料方案與下一步見[設定指引](../../docs/integrations/verification-data-setup.md)。
 # 離線來源稽核
 
+完整美股raw可生成所有候選的schema4試算；metadata尚未完整時會保留unknown與阻擋PR，不可寄成全市場已驗。下列入口不讀key／寫檔；`result['metadata']`可供workbook，`result['quality']`保存來源與待核原因。不要在stdout印完整payload／來源。
+
+```python
+from daily_stock_report.market_data.us_verification_snapshot import load_us_verification_snapshot
+from daily_stock_report.verification import build_verification_export, verification_to_dict
+
+result = load_us_verification_snapshot("data/local/us-verification-20261112-v1")
+export = verification_to_dict(build_verification_export(result["snapshot"]))
+```
+
 美股raw已完成314日。Overview目前正在同root續傳，先確認現有session／lock，不要重複啟動；失敗可沿用下列命令。--max-new 2是有界checkpoint，移除後續傳同一queue；只保存rawmetadata，沒有改名接價／排名認證。
 
 ```sh

@@ -1,0 +1,288 @@
+"""Materialize all declared US candidates without inventing listing history.
+
+The pure builder consumes verified raw-cache records. The loader only reads
+known private cache files; neither entry point requests data or changes state.
+Snapshot calculation readiness is separate from full-market certification.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from decimal import Decimal
+import hashlib
+import json
+from pathlib import Path
+import re
+from urllib.parse import urlencode
+
+from ..snapshot import BASIS, RULE, UNRESOLVED_SCHEMA, parse_snapshot
+from .acquisition_io import load_private, read_cached_response, strict_json
+from .us_metadata_fetch import requests_for, validate_payload
+from .us_verification_adapter import CachedSource, TYPE_URL, load_us_source_plan
+from .us_verification_fetch import EXCHANGES, NEW_YORK, ORIGIN, next_ticker_url, us_sessions, validate_daily
+
+
+EARLY_CLOSES = frozenset(date.fromisoformat(s) for s in (
+    '2025-11-28', '2025-12-24', '2026-11-27', '2026-12-24'))
+
+
+@dataclass(frozen=True)
+class MetadataAbsence:
+    """A private, URL-bound 404 observation, never an IPO or delisting proof."""
+    proof: Mapping
+
+
+def us_session_close(session):
+    """NYSE close within the collector's verified calendar, including early days."""
+    us_sessions(session, 1)
+    return datetime.combine(session, time(13 if session in EARLY_CLOSES else 16), NEW_YORK)
+
+
+def _daily_url(day):
+    return (ORIGIN + '/v2/aggs/grouped/locale/us/market/stocks/' + day
+            + '?adjusted=true&include_otc=false')
+
+
+def _stamp(value):
+    if not isinstance(value, str):
+        raise ValueError('Invalid source retrieval timestamp')
+    result = datetime.fromisoformat(value)
+    if result.utcoffset() is None:
+        raise ValueError('Source retrieval timestamp must have an offset')
+    return result
+
+
+def _provenance(value, url):
+    if (not isinstance(value, Mapping) or not isinstance(url, str) or value.get('request_url') != url
+            or not isinstance(value.get('sha256'), str)
+            or not re.fullmatch('[0-9a-f]{64}', value['sha256'])):
+        raise ValueError('Invalid source provenance')
+    _stamp(value.get('retrieved_at'))
+    return {key: value[key] for key in ('request_url', 'sha256', 'retrieved_at')}
+
+
+def _source_evidence(plan):
+    result = {}
+    for evidence in plan['source_evidence']:
+        name = evidence['name']
+        if name in result:
+            raise ValueError('Duplicate US source evidence')
+        if name == 'ticker-types.json':
+            url = TYPE_URL
+        elif name in {'day-' + day + '.json' for day in plan['sessions']}:
+            url = _daily_url(name[4:-5])
+        else:
+            match = re.fullmatch(r'tickers-(XNAS|XNYS|XASE)-([0-9]{4})\.json', name)
+            if match is None or not 1 <= int(match[2]) <= 100:
+                raise ValueError('Unknown US source evidence')
+            if int(match[2]) == 1:
+                url = ORIGIN + '/v3/reference/tickers?' + urlencode({'market': 'stocks', 'locale': 'us',
+                    'exchange': match[1], 'active': 'true', 'date': plan['as_of'], 'limit': 1000,
+                    'sort': 'ticker', 'order': 'asc'})
+            else:
+                url = next_ticker_url(evidence['request_url'])
+        result[name] = _provenance(evidence, url)
+    required = {'ticker-types.json'} | {'tickers-' + venue + '-0001.json' for venue in EXCHANGES}
+    required |= {'day-' + day + '.json' for day in plan['sessions']}
+    if not required <= set(result):
+        raise ValueError('US source evidence is incomplete')
+    return result
+
+
+def _absence(record, request):
+    proof = record.proof
+    if (not isinstance(proof, Mapping) or proof.get('schema') != 'us-metadata-absence-v1'
+            or proof.get('request_url') != request['url'] or type(proof.get('http_status')) is not int
+            or proof['http_status'] != 404 or proof.get('metadata_verified') is not False):
+        raise ValueError('Invalid US metadata absence evidence')
+    _stamp(proof.get('observed_at'))
+    return dict(proof)
+
+
+def _identity_reasons(candidate, detail):
+    reasons = []
+    for field, expected, reason in (
+        ('type', candidate['provider_type'], 'metadata_type_conflict'),
+        ('active', True, 'metadata_active_conflict'), ('market', 'stocks', 'metadata_market_conflict'),
+        ('locale', 'us', 'metadata_locale_conflict'),
+        ('primary_exchange', candidate['venue'], 'metadata_venue_conflict')):
+        if detail.get(field) is not None and detail[field] != expected:
+            reasons.append(reason)
+    for field, expected in candidate.get('provider_identifiers', {}).items():
+        observed = detail.get(field)
+        if observed is not None and observed != expected:
+            # CIK leading zeroes are formatting, not a different issuer.
+            if field == 'cik' and observed.isdigit() and expected.isdigit() and int(observed) == int(expected):
+                continue
+            reasons.append('metadata_identifier_conflict')
+    return sorted(set(reasons))
+
+
+def build_us_verification_payload(plan, daily_sources, details_mapping):
+    """Return ``payload``, parsed ``snapshot``, workbook ``metadata`` and ``quality``.
+
+    Daily sources are an iterable of verified ``CachedSource`` records. Details
+    map candidate symbols to optional CachedSource or MetadataAbsence records.
+    Every candidate remains, including empty and unresolved short histories.
+    Contradictory identities keep their row with no trusted bars; verified
+    current-security listing dates remove pre-listing same-symbol observations.
+    """
+    requests = {r['symbol']: r for r in requests_for(plan)}
+    if (plan.get('price_basis_evidence') != 'provider_split_adjusted_cash_dividends_not_adjusted'
+            or 'QQQ' in requests or not isinstance(details_mapping, Mapping)
+            or set(details_mapping) - set(requests)):
+        raise ValueError('Invalid US verification materialization input')
+    evidence = _source_evidence(plan)
+    timestamps = [_stamp(p['retrieved_at']) for p in evidence.values()]
+    sessions = plan['sessions']; calendar = set(sessions)
+    candidates = {row['symbol']: row for row in plan['universe']}
+    symbols = set(candidates) | {'QQQ'}
+    bars = {s: [] for s in symbols}; zeros = {s: [] for s in symbols}; seen = set()
+    for record in daily_sources:
+        if not isinstance(record, CachedSource) or not isinstance(record.provenance, Mapping):
+            raise ValueError('Invalid US daily source')
+        url = record.provenance.get('request_url')
+        day = next((s for s in sessions if _daily_url(s) == url), None)
+        if day is None or day in seen:
+            raise ValueError('US daily source is duplicated or outside the declared window')
+        provenance = _provenance(record.provenance, _daily_url(day))
+        if provenance != evidence['day-' + day + '.json']:
+            raise ValueError('US daily evidence differs from the candidate plan')
+        validate_daily(record.payload, date.fromisoformat(day))
+        if _stamp(provenance['retrieved_at']) < us_session_close(date.fromisoformat(day)):
+            raise ValueError('US price was retrieved before its market close')
+        seen.add(day)
+        for row in record.payload['results']:
+            symbol = row['T']
+            if symbol not in symbols:
+                continue
+            if row['c'] == 0:
+                zeros[symbol].append(day)
+            else:
+                bars[symbol].append({'date': day, 'close': str(Decimal(str(row['c']))),
+                                     'available_at': provenance['retrieved_at']})
+    if seen != calendar:
+        raise ValueError('All declared US daily sources are required')
+    for symbol in symbols:
+        bars[symbol].sort(key=lambda b: b['date']); zeros[symbol].sort()
+        expected = candidates.get(symbol, plan['benchmark'])
+        positive_dates = {b['date'] for b in bars[symbol]}
+        missing = sorted(calendar - positive_dates - set(zeros[symbol]))
+        if (len(bars[symbol]) != expected['positive_sessions']
+                or missing != expected['missing_bar_sessions']
+                or zeros[symbol] != expected['nonpositive_bar_sessions']):
+            raise ValueError('US quote coverage differs from the candidate plan')
+
+    universe, series, quality_rows, workbook_metadata, metadata_evidence = [], [], {}, {}, []
+    for symbol in sorted(symbols):
+        benchmark = symbol == 'QQQ'
+        candidate = candidates.get(symbol, {'kind': 'etf', 'name': 'Invesco QQQ Trust', 'venue': 'XNAS'})
+        original = bars[symbol]; trusted = original; reasons = []; listed = None; omitted = 0
+        status = 'not_downloaded'; detail = {}
+        metadata = details_mapping.get(symbol)
+        if isinstance(metadata, CachedSource):
+            request = requests[symbol]
+            provenance = _provenance(metadata.provenance, request['url'])
+            validate_payload(metadata.payload, request)
+            timestamps.append(_stamp(provenance['retrieved_at']))
+            metadata_evidence.append({'symbol': symbol, **provenance})
+            detail = metadata.payload['results']; status = 'available'
+            reasons.extend(_identity_reasons(candidate, detail))
+            if detail.get('list_date') is not None:
+                value = detail['list_date']
+                if value < sessions[0] or value in calendar:
+                    listed = value
+                else:
+                    reasons.append('listing_date_not_market_session')
+            if reasons:
+                trusted = []; listed = None
+            elif listed is not None:
+                trusted = [bar for bar in original if bar['date'] >= listed]
+                omitted = len(original) - len(trusted)
+        elif isinstance(metadata, MetadataAbsence):
+            proof = _absence(metadata, requests[symbol]); status = 'not_found'
+            timestamps.append(_stamp(proof['observed_at']))
+            metadata_evidence.append({'symbol': symbol, **proof})
+            reasons.append('metadata_not_found')
+        elif metadata is not None:
+            raise ValueError('Invalid US optional metadata record')
+        history_start = trusted[0]['date'] if trusted and (listed is None or listed < sessions[0]) else None
+        if listed is None:
+            reasons.append('listing_date_unverified')
+        if not original:
+            reasons.append('no_positive_prices')
+        expected = candidates.get(symbol, plan['benchmark'])
+        if expected['missing_bar_sessions']:
+            reasons.append('missing_market_session_prices')
+        if zeros[symbol]:
+            reasons.append('nonpositive_market_session_prices')
+        universe.append({'symbol': symbol, 'kind': candidate['kind'], 'listed_on': listed,
+                         'history_start': history_start})
+        series.append({'symbol': symbol, 'price_basis': BASIS, 'bars': trusted})
+        quality_rows[symbol] = {'metadata_status': status, 'reason_codes': sorted(set(reasons)),
+            'listed_on': listed, 'history_start': history_start, 'raw_positive_sessions': len(original),
+            'trusted_price_sessions': len(trusted), 'pre_listing_bars_omitted': omitted,
+            'untrusted_bars_omitted': len(original) - len(trusted) - omitted,
+            'missing_bar_sessions': list(expected['missing_bar_sessions']),
+            'nonpositive_bar_sessions': list(zeros[symbol])}
+        if not benchmark:
+            notes = []
+            if listed is None: notes.append('上市日尚未核對；首次報價不視為上市日')
+            else: notes.append('目前證券上市日：' + listed)
+            if status == 'not_found': notes.append('個股詳細資料未取得（404），仍保留股票')
+            if any(r.startswith('metadata_') and r.endswith('_conflict') for r in reasons):
+                notes.append('來源身分資料不一致，暫不採用行情計算')
+            if 'listing_date_not_market_session' in reasons: notes.append('來源上市日不是本期交易日，待核對')
+            if omitted: notes.append(f'{omitted} 筆上市前同代碼報價未採用')
+            if not original: notes.append('未取得有效收盤價')
+            if expected['missing_bar_sessions']: notes.append(f"{len(expected['missing_bar_sessions'])} 個市場日期缺少報價")
+            if zeros[symbol]: notes.append(f'{len(zeros[symbol])} 個日期報價為零，未視為有效價格')
+            workbook_metadata[symbol] = {'name': candidate['name'], 'venue': candidate['venue'], 'notes': notes}
+    cutoff = max(timestamps).isoformat()
+    lineage = {'plan_sha256': plan['plan_sha256'], 'metadata_evidence': sorted(metadata_evidence, key=lambda x: x['symbol'])}
+    lineage_hash = hashlib.sha256(json.dumps(lineage, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+    payload = {'schema_version': UNRESOLVED_SCHEMA, 'snapshot_id': 'us-verification-' + plan['as_of'] + '-' + lineage_hash[:16],
+        'is_demo': False, 'price_basis': BASIS, 'rule_version': RULE, 'cutoff': cutoff,
+        'markets': [{'market': 'US', 'as_of': plan['as_of'], 'calendar_id': 'nyse-bounded-2025-2026',
+            'calendar_version': '1', 'universe_id': 'massive-common-stock-common-adr',
+            'universe_version': plan['plan_sha256'],
+            'sessions': [{'date': s, 'closed_at': us_session_close(date.fromisoformat(s)).isoformat()} for s in sessions],
+            'universe': universe, 'series': series, 'benchmark': 'QQQ',
+            'filters': {'rs_threshold': None, 'rs_operator': '>=', 'sma_enabled': False, 'rs_line_mode': None}}]}
+    quality = {'full_market_verified': False, 'candidate_count': len(candidates),
+        'parent_plan_sha256': plan['plan_sha256'], 'rows': quality_rows,
+        'listing_unresolved_symbols': sorted(s for s in candidates if quality_rows[s]['listed_on'] is None),
+        'identity_conflict_symbols': sorted(s for s in candidates if any(
+            reason.endswith('_conflict') or reason == 'listing_date_not_market_session'
+            for reason in quality_rows[s]['reason_codes'])),
+        'source_evidence': [{'name': name, **value} for name, value in sorted(evidence.items())],
+        'metadata_evidence': sorted(metadata_evidence, key=lambda x: x['symbol']),
+        'limitations': ['provider_universe_and_identity_continuity_not_fully_certified',
+            'no_alias_stitching_or_missing_price_fill', 'observed_history_start_is_not_an_ipo_date']}
+    return {'payload': payload, 'snapshot': parse_snapshot(payload), 'metadata': {'US': workbook_metadata}, 'quality': quality}
+
+
+def load_us_verification_snapshot(destination):
+    """Read all completed raw days plus available private metadata, without writes."""
+    destination = Path(destination)
+    plan = load_us_source_plan(destination)
+    requests = requests_for(plan)
+    details = {}
+    for request in requests:
+        path = destination / request['file']; absent = path.with_suffix('.absence.json')
+        positive_exists = path.exists() or path.is_symlink()
+        absent_exists = absent.exists() or absent.is_symlink()
+        if positive_exists and absent_exists:
+            raise ValueError('Conflicting US metadata evidence')
+        if positive_exists:
+            payload, provenance = read_cached_response(path, request['url'], lambda p: validate_payload(p, request))
+            details[request['symbol']] = CachedSource(payload, provenance)
+        elif absent_exists:
+            details[request['symbol']] = MetadataAbsence(strict_json(load_private(absent)))
+
+    def daily():
+        for day in plan['sessions']:
+            payload, provenance = read_cached_response(destination / ('day-' + day + '.json'), _daily_url(day),
+                lambda p, d=day: validate_daily(p, date.fromisoformat(d)))
+            yield CachedSource(payload, provenance)
+    return build_us_verification_payload(plan, daily(), details)

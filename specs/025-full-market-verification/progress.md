@@ -1,5 +1,11 @@
 # 025資源與執行範圍
 
+本輪核心／來源轉接最終檢查：完整2190 Python＋18 JS／Django0／migration0／sdist／wheel通過；本單位47schema4＋26materializer新Python cases、2新JS cases，獨立review無High／Medium。實際US全314日＋當時35筆metadata離線生成5672列：computed raw score4539、source_incomplete1130、insufficient_history3；全市場PR blocked_incomplete且0排名，MA200可算4642、RS線True719／False3688／Unknown1265。這是私有來源不完整試算，不寄送／不提供成全市場驗證附件。三個JSON與品質sidecar存ignored verification-request-20261113；metadata繼續下載後須重新生成，不使用這些舊數字宣稱後續品質。
+
+收尾查primary87%used／weekly14%used，仍允許普通使用，預留剩餘資源完成文件／Git／恢復紀錄；未再兌換reset。沒有新phase擴張或降低資料gate，台股價格／股利及補史queue仍未完成。
+
+未知／空歷史核心單位沿用primary67%used時重新縮小的範圍：只完成schema4保留列、RS品質守門、4專用JSON原因與附件model，保留完整回歸／Git餘裕，不改通知或增加來源請求。47Python新cases包含42新契約RED、5legacy相容案例先GREEN；之後305相關回歸通過。附件2新JS先RED後GREEN、既有formula安全案例擴notes。真正IPO部分期間不變，unknown252仍阻擋PR但足夠252日窗口的RS線正向證據可獨立成立；零報價候選不刪列。
+
 美股raw314日完成後，Overview51新tests先RED後GREEN、相關326回歸通過，獨立review無High／Medium；兩筆真實checkpoint驗證成功，再同queue繼續、沒有重抓兩筆。此獨立網路collector單位用targeted回歸，不把前一單位2066全檢誤稱新完整appgate；後續核心整合另跑全檢。phase中查primary67%used／weekly10%used，普通使用可用，剩餘範圍限當前metadata／unknown-history整合與收尾，不再擴研究。原始完整不代表股務、IPO／改名或PR已驗，仍未寄信。
 
 轉板補史單位：開始時primary46%used／weekly7%used，普通使用允許，仍可完成有界計畫／順序佇列、驗證與Git，未再兌換額度。42新cases先missing API／module RED後GREEN；完整2066 Python＋16 JS、Django0／migration0／sdist／wheel通過。獨立review無High／Medium。實際v1仍1986候選／3914請求，v2保留原掛牌日另選106筆／212請求、始於2025-07-01；沒有把queryfrom當IPO。原下載仍在進行，佇列以同一原lock等待完成後才取補史，跨job保留免費限速。

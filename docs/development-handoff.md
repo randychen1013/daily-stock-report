@@ -1,5 +1,9 @@
 # 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
 
+最新整合已驗2190 Python＋18 JS／check／migration／build。schema4支援未知／空歷史但阻擋不可信partial PR，JSON只對4加品質欄；US materializer已真實生成全5672列（當時35metadata），1130 source_incomplete使PR整池blocked/ranked0，MA2004642、RS線True719。私有us-verification-export.json／us-verification-quality.json／us-workbook-metadata.json是來源未齊試算，不寄送／不給使用者當完成附件。讀USsnapshot入口見025quickstart，下載更多metadata後再生成。新增附件品質文字尚未實際XLSX視覺驗，不宣稱T007完成。
+
+本輪最後資源primary87%used／weekly14%used，free reset2次，本輪未呼叫consume。收尾後只能依實際餘裕開有界單位，勿啟動大型事件引擎。下一必要工作：繼續原有三個資料worker＋補史queue，先查manifest／private session／lock，確認活性再resume；US原raw已完成，不需重開。TW split/par第一手研究在025/par-value-evidence.md，尚有現金減資／現增口徑、配股歷史面額、轉板／停牌與缺價待核，不能用roundedreference猜factor或把完整性閘門關掉。尚未寄Gmail。
+
 最新US：314日raw已完整取得，Overview worker51新tests／相關326回歸及獨立review通過；兩筆真實checkpoint後已續傳所有候選priority queue，理論全數約19.7h另加重試。工具us_metadata_fetch --wait-for-raw持原lock由cache重建plan；同root/rate，metadata-manifest.json與metadata-identity.json獨立，不覆蓋rawmanifest。最新session看privatehandoff，勿再啟動原USraw下載與metadata搶鎖；不要因314日完成就說已可寄。US歷史身分研究見025/us-history-metadata.md。
 
 轉板補史工具已完成：tw_history_supplement.build_supplement_plan／collect_after_primary、collector v2 price-only，42新cases／完整2066 Python＋16 JS／check／migration／build通過，獨立review無High／Medium。私有history-supplement-plan.json保留106候選／212請求，query2025-07-01起但不改掛牌日。CLI見025quickstart，持原price lock等待完整後自動續抓；重啟前先確認queue session與鎖。原price未完成時不要直接呼叫child collect造成同來源併發。實際補史與合併／IPO核對仍未完成；下一步不用重做這個工具。

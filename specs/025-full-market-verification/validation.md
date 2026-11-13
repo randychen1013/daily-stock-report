@@ -29,6 +29,8 @@
 美股10個reference pages共8783列、無重複ticker、無交易所錯配；官方type分類CS5293＋ADRC379=5672普通股／普通ADR候選（CS可含REIT，不另捏造type）。分布XASE237／XNAS3527／XNYS1908；不含ETF／preferred／warrant／unit／fund等。這是母體候選核對，仍需上市日、改名與完整price coverage。背景三項下載的當下進度讀各manifest，未發送Gmail。
 # 來源稽核／觀測窗口／精確因子驗證
 
+最新整合：2190 Python＋18 JS全部通過、Django check0、migration drift0、sdist／wheel成功。schema4＋US materializer先RED後GREEN，root與獨立review無High／Medium；empty-row identity conflict摘要已依reason保留。實際5672列生成成功，MA200可算4642、RS線創高719，但1130個source_incomplete使整池PR blocked_incomplete／ranked0；沒有冒稱全量PR或寄送。JSON試算／來源metadata／quality存私有忽略目錄。此次未生成新XLSX，renderer新增品質文字只有model／安全測試；正式兩市場附件視覺與nativefilter檢查仍待T007，未宣稱手機或Excel操作已驗。
+
 US Overview collector另驗51新cases＋相關326回歸，獨立review無High／Medium。先兩筆實際checkpoint、再相同cache／metadataidentity續傳；原rawmanifest仍314日完整、未被metadata覆蓋，404／類型衝突不刪候選。此collector獨立單位沒有將此前2066全檢冒稱為新的全程app檢查，後續schema4／snapshot整合另驗。
 
 後續轉板補史：42新cases先RED後GREEN，完整2066 Python＋16 JS／Django／migration／build通過；獨立review無High／Medium。原plan immutable、106候選全數保留、212有界請求、v1續傳相容、v2不重抓股利、原job未完成／身分不符不發請求、child期間持有原lock、缺key與錯誤不反映敏感內容均已驗。跨process真正blocking喚醒未另實測，不以unit tests宣稱下載已成功或程序跨回合常駐。
