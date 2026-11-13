@@ -1,5 +1,7 @@
 # 025資源與執行範圍
 
+美股raw314日完成後，Overview51新tests先RED後GREEN、相關326回歸通過，獨立review無High／Medium；兩筆真實checkpoint驗證成功，再同queue繼續、沒有重抓兩筆。此獨立網路collector單位用targeted回歸，不把前一單位2066全檢誤稱新完整appgate；後續核心整合另跑全檢。phase中查primary67%used／weekly10%used，普通使用可用，剩餘範圍限當前metadata／unknown-history整合與收尾，不再擴研究。原始完整不代表股務、IPO／改名或PR已驗，仍未寄信。
+
 轉板補史單位：開始時primary46%used／weekly7%used，普通使用允許，仍可完成有界計畫／順序佇列、驗證與Git，未再兌換額度。42新cases先missing API／module RED後GREEN；完整2066 Python＋16 JS、Django0／migration0／sdist／wheel通過。獨立review無High／Medium。實際v1仍1986候選／3914請求，v2保留原掛牌日另選106筆／212請求、始於2025-07-01；沒有把queryfrom當IPO。原下載仍在進行，佇列以同一原lock等待完成後才取補史，跨job保留免費限速。
 
 2026-11-13接續：即時primary2%used／weekly0%used、免費reset2次；本輪沒有再兌換。普通使用允許，規劃有界離線來源稽核、schema3、精確factor計算與全檢／Git，估計資源充分。中途primary24%used／weekly4%used，仍足夠收尾與下一單位。精確token剩餘不可讀。

@@ -25,6 +25,8 @@ acquire(destination,as_of,key,...)只保存公開行情／原始分類與來源�
 
 ## 原始證據稽核與觀測窗口
 
+market_data.us_metadata_fetch提供requests_for(plan)、validate_payload(payload,request)、collect(destination,plan,key,max_new=None,...)。完整raw source plan／hash／identity固定後，對全部候選按無報價→缺價→其餘排序，只取官方Overview，symbol percent-encode、檔名SHA256。與原USjob共用同root .lock／rate.json，原identity／manifest不改；metadata另有自己的identity／manifest，404保留私有unknown proof且可續傳。類型矛盾保留原始證據、list_date可未知，不能當下載錯誤直接刪股。--wait-for-raw持原鎖後由實際cache重建plan再執行，建議正式用此入口；--plan僅核對傳入self-hash與原job identity，不重建raw內容。metadata_acquisition_complete仍full_market_verified=false，不處理改名接價或投遞。
+
 acquisition_io.read_cached_response(path,expected_url,validator)->(payload,provenance)為離線唯讀入口，核對私有檔案、原始base64／SHA256、預期URL與有時區retrieved_at，不讀key／網路或寫檔。provenance固定request_url／sha256／retrieved_at；caller另驗provider payload與來源範圍。
 
 market_data.us_verification_adapter提供CachedSource(payload,provenance)、build_us_source_plan(identity,ticker_types,reference_pages,daily_payloads)、load_us_source_plan(destination)。保留CS／ADRC普通股候選與其他類型排除理由，核對三交易所、分頁鏈、跨頁唯一、型別字典。分開未取得交易日、已取得日個別缺價／零價；needs_gap_review僅表示後者，不宣稱上市日已驗。listed_on保持None，首次報價不能當IPO。CS可能含REIT而不另分標。輸出source_evidence與plan_sha256、full_market_verified=false；完整原始資料仍不等於完整排名可寄。
