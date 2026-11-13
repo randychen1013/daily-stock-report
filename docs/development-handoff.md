@@ -2,13 +2,13 @@
 
 最新使用者目標是完整台美股可篩選清單，先查額度，再寄本人Gmail；不要接續舊LINE ledger工作。025 spec／純欄位計算／Excel renderer準備已完成，T006/T007真實來源與寄送仍未完成。主分支與最後commit用git log確認，勿把階段準備當任務交付。
 
-- 收件人已由本人確認、基準確定TAIEX／QQQ；private input在忽略的data/local/verification-request-20261113/delivery.json（0600），勿輸出或提交。使用者目前無行情帳號，可評估付費，但沒有授權購買／註冊。最新私有提問在等『先用免費試用核對』或『完整付費比較』等資料方案方向，不需要再問本人信箱／基準。
-- 建議先由本人開通台股FinLab7天免信用卡VIP試用、美股Massive Basic免費帳號。FinLab付費VIP最低12月，FinMindBacker699可單月。完整比較／官方URLs／操作見docs/integrations/verification-data-setup.md。Massive免費約315價量請求+metadata，預估1h以上；FinMind匿名全台股raw約2000價量+事件，不能無準備就跑多小時回填。
-- 核對價格口徑很重要：002工程定義不含現金股利再投入；FinLab／FinMind還原價包含除息，不能未驗就與已選TAIEX價格指數混用。付款不保證口徑正確。若改總報酬benchmark，需明示並由使用者選，不能偷偷換指數。
+- 收件人已由本人確認、基準確定TAIEX／QQQ；private input在忽略的data/local/verification-request-20261113/delivery.json（0600），勿輸出或提交。使用者目前無行情帳號，最新回覆要求其他免費來源、詢問Yahoo；不再等待原本試用／付費路線問題。沒有授權購買或建立外部帳號，不需要再問本人信箱／基準。
+- 最新推薦台股Fugle Basic免費會員＋美股Massive Basic免費會員，FinMind免費作台股備援；證據、限制及操作見docs/integrations/free-market-data-comparison.md與verification-data-setup.md。兩者需key但無需先付費；Fugle歷史60/min、區間小於一年，約2000股兩段理論67分鐘以上；Massive約314價量請求+metadata，預估1h以上。完整母體與調整口徑尚未實取驗證，不承諾註冊即正確。Yahoo官方CSV需Gold、yfinance非官方且自動存取條款有限制，未安裝／繞過或全量下載。FinLab7天試用與FinMindBacker699只保留比較，不再當預設。
+- 核對價格口徑很重要：002工程定義不含現金股利再投入；Fugle／FinLab／FinMind還原價包含除息，不能未驗就與已選TAIEX價格指數混用。Fugle免費不含股務事件API，不能直接拿原價忽略股本事件；Yahoo auto_adjust=False的Close本身已拆股調整，與AdjClose不同。付款不保證口徑正確。若改總報酬benchmark，需明示並由使用者選，不能偷偷換指數。
 - source完整性仍未驗：官方TW masters probe1099+897是issuer含TDR，不等普通股精確數；US不可拿SP500/NDX當全部。現有真實cache仍7股至2026-11-11，research-column-smoke.json只是本機驗算法，不可寄成fullmarket。
 - verification.py四個public APIs見025contracts／quickstart，strict獨立MA、existingPR、63-anchor/252含當日窗口（最少314dates）、positivewitness+unknown／False須全63valid；pure output永遠declared_snapshot_universe且保留is_demo。60新Python tests、600獨立random oracle、完整1623 Python＋16 JavaScript通過。
 - scripts/verification-workbook/render.mjs＋model.mjs用bundled @oai/artifact-tool；node_modules symlink本機已建立並被忽略，不能提交。loader可取Node24.22.1/lib路徑，projectCI純JS用固定24.22.3。合成測試XLSX在data/local/verification-workbook-test/outputs/025/verification-test.xlsx，兩表18欄、autoFilter、freeze2cols/6rows、typed dates，已實際render＋view_image＋XML驗證。不是使用者成果，不寄送或在final當真實清單提供。原生Excel點擊未驗；renderer不在CI需artifactbundle，7個puremodeltests已自動納入check.sh。
-- Gmail已連線、get_profile已核對本人email；實際寄送已授權，完整來源／附件核對後可直接send，不需再例行核准。沒有寄送／草稿，沒有資料帳號／付費／reset。最近resource工具顯示primary剩43%／weekly剩16%、ordinary allowed true（帳號共享）；下階段用mcp__codex_app__get_usage_limits讀當時真實值，不沿用舊『quota不可讀』說法。
+- Gmail已連線、get_profile已核對本人email；實際寄送已授權，完整來源／附件核對後可直接send，不需再例行核准。沒有寄送／草稿，沒有資料帳號／付費／reset。免費來源研究前resource顯示primary剩39%／weekly剩15%、ordinary allowed true（帳號共享）；下階段用mcp__codex_app__get_usage_limits讀當時真實值，不沿用舊『quota不可讀』說法。
 - 目前唯一外部前置是資料帳號與來源口徑／全市場對帳；等待這項具體輸入，不是等例行『繼續』。沒有可假稱已寄出的真實全量附件。
 
 以下保留歷史LINE恢復記錄供之後使用（目前非優先）。

@@ -13,3 +13,5 @@
 Excel工具準備已驗：兩張18欄table／autoFilter／frozen2cols6rows／typed日期／來源與demo標示；合成XLSX兩sheet實際render＋視覺檢查及ZIP XML結構通過。7新model JS tests進check.sh，完整1623 Python＋16 JS通過。沒有真實全市場附件或Gmail投遞。付費比較與零費用試取具體步驟見docs/integrations/verification-data-setup.md；目前等待資料帳號方案選擇與外部帳號接通，沒有購買。
 
 最新即時resource：primary57%used／weekly84%used、ordinaryUsageAllowed true，仍有43%／16%可用，未動reset。Generic計算／匯出準備已完成；剩下T006/T007需先接通外部資料帳號並核對價格口徑，不以額度不足為假理由停止。private方案方向提問尚待回覆，實際full market mail尚未送出。
+
+使用者已回覆希望找其他免費來源，尤其Yahoo。開始本研究單位前即時primary61%used／weekly85%used、ordinaryUsageAllowed true，估計足夠完成兩項並行公開來源查核、文件與Git，不另啟動全量下載。Fugle免費歷史60/min成為台股優先試取候選；Massive免費為美股優先，FinMind免費作備援。Yahoo Gold CSV／第三方yfinance／自動存取條款與價格欄位已區分；資料覆蓋不冒充已驗全量。此單位只有研究文件，驗證為原始來源核對及diff whitespace，不重複宣稱執行應用測試。收件人／TAIEX與QQQ已確認，免費會員及行情口徑仍需接通驗證，尚未寄送。
