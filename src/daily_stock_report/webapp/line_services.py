@@ -16,6 +16,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, OperationalError, transaction
 from django.http import Http404
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from daily_stock_report.integrations.line import LineWebhookError, binding_message, validate_line_configuration, verify_binding_events
 from .line_models import LineIdentity, LineLinkIntent, LineLinkReceipt
@@ -99,6 +100,7 @@ def _owned(user, intent_id, *, lock=False):
     return intent
 
 
+@sensitive_variables()
 def create_line_link_intent(user, *, kind):
     with _write():
         owner = require_member(user, lock=True)
@@ -151,6 +153,7 @@ def _group_matches(intent, event, bot):
             and identity.line_user_id == event.actor_id)
 
 
+@sensitive_variables()
 def receive_line_binding_webhook(body, signature):
     secret, bot = _configuration()
     events = verify_binding_events(body, signature, channel_secret=secret, destination=bot)

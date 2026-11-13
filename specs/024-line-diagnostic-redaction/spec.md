@@ -1,0 +1,7 @@
+# Fix: LINE錯誤診斷敏感變數遮蔽
+
+Confirmed：DEBUG=False，create_line_link_intent在code生成後遇非retryable OperationalError，Django ExceptionReporter的service frame可見code／message／secret（也在local _）；receive在HMAC驗證後遇相同錯誤，可見body／signature／secret。這是production error-report資料，不證明public500 response洩漏。
+
+Given兩個服務遇非預期DB failure，When產生DEBUG=False真實ExceptionReporter data，Thenservice frame所有locals以框架mask替代，無raw nonce／command／body／signature／secret。Given一般／受控錯誤呼叫，Then服務輸出／錯誤code／transaction行為不變。純LINE整合仍標準庫。
+
+TDD針對真正reporter先RED，不只inspect decorator屬性；測試只使用dummy與隔離pytest DB，不印敏感值。最小實作在webapp.line_services import sensitive_variables並裝飾create_line_link_intent／receive_line_binding_webhook（all vars，不能只挑password）。不把所有DB錯誤吞成409。

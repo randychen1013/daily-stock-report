@@ -1,0 +1,5 @@
+# 024最小修復計畫
+
+在webapp.line_services使用既有Django sensitive_variables()裝飾create_line_link_intent與receive_line_binding_webhook，all locals避免secret藏在underscore變數或raw payload。正常呼叫／transaction／固定ServiceConflict不變，非預期DB錯誤仍可供操作員診斷，但production reporter不取得該函式敏感locals。純integrations.line不加Django依賴。
+
+測試先重現DEBUG=False真實ExceptionReporter frame vars，synthetic code/secret/body/signature，mock僅觸發非retryableDB故障；不印reporter原文。GREEN後全回歸含真實SQLite競爭、check／migration／build與本機HTTP，重啟載入修復。兩行裝飾的獨立審查沿用已成功in-memory證明，沒有公開HTTP500洩漏的主張。

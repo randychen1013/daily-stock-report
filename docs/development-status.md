@@ -25,7 +25,8 @@
 - 021：真實file SQLite／獨立thread強制競爭15次的自動pytest gate，單一啟用／counter／receipt與清理。
 - 022：unfollow(user)／leave(group) immutable純驗證，保留時序與mode，未接DB／HTTP撤銷。
 - 023：mixed typed evidence一次驗簽／parse，跨binding/lifecycle同ID整批拒絕；未接持久ledger。
-- Python3.14.10，uv鎖檔；1561 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
+- 024：修復DEBUG=False LINE service error reporter敏感locals，兩個真實Reporter回歸；不代表public500已洩漏。
+- Python3.14.10，uv鎖檔；1563 Python全回歸＋9前端通過；sdist／wheel通過；各版安裝／HTTP與研究驗證範圍見對應validation。提交／分支以`git log --oneline -8`及`git status --short --branch`確認。
 
 ## 不必重做的操作
 
@@ -50,7 +51,7 @@ sh scripts/check.sh
 
 CI本機復現及遠端邊界見[008quickstart](../specs/008-continuous-checks/quickstart.md)。遠端網址非阻塞詢問中，未自行建立／發布；不等待例行繼續指令。
 
-009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session95637；停止／重啟前核對本次程序，避免影響其他工作。
+009操作見[quickstart](../specs/009-synchronized-candles/quickstart.md)，Node只作開發驗證，runtime在.local-tools被忽略。當前8765工具session53156；停止／重啟前核對本次程序，避免影響其他工作。
 
 010操作與版本／日期邊界見[quickstart](../specs/010-saved-screening-runs/quickstart.md)。資料仍固定到2026-11-11，手動／批次更新不會自動下載新行情。
 
@@ -80,4 +81,6 @@ LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.m
 
 022純API與後續邊界見[quickstart](../specs/022-line-lifecycle-verification/quickstart.md)。下一步mixed signed batch／統一持久event ledger與舊binding receipt遷移，再定義亂序與重新綁定規則後接atomic撤銷。現有callback仍正常binding-only，未稱失效自動處理完成。
 
-023整批API見[quickstart](../specs/023-line-mixed-evidence/quickstart.md)。接ledger前先修正獨立實驗確認的service錯誤診斷敏感locals遮蔽；公共HTTP500洩漏未被證實。
+023整批API見[quickstart](../specs/023-line-mixed-evidence/quickstart.md)。service錯誤診斷敏感locals已於024修正；公共HTTP500洩漏未被證實。
+
+024證據見[validation](../specs/024-line-diagnostic-redaction/validation.md)。下一單位ledger／遷移／亂序接收恢復步驟與資源邊界見[恢復點](development-handoff.md)，沒有例行使用者確認待問。
