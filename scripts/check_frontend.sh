@@ -15,4 +15,4 @@ fi
 "$node_runner" --check src/daily_stock_report/webapp/static/webapp/chart-model.mjs
 "$node_runner" --check scripts/verification-workbook/model.mjs
 "$node_runner" --check scripts/verification-workbook/render.mjs
-"$node_runner" --test tests/chart_model.test.mjs tests/verification_workbook.test.mjs
+"$node_runner" --test tests/chart_model.test.mjs tests/verification_workbook.test.mjs tests/verification_mvp_workbook.test.mjs
