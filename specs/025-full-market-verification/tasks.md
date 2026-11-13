@@ -24,6 +24,6 @@
     - [ ] T006e2 補齊必要metadata／歷史reference與alias證據、核對缺價，不能從首次bar推IPO。
     - [x] T006e3 全候選schema4 materializer與真實5672列試算、品質sidecar；未解除PR完整性閘門。
 - [ ] T007 真實可篩選XLSX／視覺與欄位核對、Gmail本人寄送與receipt。
-- [ ] MVP-DELIVERY 本人新授權明示範圍之最小可用附件／Gmail，另追蹤receipt，不能勾選T007；範圍見mvp-delivery.md。
+- [x] MVP-DELIVERY 本人新授權明示範圍之最小可用附件／Gmail，已驗receipt及附件readback，不能勾選T007；範圍見mvp-delivery.md。
 
 T001→T002→T003/T004→T005；T006依外部資料帳號／授權與價格口徑，不得假稱完成；T007依T006。此tasks涵蓋完整使用者目標，準備單位完成不能將T006/T007勾選。

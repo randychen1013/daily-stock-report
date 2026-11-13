@@ -1,5 +1,7 @@
 # 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
 
+2026-11-14最新：本人要求立即最小可用成果，已安全交付並寄Gmail，readback核對真實XLSX附件822759 bytes及SENT／INBOX；沒有把此部分交付當完整T007。新verification_mvp離線builder與renderer --mvp保留US5672／TW1986列，美股4573樣本PR在獨立S欄（非全市場，K全PR仍未就緒）；台股僅1961筆當日收盤價，技術欄全停用。私有輸入／附件／summary／artifact-manifest／delivery-receipt在data/local/verification-mvp-20261114。最新tests2193 Python＋23 JS、Django／migration／build與實際nativeTable XML／兩sheet視覺均通過；ExcelApp點擊未驗。使用者先看最小版，原全市場來源與台股調整仍是後續未完成事項。勿把早期「尚未寄任何信」當最新狀態，也勿重複寄相同MVP。
+
 最新整合已驗2190 Python＋18 JS／check／migration／build。schema4支援未知／空歷史但阻擋不可信partial PR，JSON只對4加品質欄；US materializer已真實生成全5672列（當時35metadata），1130 source_incomplete使PR整池blocked/ranked0，MA2004642、RS線True719。私有us-verification-export.json／us-verification-quality.json／us-workbook-metadata.json是來源未齊試算，不寄送／不給使用者當完成附件。讀USsnapshot入口見025quickstart，下載更多metadata後再生成。新增附件品質文字尚未實際XLSX視覺驗，不宣稱T007完成。
 
 本輪最後資源primary87%used／weekly14%used，free reset2次，本輪未呼叫consume。收尾後只能依實際餘裕開有界單位，勿啟動大型事件引擎。下一必要工作：繼續原有三個資料worker＋補史queue，先查manifest／private session／lock，確認活性再resume；US原raw已完成，不需重開。TW split/par第一手研究在025/par-value-evidence.md，尚有現金減資／現增口徑、配股歷史面額、轉板／停牌與缺價待核，不能用roundedreference猜factor或把完整性閘門關掉。尚未寄Gmail。
