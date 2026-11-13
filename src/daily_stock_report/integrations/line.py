@@ -215,3 +215,11 @@ def _lifecycle(event):
 def verify_lifecycle_events(body, signature, *, channel_secret, destination):
     events = _verified_events(body, signature, channel_secret=channel_secret, destination=destination)
     return _deduplicate(_lifecycle(event) for event in events)
+
+
+def verify_line_events(body, signature, *, channel_secret, destination):
+    events = _verified_events(body, signature, channel_secret=channel_secret, destination=destination)
+    return _deduplicate(
+        _lifecycle(event) if isinstance(event, dict) and event.get('type') in ('unfollow', 'leave') else _binding(event)
+        for event in events
+    )
