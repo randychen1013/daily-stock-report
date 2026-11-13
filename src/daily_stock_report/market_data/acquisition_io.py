@@ -203,6 +203,35 @@ class RawClient:
         raise ValueError("Provider request failed")
 
 
+def _cached_bytes(path, expected_url):
+    envelope = strict_json(load_private(path))
+    try:
+        if not isinstance(envelope, dict) or envelope["request_url"] != expected_url:
+            raise ValueError
+        raw = base64.b64decode(envelope["raw_base64"], validate=True)
+        if len(raw) > MAX_BYTES or hashlib.sha256(raw).hexdigest() != envelope["sha256"]:
+            raise ValueError
+        parsed = datetime.fromisoformat(envelope["retrieved_at"])
+        if parsed.utcoffset() is None:
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("Cached response identity or fingerprint is invalid") from None
+    return raw, {key: envelope[key] for key in ("request_url", "sha256", "retrieved_at")}
+
+
+def read_cached_response(path, expected_url, validator):
+    """Read and validate cached evidence without credentials, network or writes.
+
+    The caller supplies the independently expected request URL and validates the
+    provider payload. Returned provenance refers to the original response bytes;
+    a valid cache is not proof of market coverage or price adjustment correctness.
+    """
+    raw, provenance = _cached_bytes(path, expected_url)
+    payload = strict_json(raw)
+    validator(payload)
+    return payload, provenance
+
+
 def cache_response(client, name, url, validator):
     """Reuse verified original bytes or atomically save one validated response."""
     client._check_url(url)
@@ -210,18 +239,7 @@ def cache_response(client, name, url, validator):
         raise ValueError("Invalid acquisition cache name")
     path = client.destination / name
     if path.exists() or path.is_symlink():
-        envelope = strict_json(load_private(path))
-        try:
-            if not isinstance(envelope, dict) or envelope["request_url"] != url:
-                raise ValueError
-            raw = base64.b64decode(envelope["raw_base64"], validate=True)
-            if len(raw) > MAX_BYTES or hashlib.sha256(raw).hexdigest() != envelope["sha256"]:
-                raise ValueError
-            parsed = datetime.fromisoformat(envelope["retrieved_at"])
-            if parsed.utcoffset() is None:
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            raise ValueError("Cached response identity or fingerprint is invalid") from None
+        raw, _ = _cached_bytes(path, url)
         client._check_body(raw)
         payload = strict_json(raw)
         validator(payload)

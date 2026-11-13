@@ -1,5 +1,11 @@
 # 025資源與執行範圍
 
+2026-11-13接續：即時primary2%used／weekly0%used、免費reset2次；本輪沒有再兌換。普通使用允許，規劃有界離線來源稽核、schema3、精確factor計算與全檢／Git，估計資源充分。中途primary24%used／weekly4%used，仍足夠收尾與下一單位。精確token剩餘不可讀。
+
+本單位完成154新測試（13共用cache reader、30 schema3與serializer、38美股audit、15台股audit、58factor），各模組先missing API／module RED再GREEN；完整2024 Python＋16 JS、Django check／migration／sdist／wheel通過。獨立review對reader／台股audit／factor無High或Medium；schema與US由root核對。BDD：候選即使缺價仍保留、下載未完成與新股不混用、股利record-date晚於ex-date不漏算、現金股利不調整、重複／衝突事件不能重套、缺價繼續阻擋全池PR。
+
+真實有界離線audit讀到美股245日／5672候選，1118檔有需核對缺價、7檔無正值bar；首次報價均未當IPO。台股讀到1424價格段／128股利回應，保留1986列；106檔有窗口內venue admission日，必須核對是否轉板而非假定新股。尚未生成真實價格調整或寄送。上一輪三個exec sessions已不存在，以相同目的地／鎖／cache續傳；資料沒有從頭下載。最新session與manifest只記私有狀態，不保證程序跨平台回合、休眠或重啟存活。
+
 2026-11-13，main216f986、1563 Python＋9前端基線。本輪先查即時Codex：primary2%used／weekly75%used、ordinaryUsageAllowed true；未消耗reset。精確token剩餘不可讀。按中型準備單位估計：規格核對／公開來源可行性、純欄位計算／coverage／TDD及JSON輸出、全回歸／Git；全市場下載與寄送依真實帳號／資料可用性，不將研究樣本冒充。
 
 已確認差異：台美市場／TW上市櫃與PR已有；三個獨立MA欄位及近63日曾創252日RS線高點需新增，合理且不改原排序／策略。來源研究：US Massive免費bulk需API key；TW官方API是current feed，網站歷史下載不能假設授權；FinMind raw每股300/h且調整需驗。尚無provider環境金鑰／gh CLI／Git email。已用私有對話確認候選收件人與基準、詢問是否有資料帳號；沒有寄送。

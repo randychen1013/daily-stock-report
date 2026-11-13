@@ -1,5 +1,11 @@
 # 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
 
+最新覆蓋：來源離線audit、schema3與精確factor已完成154新測試；完整2024 Python＋16 JS／check／migration／build通過。實際股本事件尚未完整核對，Gmail仍未寄。共用read_cached_response免key離線驗原始bytes；US adapter與TW audit可在worker跑時安全讀cache。輸出在ignored verification-request-20261113/us-plan.json、tw-audit.json。API見025contracts；schema3不啟用舊notifications。
+
+本輪額度已恢復為primary2%used／weekly0%used、free reset2次；本輪未呼叫consume，沒有再消耗。後續查當時真實usage，不能沿用下方舊週99%／待同意紀錄。三個上一輪exec session已消失，已按相同CLI續傳；當前IDs只記ignored credential-handoff-status。原始cache保留且resume先驗SHA／URL，未重抓。manifest是進度權威，不能假定本機背景程序跨平台回合／休眠／重啟仍活著。
+
+下個必要單位：TW轉板補史。1986候選中106筆掛牌日在335日窗口內，master可能是venue admission而非真正IPO。原v1計畫從max(calendar0,listed_on)取價，不能據此把轉板老股票當新股計部分PR。保留v1／runningjob identity不變；設計版本化補史plan，對這106筆從calendar0查，完成primary Fugle後再同帳號限速續抓，不併發繞限。仍需原始IPO／轉板證據決定短史，不能把query_from假裝listed_on。US缺價metadata／改名／停牌同樣待核。已知原始價格缺漏會阻擋整池PR，不可為了寄信縮池。
+
 優先接續實際下載與資料核對，不再等待key、帳號或Mac解鎖。Fugle／Massive免費連線已驗；keys已私存data/local/market-data-credentials/keys.json（0600），不得輸出、提交或回讀聊天。本人收件與TAIEX／QQQ已確認，寄信授權有效，尚未寄送。成本原則免費優先，付費須先明示缺口、費用並取得同意。
 
 共用IO已抽離至market_data/acquisition_io.py，明確RawClient／cache_response等publicAPI；來源限定Massive／Fugle／匿名FinMind，防跨來源送key，保留cache續傳相容。最新整體1860 Python＋16 JS／check／migration／build通過（新增84個IO測試），來源worker的caller另負責job lock。助理已推薦維持原價格口徑，未改成含息。

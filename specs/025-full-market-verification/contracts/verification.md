@@ -22,3 +22,17 @@ acquire(destination,as_of,key,...)只保存公開行情／原始分類與來源�
 共用IO移至market_data.acquisition_io：RawClient(destination,key,transport=None,sleep=...,clock=...,provider=...)、cache_response、load_private、save_private_json、strict_json。provider固定Massive／Fugle／匿名FinMind三者，origin／header／12.5或1.1秒速率綁定；FinMind拒絕任何key，避免錯送。ProviderHTTPError僅公開status_code，不帶上游URL／body／reason。caller負責私有目錄與job lock；原US aliases／cache格式與續傳相容，仍不得同時啟動多個同來源工作繞過帳號額度。
 
 台股原始收集module market_data.tw_verification_fetch：requests_for(plan,mode)、validate_payload(payload,request,mode)、collect(destination,plan,mode,key,...max_new=None)。plan須通過自身SHA256、唯一代碼／日期與當期上市日檢查；mode prices只取Fugle adjusted=false，每段最多300日；mode dividends只取匿名FinMind TaiwanStockDividend，自2005-05-01完整record-date歷史、沒有end_date，真正除權息日留待轉換核對。prices的404保存為未驗價格的absence evidence、仍保留該候選股票；不得當新股或直接移出排名母體。raw_acquisition_complete永遠full_market_verified=false。max_new是新的cache請求數預算，可建立checkpoint後以相同命令無此預算續傳，不是整體完成。
+
+## 原始證據稽核與觀測窗口
+
+acquisition_io.read_cached_response(path,expected_url,validator)->(payload,provenance)為離線唯讀入口，核對私有檔案、原始base64／SHA256、預期URL與有時區retrieved_at，不讀key／網路或寫檔。provenance固定request_url／sha256／retrieved_at；caller另驗provider payload與來源範圍。
+
+market_data.us_verification_adapter提供CachedSource(payload,provenance)、build_us_source_plan(identity,ticker_types,reference_pages,daily_payloads)、load_us_source_plan(destination)。保留CS／ADRC普通股候選與其他類型排除理由，核對三交易所、分頁鏈、跨頁唯一、型別字典。分開未取得交易日、已取得日個別缺價／零價；needs_gap_review僅表示後者，不宣稱上市日已驗。listed_on保持None，首次報價不能當IPO。CS可能含REIT而不另分標。輸出source_evidence與plan_sha256、full_market_verified=false；完整原始資料仍不等於完整排名可寄。
+
+market_data.tw_source_audit提供build_tw_source_audit(plan,price_payloads,dividend_payloads,absent_prices=())、load_tw_source_audit(plan_path,prices_directory,dividends_directory)。保留每一候選／原掛牌日；分辨pending、404、零價、應有交易日缺價，原價不補值。股利依真正cash／stock ex-date過濾，record-date可以晚於as-of；stock_distribution_amount仍是來源金額，不除以假設面額10。重疊事件保留並標示unresolved。reference_changes只比相鄰有效市場日的前收與close-change，不當成精確factor；沒有差異也不證明完整股務資料。掛牌日期標示source_venue_admission_not_verified_ipo，轉板不得直接當新股。loader驗collection identity與來源指紋，始終capital_actions_unverified／full_market_verified=false。
+
+snapshot schema3（OBSERVED_SCHEMA）沿用schema2的history_start欄位，但價格必須為split-adjusted-price-v1。可保留真正早於所截日曆的上市日，或未知上市日；這兩種情況需明示至少253個市場日期的觀測下限，不能捏造IPO。缺bars仍交給既有source_incomplete／整池PR阻擋，不放寬品質要求；已驗的近期真正IPO仍採部分期間。schema1／2行為不變，screen輸出保留3的history_start與下限標記。此parser不認證全市場或授權；既有notification parser仍拒絕3，025獨立附件不走該舊入口。
+
+## 精確股本調整計算器
+
+market_data.capital_adjustment.Action(symbol,effective_date,kind,old_shares=1,new_shares=1) immutable；份額只接受正int／Fraction，factor=old/new。kind限split／reverse_split／par_value_change／stock_dividend／ordinary_cash_dividend；現金股利必須1:1且不調整。apply_adjustments(raw,actions,as_of)->新date→Fraction mapping，僅對effective_date之前bars乘精確factor，保留缺口、不改輸入、未來事件不套。重複同(symbol,date,kind,ratio)只套一次；同日不同股本類型或衝突ratio拒絕，須上游先核對。不同來源對同一面額變更須先正規化同kind。禁止從roundedreference、現行面額或股利金額猜股份比例；現金減資、現增權利、分割減資尚未定義，直接拒絕。calculator不認證事件完整性與來源正確性。

@@ -88,3 +88,6 @@ LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.m
 目前使用者優先工作已改為[025全市場Gmail驗證](../specs/025-full-market-verification/spec.md)，先於LINE ledger。純計算已60新測試、附件工具已合成驗證；本人收件與TAIEX／QQQ已確認（地址只在忽略私有檔）。Fugle／Massive免費API已由本人提供的key接通，沒有付款，不再等待帳號。
 
 025另完成有界314日曆／固定origin／私有指紋cache／限速與續傳取得，153新測試、完整1776 Python＋16 JavaScript／check／migration／build通過，獨立review無HIGH／MEDIUM。美股實際下載中，台股已有335日TAIEX與日曆對帳及完整公司母體候選，但股票分類、停牌與價格口徑仍待驗；T006/T007仍未完成，尚未寄送。不將內部測試XLSX或raw_acquisition_complete當成使用者完整清單。
+# 最新025進度（2026-11-13）
+
+全市場驗證仍在進行，尚未寄Gmail。新增離線US／TW來源稽核、schema3觀測窗口、精確股本調整calculator；154新測試，完整2024 Python＋16 JS／Django／migration／build通過。每檔候選保留缺漏原因，不把首次報價／轉板日當新IPO、不用roundedreference猜拆股比例。現金減資／現增等政策與真實事件對帳尚未完成，calculator存在不代表實際調整價已可用。三個免費下載已由原cache續傳，最新進度看manifest；下一步TW106筆近期掛牌候選需轉板補史。接續細節見development-handoff與025contracts。

@@ -57,3 +57,18 @@ Fugle／Massive免費帳號已接通，不重問收件人、基準或帳號。�
 scripts/verification-workbook/render.mjs以verification_to_dict JSON及可選公司／交易所metadata輸出兩張Excel Table，原生autoFilter、凍結前2欄／前6列，所有股票列保留。以Codex load_workspace_dependencies提供的Node與@oai/artifact-tool執行；node_modules本機symlink被忽略，不是應用依賴，不能在一般CI假設已安裝。model.mjs的7個純JS測試已加入一般check.sh。
 
 renderer只呈現已算快照，不以浮點顯示值重算exact MA旗標；保留測試／declared scope／未知與來源價格口徑。測試JSON與XLSX僅在data/local/verification-workbook-test，不是本次真實清單，不寄送。資料方案與下一步見[設定指引](../../docs/integrations/verification-data-setup.md)。
+# 離線來源稽核
+
+```python
+from daily_stock_report.market_data.us_verification_adapter import load_us_source_plan
+from daily_stock_report.market_data.tw_source_audit import load_tw_source_audit
+
+us = load_us_source_plan("data/local/us-verification-20261112-v1")
+tw = load_tw_source_audit(
+    "data/local/tw-verification-source-20261113-v1/plan.json",
+    "data/local/tw-prices-20261113-v1",
+    "data/local/tw-dividends-20261113-v1",
+)
+```
+
+這兩個入口不讀key、不取網路或寫檔，可稽核正在更新的atomic cache；每次結果僅代表讀到的資料。full_market_verified固定false，還有IPO／轉板、缺日／停牌及事件比例待對帳，不直接當寄送許可。不要直接印完整來源或任何憑證檔；如需保存結果，以acquisition_io.save_private_json寫入ignored data/local並只輸出計數。

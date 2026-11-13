@@ -123,7 +123,7 @@ def report_to_dict(report: Report) -> dict[str, object]:
             "sample_universe_not_marketwide", "provider_price_adjustments_unverified",
             "calendars_not_independently_verified", "retrieval_time_not_historical_availability",
         ]
-    else:
+    elif report.schema_version == "1":
         for market in result["markets"]:
             for security in market["securities"]:
                 del security["history_start"]

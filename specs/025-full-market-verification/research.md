@@ -23,3 +23,11 @@ FinMind每股歷史查詢免費300次/小時，但USStockInfo的當期母體／�
 ## 最新免費來源調查
 
 使用者要求找其他免費來源，特別問Yahoo；不再等先前試用／付費路線選擇。已比較Fugle／FinMind／Massive／Yahoo及其他免費限制，[完整證據與來源](../../docs/integrations/free-market-data-comparison.md)。Fugle Basic免費會員歷史60/min、上市櫃2010起，是台股優先試取候選；Massive免費仍為美股優先。Fugle含現金股利的還原價與免費不含股務事件權限，表示價格口徑仍未驗證解決。Yahoo/yfinance技術可取不等於支持免費全市場批次，沒有繞過或下載。T006/T007仍未完成，接下來依免費帳號接通做小量核對，而非先購買。
+
+## 精確股份比例與剩餘事件缺口
+
+[TWSE除權息公式](https://wwwc.twse.com.tw/zh/announcement/ex-right/twt49u.html)含現金息D、配股b與現增c：參考價(P−D+Kc)/(1+b+c)。只有已驗股份比b時，才能在本案保留現金除息跌幅並按1/(1+b)調整舊價；配股金額不能一律除以10，[TPEx公式](https://www.tpex.org.tw/zh-tw/announce/market/ex/cal.html)的現金股利也含盈餘與公積分配。[TWSE減資說明](https://wwwc.twse.com.tw/zh/announcement/reduction/twtauu.html)還涉及退還資本，現有002沒有明定此非普通股息的待遇；計算器暫拒絕cash reduction／rights／spinoff，不能換名split來略過。
+
+實證：[TPEx合騏公告](https://www.tpex.org.tw/storage/about_otc_news/2026/03/1773998202916_1279086_news.pdf)明定8937面額10→2.5、2026-04-13恢復交易，精確向後因子1/4。免費表的after_ref36.38／before145.5因取位不等於1/4，因此不能直接把參考價比當精確股份因子。global SplitPrice與ParValueChange會重複同一面額事件，須正規化／去重。
+
+[FinMind股利文件](https://finmind.github.io/tutor/TaiwanMarket/Fundamental/)分record-date與兩種ex-date；2540的record-date2025-10-06晚於ex-date09-30，不能用record-date的as-of截止漏掉已發生事件。[Fugle change](https://developer.fugle.tw/docs/data/http-api/historical/candles/)可掃描參考價變化以定位待查事件，但不是完整事件證明或精確比率。上市／上櫃master的掛牌日可能是轉板日，仍需先辨別，不能僅以該日期對老股票套部分期間PR。
