@@ -10,3 +10,5 @@ module daily_stock_report.verification，inputs為經parse_snapshot/load_snapsho
 ranking_status table：blocked_incomplete若任一eligible score source_incomplete，否則ranked若raw>=2個，否則insufficient_population。Row ranking_status：blocked市場全部blocked_incomplete；非computed依score_status；computed用table status。PR仍用rank_scores既有12位排序／midrank。filters不影響驗證全部欄位，尤其不依原門檻／100檔刪列。
 
 不提供full_ready／send函式；scope／is_demo／pricebasis不能消失。純算出列不證明provider母體／歷史／調整或授權。基準None=>rs_history未知checked0，不影響PR／MA。mutation-free／frozen DTO。新資料列metadata由來源join，不在此造公司名稱／交易所。
+
+ranked_count只算pr實際非None列數，blocked_incomplete／只有一個raw可算時均0，不是raw可算的scoreable數。

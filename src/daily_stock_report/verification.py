@@ -1,0 +1,194 @@
+"""Unfiltered verification columns over a validated declared snapshot.
+
+Calculation cannot attest that a provider supplied the whole market. Preserve
+the snapshot provenance and never turn this output into a delivery approval.
+"""
+
+from collections import deque
+from dataclasses import dataclass
+from datetime import date, datetime
+from fractions import Fraction
+
+from .models import Market, ScoreResult, Snapshot
+from .rs import rank_scores, score_security
+
+
+@dataclass(frozen=True)
+class MovingAverageColumns:
+    sma50: Fraction | None
+    sma150: Fraction | None
+    sma200: Fraction | None
+    above_50_150: bool | None
+    above_50_200: bool | None
+    above_150_200: bool | None
+    reason_codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RsLineHistory:
+    ever_new_high: bool | None
+    latest_confirmed_date: date | None
+    checked_sessions: int
+    requested_sessions: int
+    window_complete: bool
+    reason_codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class VerificationSecurity:
+    symbol: str
+    close: Fraction | None
+    moving_averages: MovingAverageColumns
+    score: ScoreResult
+    pr: int | None
+    ranking_status: str
+    rs_line: RsLineHistory
+
+
+@dataclass(frozen=True)
+class VerificationMarket:
+    market: str
+    as_of: date
+    benchmark: str | None
+    universe_id: str
+    universe_version: str
+    ranking_status: str
+    stock_count: int
+    ranked_count: int
+    rows: tuple[VerificationSecurity, ...]
+
+
+@dataclass(frozen=True)
+class VerificationExport:
+    snapshot_id: str
+    is_demo: bool
+    schema_version: str
+    price_basis: str
+    cutoff: datetime
+    scope: str
+    markets: tuple[VerificationMarket, ...]
+
+
+def moving_average_columns(market: Market, symbol: str) -> MovingAverageColumns:
+    history = market.history(symbol)
+    prices = market.prices(symbol) or {}
+    averages = []
+    reasons = []
+    for length in (50, 150, 200):
+        if history < length:
+            averages.append(None)
+            reasons.append(f'insufficient_sma{length}_history')
+            continue
+        dates = tuple(session.date for session in market.sessions[-length:])
+        if any(day not in prices for day in dates):
+            averages.append(None)
+            reasons.append(f'missing_sma{length}_price')
+        else:
+            averages.append(sum((prices[day] for day in dates), Fraction(0)) / length)
+
+    def above(left, right):
+        return None if left is None or right is None else left > right
+
+    a, b, c = averages
+    return MovingAverageColumns(a, b, c, above(a, b), above(a, c), above(b, c), tuple(sorted(reasons)))
+
+
+def rs_line_history(market: Market, symbol: str) -> RsLineHistory:
+    # A true witness settles an existential condition even when some earlier
+    # windows are unknown. A negative answer requires all 63 complete checks.
+    requested, window = 63, 252
+    if market.benchmark is None:
+        return RsLineHistory(None, None, 0, requested, False, ('missing_benchmark',))
+    stock = market.prices(symbol) or {}
+    benchmark = market.prices(market.benchmark) or {}
+    count = len(market.sessions)
+    starts_at = max(count - market.history(symbol), count - market.history(market.benchmark))
+    first = max(0, count - (requested + window - 1))
+    anchor_start = max(0, count - requested)
+    dates = tuple(session.date for session in market.sessions[first:])
+    ratios = [stock[day] / benchmark[day] if day in stock and day in benchmark else None for day in dates]
+    missing_prefix = [0]
+    for value in ratios:
+        missing_prefix.append(missing_prefix[-1] + (value is None))
+    previous_highs = deque()
+    checked = 0
+    latest = None
+    reasons = set()
+    if count < requested:
+        reasons.add('insufficient_rs_line_history')
+    for local, (day, value) in enumerate(zip(dates, ratios)):
+        position = first + local
+        while previous_highs and previous_highs[0][0] < local - window + 1:
+            previous_highs.popleft()
+        if position >= anchor_start:
+            if local < window - 1 or position - window + 1 < starts_at:
+                reasons.add('insufficient_rs_line_history')
+            elif missing_prefix[local + 1] != missing_prefix[local - window + 1]:
+                reasons.add('missing_rs_line_price')
+            else:
+                checked += 1
+                if value > previous_highs[0][1]:
+                    latest = day
+        if value is not None:
+            while previous_highs and previous_highs[-1][1] <= value:
+                previous_highs.pop()
+            previous_highs.append((local, value))
+    complete = checked == requested
+    answer = True if latest is not None else False if complete else None
+    return RsLineHistory(answer, latest, checked, requested, complete, tuple(sorted(reasons)))
+
+
+def _market_table(market: Market) -> VerificationMarket:
+    symbols = sorted(item.symbol for item in market.universe if item.kind not in ('etf', 'index'))
+    scores = {symbol: score_security(market, symbol) for symbol in symbols}
+    incomplete = any(score.score_status == 'source_incomplete' for score in scores.values())
+    computed = {symbol: score.raw for symbol, score in scores.items() if score.raw is not None}
+    ranking_status = 'blocked_incomplete' if incomplete else 'ranked' if len(computed) >= 2 else 'insufficient_population'
+    rankings = {} if incomplete else rank_scores(computed)
+    rows = []
+    for symbol in symbols:
+        score = scores[symbol]
+        status = ('blocked_incomplete' if incomplete else
+                  score.score_status if score.score_status != 'computed' else ranking_status)
+        rows.append(VerificationSecurity(symbol, (market.prices(symbol) or {}).get(market.as_of),
+            moving_average_columns(market, symbol), score,
+            rankings[symbol].rs if symbol in rankings else None, status, rs_line_history(market, symbol)))
+    return VerificationMarket(market.market, market.as_of, market.benchmark, market.universe_id,
+        market.universe_version, ranking_status, len(rows), sum(row.pr is not None for row in rows), tuple(rows))
+
+
+def build_verification_export(snapshot: Snapshot) -> VerificationExport:
+    return VerificationExport(snapshot.snapshot_id, snapshot.is_demo, snapshot.schema_version,
+        snapshot.price_basis, snapshot.cutoff, 'declared_snapshot_universe',
+        tuple(_market_table(market) for market in sorted(snapshot.markets, key=lambda item: item.market)))
+
+
+def verification_to_dict(export: VerificationExport) -> dict:
+    def number(value):
+        return None if value is None else float(value)
+
+    markets = []
+    for market in export.markets:
+        rows = []
+        for row in market.rows:
+            ma, line, score = row.moving_averages, row.rs_line, row.score
+            rows.append({
+                'symbol': row.symbol, 'close': number(row.close),
+                'sma50': number(ma.sma50), 'sma150': number(ma.sma150), 'sma200': number(ma.sma200),
+                'sma50_gt150': ma.above_50_150, 'sma50_gt200': ma.above_50_200, 'sma150_gt200': ma.above_150_200,
+                'ma_reason_codes': list(ma.reason_codes), 'pr': row.pr, 'pr_status': row.ranking_status,
+                'score_status': score.score_status, 'history_sessions': score.history_sessions,
+                'short_history': score.history_sessions < 253, 'pr_periods': list(score.periods),
+                'pr_weights': [{'period': period, 'numerator': weight.numerator, 'denominator': weight.denominator}
+                               for period, weight in zip(score.periods, score.weights)],
+                'pr_raw': number(score.raw), 'rs_line_new_high_3m': line.ever_new_high,
+                'rs_line_latest_confirmed_high_date': line.latest_confirmed_date.isoformat() if line.latest_confirmed_date else None,
+                'rs_line_checked_sessions': line.checked_sessions, 'rs_line_requested_sessions': line.requested_sessions,
+                'rs_line_window_complete': line.window_complete, 'rs_line_reason_codes': list(line.reason_codes),
+            })
+        markets.append({'market': market.market, 'as_of': market.as_of.isoformat(), 'benchmark': market.benchmark,
+            'universe_id': market.universe_id, 'universe_version': market.universe_version,
+            'ranking_status': market.ranking_status, 'stock_count': market.stock_count,
+            'ranked_count': market.ranked_count, 'rows': rows})
+    return {'snapshot_id': export.snapshot_id, 'is_demo': export.is_demo, 'schema_version': export.schema_version,
+        'price_basis': export.price_basis, 'cutoff': export.cutoff.isoformat(), 'scope': export.scope, 'markets': markets}

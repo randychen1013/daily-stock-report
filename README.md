@@ -165,3 +165,7 @@ STOCK_REPORT_STATE_DIR="$smoke_state" STOCK_REPORT_SMOKE_PORT=8766 sh scripts/ch
 
 尚待完成：正式行情調整／完整母體與授權、正式每日行情更新／排程與三通知、完整帳號生命週期、Android、圖表視覺／手機驗收、遠端 CI/CD 與正式環境。
 完整需求見 [需求摘要](docs/requirements-summary.md)，開發原則見 [constitution](.specify/memory/constitution.md)。
+
+## 全市場驗證欄位準備
+
+[025驗證API](specs/025-full-market-verification/quickstart.md)提供三個獨立MA比較、既有PR及近63日曾創252日RS線高點；保留所有宣告股票及未知狀態，不套100檔限制。這是計算準備，完整來源與可篩選Gmail附件仍待實際接通，不能把研究7股當全市場。

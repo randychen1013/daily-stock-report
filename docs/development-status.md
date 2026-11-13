@@ -84,3 +84,5 @@ LINE帳號狀態已確認尚未建立；[設定指南](integrations/line-setup.m
 023整批API見[quickstart](../specs/023-line-mixed-evidence/quickstart.md)。service錯誤診斷敏感locals已於024修正；公共HTTP500洩漏未被證實。
 
 024證據見[validation](../specs/024-line-diagnostic-redaction/validation.md)。下一單位ledger／遷移／亂序接收恢復步驟與資源邊界見[恢復點](development-handoff.md)，沒有例行使用者確認待問。
+
+目前使用者優先工作已改為[025全市場Gmail驗證](../specs/025-full-market-verification/spec.md)，先於LINE ledger。新增純計算已60新測試、1623 Python＋9前端通過；來源／XLSX／實際寄送仍待，候選資料方案已研究，沒有付款／註冊。本人收件與TAIEX／QQQ已確認（地址只在忽略私有檔），當前外部缺口是資料帳號與全量價格口徑核對。
