@@ -25,3 +25,5 @@ Excel工具準備已驗：兩張18欄table／autoFilter／frozen2cols6rows／typ
 開始整合檢查時primary35%used／weekly93%used、ordinaryUsageAllowed true，未動reset／購買。台股已取得335日TAIEX與獨立日曆完全吻合、TIB31、官方masters與免費分類；普通股候選1986及5個預設行情母體缺席待查。免費事件資料需逐股，暫無已驗完整的capital-only序列；一般含息還原價或保留原價格口徑的選擇已透過私有對話詢問，尚未回覆，既定口徑不變；不影響美股原始下載。
 
 使用者詢問推薦哪種口徑，助理推薦維持原定股本調整、保留現金除息價格跌幅，與TAIEX／QQQ價格報酬一致；未改成含息。續做共用IO小單位以支持Fugle／匿名FinMind，84新測試＋153既有取得測試通過，按來源綁定認證與速率，未更動cache格式。最新primary60%used／weekly97%used，仍允許普通使用；只做可驗證小單位與保存接續點，不聲稱有精確token餘額、不消耗reset或買額度。美股程序持續取得，台股335日／1986候選plan已私存，尚未寄送。
+
+台股原始取得縮小為獨立可驗單位，10新測試、1870 Python＋16 JS全檢通過、獨立review無HIGH／MEDIUM；真實3段價格／1筆股利請求先checkpoint，再啟動3914價格段與1986逐股股利回填，均使用既有cache續傳。維持原價格口徑，尚未實作事件轉換／PR整合或寄信。美股母體候選5672、10頁8783原始列，無重複ticker／交易所錯配。最新額度primary67%used／weekly99%used，ordinary allowed true；有3次免費reset，工具要求每次明確同意，已詢問是否用1次，尚未執行重置。先完成本單位Git與私有worker恢復紀錄，不啟動無餘裕完成的調整引擎單位；三項下載仍在跑。

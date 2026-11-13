@@ -36,6 +36,22 @@ Fugle／Massive免費帳號已接通，不重問收件人、基準或帳號。�
 
 此日曆有界2025-08-01至2026-12-31，假日依[NYSE現行日曆](https://www.nyse.com/trade/hours-calendars)及[ICE公布的2025／2026表](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx)核對；非通用長期日曆服務。提早收盤日仍包含，11/11銀行假日不排除。
 
+## 台股兩個獨立續傳工作
+
+先確認目前程序／鎖與manifest，勿重複啟動。兩個工作用不同供應商，不共享金鑰或突破單一來源速率：
+
+```sh
+.venv/bin/python -u -m daily_stock_report.market_data.tw_verification_fetch \
+  --plan data/local/tw-verification-source-20261113-v1/plan.json \
+  --destination data/local/tw-prices-20261113-v1 --mode prices \
+  --key-file data/local/market-data-credentials/keys.json
+.venv/bin/python -u -m daily_stock_report.market_data.tw_verification_fetch \
+  --plan data/local/tw-verification-source-20261113-v1/plan.json \
+  --destination data/local/tw-dividends-20261113-v1 --mode dividends
+```
+
+實際plan有1986候選、335市場日期（2025-07-01至2026-11-13，314窗口始2025-07-30）、含TIB31檔及5個富果預設母體缺席者，沒有刪掉。價格共3914段，1.1秒以上；股利1986個匿名請求，12.5秒以上，理論約6.9小時，另需重試與驗收，不保證完成時間。原始股價與事件分開保存，尚未重建股本調整或產生正式PR；無需為了更快擅自付費。source層404仍是待核對缺漏，不是確定上市歷史不足。
+
 ## 可篩選附件工具（目前只驗合成資料）
 
 scripts/verification-workbook/render.mjs以verification_to_dict JSON及可選公司／交易所metadata輸出兩張Excel Table，原生autoFilter、凍結前2欄／前6列，所有股票列保留。以Codex load_workspace_dependencies提供的Node與@oai/artifact-tool執行；node_modules本機symlink被忽略，不是應用依賴，不能在一般CI假設已安裝。model.mjs的7個純JS測試已加入一般check.sh。

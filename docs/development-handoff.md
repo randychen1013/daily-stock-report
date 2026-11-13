@@ -4,6 +4,12 @@
 
 共用IO已抽離至market_data/acquisition_io.py，明確RawClient／cache_response等publicAPI；來源限定Massive／Fugle／匿名FinMind，防跨來源送key，保留cache續傳相容。最新整體1860 Python＋16 JS／check／migration／build通過（新增84個IO測試），來源worker的caller另負責job lock。助理已推薦維持原價格口徑，未改成含息。
 
+最新台股worker：market_data/tw_verification_fetch.py，10新測試、完整1870 Python＋16 JS全檢通過，已完成真實3段prices／1次dividends有界驗證。台股prices共3914請求、dividends共1986請求已續傳啟動；目錄分別data/local/tw-prices-20261113-v1與tw-dividends-20261113-v1。source plan在tw-verification-source-20261113-v1/plan.json。匿名FinMind12.5秒以上，不讀任何key、完整record-date歷史無end_date；估約6.9小時另需重試。各manifest是唯一當下進度；命令見025quickstart，先確認程序與鎖。缺漏404保留未知、不要排除股票或稱新股。調整引擎／排名／真實附件未完成，仍不能寄出。
+
+美股reference10頁8783列已核對無重複／venue錯配，CS5293＋ADRC379=5672候選（含common型REIT但未分標）；不是12598單日全部金融商品。下一步在完整歷史取得後核對IPO／改名／停牌／缺日，不能偷偷縮池。台股完整ledger完成後先區分cash／stock股利、par／reduction／split，保留原cash-price convention。已查到6949 2026-09-07 par事件，早期缺該筆的觀察不要延用。
+
+最近共享週額度99%used（primary67%used），普通使用仍可用但不足以安全啟動調整引擎完整單位。有3次免費reset；mcp__codex_app__consume_usage_reset規定每次明確確認，已透過私有提問詢問是否用1次，尚未收到答覆／未執行。若本人同意，先用UUID idempotencyKey兌換一次再查額度；不確定結果只重用同一key，不另扣一次。保留三個worker，勿為等額度殺掉或重抓。沒有付款、寄信或假稱完成。
+
 - 已驗美股工具：market_data/us_verification_fetch.py，153新測試；完整1776 Python＋16 JS、Django／migration／build通過，獨立review無HIGH／MEDIUM。按XNAS／XNYS／XASE完整分頁＋314日，2025-08-15至2026-11-12；cache保留原始bytes/base64、SHA256、請求URL與取得時間，0600。原始下載完成仍full_market_verified=false，不能冒稱清單已可寄。
 - 當前美股目錄data/local/us-verification-20261112-v1，讀manifest.json看實際進度；執行session／私有狀態看data/local/verification-request-20261113/credential-handoff-status.json。先核對現有程序／鎖，再依025quickstart相同CLI續傳，不啟動重複下載、不重跑或刪除已驗cache。這是本機程序，不保證Mac睡眠／重啟自動繼續。
 - 真實有界取樣data/local/free-provider-probe-20261113-v1：6個200，包括美股12598筆／QQQ與Fugle上市櫃原始清單。台股另data/local/tw-verification-source-20261113-v1：TIB31、官方masters1099+897、335交易日與335日TAIEX完全吻合，最新2026-11-13；剔除FinMind明示TDR分類交集10後普通股候選1986，5個masters ID不在Fugle預設清單，需核對停牌等原因，保留不刪。

@@ -20,3 +20,5 @@ module market_data.us_verification_fetch，與純計算模組分開。us_session
 acquire(destination,as_of,key,...)只保存公開行情／原始分類與來源指紋，key僅送可信域名header；resume不改寫不符身分或指紋的檔案。完成狀態名是raw_acquisition_complete，不是full_market_verified或Gmail已送。新增下載不改純計算及現有產品API。
 
 共用IO移至market_data.acquisition_io：RawClient(destination,key,transport=None,sleep=...,clock=...,provider=...)、cache_response、load_private、save_private_json、strict_json。provider固定Massive／Fugle／匿名FinMind三者，origin／header／12.5或1.1秒速率綁定；FinMind拒絕任何key，避免錯送。ProviderHTTPError僅公開status_code，不帶上游URL／body／reason。caller負責私有目錄與job lock；原US aliases／cache格式與續傳相容，仍不得同時啟動多個同來源工作繞過帳號額度。
+
+台股原始收集module market_data.tw_verification_fetch：requests_for(plan,mode)、validate_payload(payload,request,mode)、collect(destination,plan,mode,key,...max_new=None)。plan須通過自身SHA256、唯一代碼／日期與當期上市日檢查；mode prices只取Fugle adjusted=false，每段最多300日；mode dividends只取匿名FinMind TaiwanStockDividend，自2005-05-01完整record-date歷史、沒有end_date，真正除權息日留待轉換核對。prices的404保存為未驗價格的absence evidence、仍保留該候選股票；不得當新股或直接移出排名母體。raw_acquisition_complete永遠full_market_verified=false。max_new是新的cache請求數預算，可建立checkpoint後以相同命令無此預算續傳，不是整體完成。

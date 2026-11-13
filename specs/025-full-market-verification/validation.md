@@ -23,3 +23,7 @@
 共用IO抽離：新module先RED，84新案例GREEN，舊153個美股案例仍全通過；三來源origin／auth／匿名隔離、provider rate狀態、未授權轉址、safe status_code及cache相容均驗。獨立review無HIGH／MEDIUM。另實測免費ParValueChange目前23筆，已含6949 2026-09-07事件，修正早期樣本「缺該筆」觀察；這仍不是整體完整性證明。2540 2025-09-30的Result前價79.5、參考56.07，Dividend另有cash1、stock4元，證明必須分開讀cash與stock資訊，不能把完整還原因子當作純股本因子。
 
 抽離後完整scripts/check.sh再次通過：1860 Python、16 JavaScript，Django0問題、migration無漂移、sdist／wheel成功。美股已啟動的程序載入舊版本仍繼續執行；新版續傳保留原cache及legacy Massive rate相容，沒有因此重啟重抓。
+
+台股收集module先missingmodule RED，10新案例GREEN，涵蓋300日段／原價明示、股利完整record-date無end_date、plan指紋／重複代碼拒絕、回應日期／代碼／NaN、empty dividends、checkpoint續傳、匿名不帶key及404保留並重用未知證據。獨立review無HIGH／MEDIUM。真實plan的3個價格段與1個股利回應有界驗證成功，再以同目錄啟動全量，未重抓已存部分。完整scripts/check.sh：1870 Python＋16 JS、Django／migration／build全通過。
+
+美股10個reference pages共8783列、無重複ticker、無交易所錯配；官方type分類CS5293＋ADRC379=5672普通股／普通ADR候選（CS可含REIT，不另捏造type）。分布XASE237／XNAS3527／XNYS1908；不含ETF／preferred／warrant／unit／fund等。這是母體候選核對，仍需上市日、改名與完整price coverage。背景三項下載的當下進度讀各manifest，未發送Gmail。
