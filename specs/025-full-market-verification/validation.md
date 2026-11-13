@@ -29,6 +29,8 @@
 美股10個reference pages共8783列、無重複ticker、無交易所錯配；官方type分類CS5293＋ADRC379=5672普通股／普通ADR候選（CS可含REIT，不另捏造type）。分布XASE237／XNAS3527／XNYS1908；不含ETF／preferred／warrant／unit／fund等。這是母體候選核對，仍需上市日、改名與完整price coverage。背景三項下載的當下進度讀各manifest，未發送Gmail。
 # 來源稽核／觀測窗口／精確因子驗證
 
+後續轉板補史：42新cases先RED後GREEN，完整2066 Python＋16 JS／Django／migration／build通過；獨立review無High／Medium。原plan immutable、106候選全數保留、212有界請求、v1續傳相容、v2不重抓股利、原job未完成／身分不符不發請求、child期間持有原lock、缺key與錯誤不反映敏感內容均已驗。跨process真正blocking喚醒未另實測，不以unit tests宣稱下載已成功或程序跨回合常駐。
+
 154新增測試先RED再GREEN：13離線cache reader、30schema3與report serializer、38US來源adapter、15TW raw audit、58精確capital adjustment。完整check.sh：2024 Python＋16 JavaScript passed，Django check0、migration drift0、sdist／wheel成功。reader／TW audit／factor獨立review無High／Medium；root核對US分類與schema相容差異。沒有新HTTP／DB／UI變更，不宣稱手機或正式資料驗收。
 
 實際離線audit（部分下載）保留US5672／TW1986候選，正確區分未下載／缺價／零價，沒有從首次報價推IPO、未套未驗factor。TW股利使用ex-date而非record-date截止；同日重疊不合併猜值。full_market_verified仍false，真實清單、完整事件調整與Gmailreceipt尚未交付。

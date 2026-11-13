@@ -1,5 +1,7 @@
 # 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
 
+轉板補史工具已完成：tw_history_supplement.build_supplement_plan／collect_after_primary、collector v2 price-only，42新cases／完整2066 Python＋16 JS／check／migration／build通過，獨立review無High／Medium。私有history-supplement-plan.json保留106候選／212請求，query2025-07-01起但不改掛牌日。CLI見025quickstart，持原price lock等待完整後自動續抓；重啟前先確認queue session與鎖。原price未完成時不要直接呼叫child collect造成同來源併發。實際補史與合併／IPO核對仍未完成；下一步不用重做這個工具。
+
 最新覆蓋：來源離線audit、schema3與精確factor已完成154新測試；完整2024 Python＋16 JS／check／migration／build通過。實際股本事件尚未完整核對，Gmail仍未寄。共用read_cached_response免key離線驗原始bytes；US adapter與TW audit可在worker跑時安全讀cache。輸出在ignored verification-request-20261113/us-plan.json、tw-audit.json。API見025contracts；schema3不啟用舊notifications。
 
 本輪額度已恢復為primary2%used／weekly0%used、free reset2次；本輪未呼叫consume，沒有再消耗。後續查當時真實usage，不能沿用下方舊週99%／待同意紀錄。三個上一輪exec session已消失，已按相同CLI續傳；當前IDs只記ignored credential-handoff-status。原始cache保留且resume先驗SHA／URL，未重抓。manifest是進度權威，不能假定本機背景程序跨平台回合／休眠／重啟仍活著。

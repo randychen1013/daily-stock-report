@@ -1,5 +1,7 @@
 # 025資源與執行範圍
 
+轉板補史單位：開始時primary46%used／weekly7%used，普通使用允許，仍可完成有界計畫／順序佇列、驗證與Git，未再兌換額度。42新cases先missing API／module RED後GREEN；完整2066 Python＋16 JS、Django0／migration0／sdist／wheel通過。獨立review無High／Medium。實際v1仍1986候選／3914請求，v2保留原掛牌日另選106筆／212請求、始於2025-07-01；沒有把queryfrom當IPO。原下載仍在進行，佇列以同一原lock等待完成後才取補史，跨job保留免費限速。
+
 2026-11-13接續：即時primary2%used／weekly0%used、免費reset2次；本輪沒有再兌換。普通使用允許，規劃有界離線來源稽核、schema3、精確factor計算與全檢／Git，估計資源充分。中途primary24%used／weekly4%used，仍足夠收尾與下一單位。精確token剩餘不可讀。
 
 本單位完成154新測試（13共用cache reader、30 schema3與serializer、38美股audit、15台股audit、58factor），各模組先missing API／module RED再GREEN；完整2024 Python＋16 JS、Django check／migration／sdist／wheel通過。獨立review對reader／台股audit／factor無High或Medium；schema與US由root核對。BDD：候選即使缺價仍保留、下載未完成與新股不混用、股利record-date晚於ex-date不漏算、現金股利不調整、重複／衝突事件不能重套、缺價繼續阻擋全池PR。

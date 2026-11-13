@@ -35,4 +35,8 @@ snapshot schema3（OBSERVED_SCHEMA）沿用schema2的history_start欄位，但�
 
 ## 精確股本調整計算器
 
+台股轉板補史module market_data.tw_history_supplement：build_supplement_plan(v1plan)->獨立v2plan或None（沒有近期掛牌候選）。保留真實source listed_on不改，另加history_query_from=calendar0與parent_plan_sha256；v2僅price，所有近期掛牌候選均選入、每段最多300日。requests_for既有v1行為不變，新v2從calendar0查，不能由query start推IPO。
+
+collect_after_primary(destination,supplement_plan,primary_plan,primary_directory,key,*,collector=collect,sleep=...,wait=True)於原始鎖等待、核對私有身分／完整狀態／精確plan衍生，保留1.1秒跨job間隔，再持有原鎖執行獨立補史collector。原job失敗或未完整即停止，不發新請求；不同目錄、指紋與自己的lock／cache保留續傳。此依序工作只協調這組primary／supplement，不宣稱帳號全域排程器或跨休眠自動復原。CLI使用相同public API，只印安全metadata。補史完成後還需合併重疊bar、IPO／轉板核對，不能直接沿用原raw audit對上市日的下界限制。
+
 market_data.capital_adjustment.Action(symbol,effective_date,kind,old_shares=1,new_shares=1) immutable；份額只接受正int／Fraction，factor=old/new。kind限split／reverse_split／par_value_change／stock_dividend／ordinary_cash_dividend；現金股利必須1:1且不調整。apply_adjustments(raw,actions,as_of)->新date→Fraction mapping，僅對effective_date之前bars乘精確factor，保留缺口、不改輸入、未來事件不套。重複同(symbol,date,kind,ratio)只套一次；同日不同股本類型或衝突ratio拒絕，須上游先核對。不同來源對同一面額變更須先正規化同kind。禁止從roundedreference、現行面額或股利金額猜股份比例；現金減資、現增權利、分割減資尚未定義，直接拒絕。calculator不認證事件完整性與來源正確性。

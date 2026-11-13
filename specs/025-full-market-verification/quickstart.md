@@ -59,6 +59,17 @@ scripts/verification-workbook/render.mjs以verification_to_dict JSON及可選公
 renderer只呈現已算快照，不以浮點顯示值重算exact MA旗標；保留測試／declared scope／未知與來源價格口徑。測試JSON與XLSX僅在data/local/verification-workbook-test，不是本次真實清單，不寄送。資料方案與下一步見[設定指引](../../docs/integrations/verification-data-setup.md)。
 # 離線來源稽核
 
+轉板補史plan已私存在`data/local/tw-verification-source-20261113-v1/history-supplement-plan.json`；先確認沒有同一queue在執行，才用以下命令。它等待原price collector釋放鎖且狀態完整，不與同帳號價格下載併發。原worker失敗則queue也安全結束，先按原CLI續傳primary，再重啟此命令。
+
+```sh
+.venv/bin/python -u -m daily_stock_report.market_data.tw_history_supplement \
+  --primary-plan data/local/tw-verification-source-20261113-v1/plan.json \
+  --primary-directory data/local/tw-prices-20261113-v1 \
+  --plan data/local/tw-verification-source-20261113-v1/history-supplement-plan.json \
+  --destination data/local/tw-history-supplement-20261113-v1 \
+  --key-file data/local/market-data-credentials/keys.json
+```
+
 ```python
 from daily_stock_report.market_data.us_verification_adapter import load_us_source_plan
 from daily_stock_report.market_data.tw_source_audit import load_tw_source_audit

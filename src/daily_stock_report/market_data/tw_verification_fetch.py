@@ -14,14 +14,25 @@ from .acquisition_io import (RawClient, ProviderHTTPError, cache_response,
 
 
 def requests_for(plan, mode):
-    """Plan bounded price chunks or full record-date dividend histories."""
+    """Plan bounded prices or full dividends; v2 queries pre-admission evidence.
+
+    V1 retains its original query bounds. V2 is a separate price-only supplement
+    with explicit parent lineage and query start, never a rewritten IPO date.
+    """
     try:
         if mode not in ('prices', 'dividends') or not isinstance(plan, dict):
             raise ValueError
         body = {k:v for k,v in plan.items() if k != 'plan_sha256'}
         digest = hashlib.sha256(json.dumps(body,sort_keys=True,ensure_ascii=True).encode()).hexdigest()
-        if (plan['schema'] != 'tw-source-candidate-plan-v1' or digest != plan['plan_sha256']
+        schema = plan['schema']
+        if (schema not in ('tw-source-candidate-plan-v1', 'tw-source-candidate-plan-v2')
+                or digest != plan['plan_sha256']
                 or plan['full_market_verified'] is not False):
+            raise ValueError
+        supplement = schema == 'tw-source-candidate-plan-v2'
+        if supplement and (mode != 'prices'
+                or not isinstance(plan.get('parent_plan_sha256'), str)
+                or not re.fullmatch(r'[0-9a-f]{64}', plan['parent_plan_sha256'])):
             raise ValueError
         as_of = date.fromisoformat(plan['as_of'])
         calendar = [date.fromisoformat(s) for s in plan['calendar']]
@@ -38,12 +49,16 @@ def requests_for(plan, mode):
             listed = date.fromisoformat(stock['listed_on'])
             if listed > as_of:
                 raise ValueError
+            if supplement and (listed <= calendar[0]
+                    or stock.get('history_query_from') != calendar[0].isoformat()):
+                raise ValueError
             if mode == 'dividends':
                 url = 'https://api.finmindtrade.com/api/v4/data?' + urlencode({
                     'dataset':'TaiwanStockDividend','data_id':symbol,'start_date':'2005-05-01'})
                 result.append({'symbol':symbol,'url':url,'file':'dividends-'+symbol+'.json'})
                 continue
-            start = max(calendar[0],listed); part = 0
+            start = calendar[0] if supplement else max(calendar[0],listed)
+            part = 0
             while start <= as_of:
                 end = min(start+timedelta(days=299),as_of)
                 url = 'https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/'+symbol+'?'+urlencode({
