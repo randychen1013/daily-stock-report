@@ -19,9 +19,9 @@
       - [x] T006c3b 整合官方TWSE/TPEx減資、面額變更、除權息與停牌／無量證據及轉板補史至台股調整序列；並以完成之1986檔FinMind股利完成交叉稽核（0筆遺漏配股，僅`4414`於`2025-07-03`異常參考價已由官方停牌證據排除）。
   - [x] T006d schema3區分已驗價格口徑與至少253日觀測下限，保留真實／未知IPO與整池缺價阻擋。
     - [x] T006d1 schema4保留未知短／零資料候選，MA可獨立計算、PR不誤當新股；4專用品質欄位與附件原因。
-  - [ ] T006e 美股目前證券上市日、改名／類型矛盾與缺日原因核對。
-    - [x] T006e1 免費Overview續傳worker、共用原鎖／速率、兩筆真實checkpoint並接續priority queue。
-    - [ ] T006e2 補齊必要metadata／歷史reference與alias證據、核對缺價，不能從首次bar推IPO。
+  - [ ] T006e 美股目前證券上市日、改名／類型矛盾與缺日原因核對（5,672 檔 Massive details 已全數回填完成，0 筆身分衝突；尚餘 49 檔無 `list_date`、1,266 檔缺價待核對）。
+    - [x] T006e1 免費Overview續傳worker完成全部5672檔個股明細取得（`metadata_acquisition_complete`、`absent_requests: 0`）。
+    - [ ] T006e2 補齊49檔缺上市日股之歷史reference與alias證據、核對1,266檔缺價原因，不能從首次bar推IPO。
     - [x] T006e3 全候選schema4 materializer與真實5672列試算、品質sidecar；未解除PR完整性閘門。
 - [ ] T007 真實可篩選XLSX／視覺與欄位核對、Gmail本人寄送與receipt（待 `T006` 補齊及本人放置 `data/local/gmail-credentials.json` 執行 SMTP 寄送）。
 - [x] MVP-DELIVERY 本人新授權明示範圍之最小可用附件／Gmail，已驗receipt及附件readback，不能勾選T007；範圍見mvp-delivery.md。
