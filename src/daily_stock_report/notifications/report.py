@@ -5,6 +5,8 @@ from datetime import date, datetime
 import json
 from uuid import UUID
 
+from ..sectors import MarketSectorSummary, format_sector_summary_lines, sector_summary_from_dict
+
 
 class ReportError(ValueError):
     """The saved data cannot produce an unambiguous bounded report."""
@@ -174,12 +176,31 @@ def _market_section(market, base):
     return ReportSection(market['market'], market['as_of'], 'complete', tuple(projected))
 
 
-def build_report(*, run_id, name, revision, run_day, build_ref, result):
+def _resolve_sector_summaries(sector_summary):
+    if sector_summary is None:
+        return ()
+    if not isinstance(sector_summary, (list, tuple)):
+        raise ReportError("Invalid sector summary")
+    resolved = []
+    for item in sector_summary:
+        if isinstance(item, MarketSectorSummary):
+            resolved.append(item)
+        elif isinstance(item, dict):
+            resolved.append(sector_summary_from_dict(item))
+        else:
+            raise ReportError("Invalid sector summary item")
+    if len({item.market for item in resolved}) != len(resolved):
+        raise ReportError("Duplicated sector summary market")
+    return tuple(resolved)
+
+
+def build_report(*, run_id, name, revision, run_day, build_ref, result, sector_summary=None):
     try:
         identifier = str(UUID(str(run_id)))
         name, build_ref = _label(name, 80), _label(build_ref, 64)
         if type(revision) is not int or revision < 1 or type(run_day) is not date or not isinstance(result, dict):
             raise ReportError("Invalid report metadata")
+        sector_summaries = _resolve_sector_summaries(sector_summary)
         # Bound and validate before traversing, including non-finite JSON values.
         encoded = json.dumps(result, ensure_ascii=False, allow_nan=False)
         if len(encoded.encode()) > 1024 * 1024:
@@ -212,6 +233,7 @@ def build_report(*, run_id, name, revision, run_day, build_ref, result):
             raise ReportError("Invalid markets")
         base = {market["market"]: market for market in result.get("base_report", {}).get("markets", [])}
         sections = tuple(_market_section(market, base[market['market']]) for market in sorted(markets, key=lambda m: m['market']))
+        lines.extend(format_sector_summary_lines(sector_summaries))
         introduction = '\n'.join(lines) + '\n'
         return Report(subject, _structured_text(introduction, sections), introduction, sections)
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as error:
