@@ -99,18 +99,32 @@ class MarketSectorSummary:
     top_sectors: tuple[SectorStrengthRow, ...]
 
 
-def is_strong_member(row: VerificationSecurity) -> bool:
+def is_strong_member(row: VerificationSecurity, *, effective_pr: int | None = None) -> bool:
     """Return True iff PR > 80 and close > SMA50 > SMA150 > SMA200 strictly."""
+    pr = row.pr if effective_pr is None else effective_pr
     ma = row.moving_averages
     return (
-        row.pr is not None
-        and row.pr > 80
+        pr is not None
+        and pr > 80
         and row.close is not None
         and ma.sma50 is not None
         and ma.sma150 is not None
         and ma.sma200 is not None
         and row.close > ma.sma50 > ma.sma150 > ma.sma200
     )
+
+
+def _validated_sample_prs(sample_prs: Mapping[str, int] | None) -> dict[str, int]:
+    if sample_prs is None:
+        return {}
+    if not isinstance(sample_prs, Mapping):
+        raise ValueError("sample_prs must be a mapping")
+    validated: dict[str, int] = {}
+    for sym, pr in sample_prs.items():
+        if not isinstance(sym, str) or type(pr) is not int or not 1 <= pr <= 99:
+            raise ValueError("Invalid sample PR entry")
+        validated[sym] = pr
+    return validated
 
 
 def _coverage_notes(
@@ -120,10 +134,11 @@ def _coverage_notes(
     eligible: int,
     total: int,
     unmapped_count: int,
+    used_sample_prs: bool = False,
 ) -> tuple[bool, tuple[str, ...]]:
     notes: list[str] = []
     partial = False
-    if market.ranking_status != "complete":
+    if market.ranking_status not in ("ranked", "complete") or used_sample_prs:
         partial = True
         notes.append(f"市場PR狀態為 {market.ranking_status}，僅能計算已取得有效PR樣本")
     if classified < total or unmapped_count > 0:
@@ -141,6 +156,7 @@ def rank_market_sectors(
     *,
     min_members: int = 5,
     top_n: int = 5,
+    sample_prs: Mapping[str, int] | None = None,
 ) -> MarketSectorSummary:
     """Compute composite strength for every sector in taxonomy and return Top N."""
     if market.market != taxonomy.market:
@@ -149,12 +165,19 @@ def rank_market_sectors(
         raise ValueError("min_members must be a positive integer")
     if type(top_n) is not int or top_n < 1:
         raise ValueError("top_n must be a positive integer")
+    sample_pr_map = _validated_sample_prs(sample_prs)
 
     buckets: dict[str, list[VerificationSecurity]] = {}
+    effective_prs: dict[str, int | None] = {}
     classified_count = 0
     eligible_count = 0
+    used_sample_prs = False
     for row in market.rows:
-        if row.pr is not None:
+        pr = row.pr if row.pr is not None else sample_pr_map.get(row.symbol)
+        if row.pr is None and pr is not None:
+            used_sample_prs = True
+        effective_prs[row.symbol] = pr
+        if pr is not None:
             eligible_count += 1
         sec_ids = taxonomy.resolve_sectors(row.symbol)
         if sec_ids:
@@ -164,13 +187,17 @@ def rank_market_sectors(
 
     qualified_candidates: list[SectorStrengthRow] = []
     for sec_id, members in buckets.items():
-        eligible_rows = [m for m in members if m.pr is not None]
+        eligible_rows = [m for m in members if effective_prs[m.symbol] is not None]
         if len(eligible_rows) < min_members:
             continue
-        strong_count = sum(1 for m in eligible_rows if is_strong_member(m))
+        strong_count = sum(
+            1 for m in eligible_rows if is_strong_member(m, effective_pr=effective_prs[m.symbol])
+        )
         eligible_n = len(eligible_rows)
         strong_ratio = Fraction(strong_count, eligible_n)
-        average_pr = sum((Fraction(m.pr) for m in eligible_rows), Fraction(0)) / eligible_n
+        average_pr = (
+            sum((Fraction(effective_prs[m.symbol] or 0) for m in eligible_rows), Fraction(0)) / eligible_n
+        )
         composite = (strong_ratio * 100 + average_pr) / 2
         qualified_candidates.append(
             SectorStrengthRow(
@@ -216,6 +243,7 @@ def rank_market_sectors(
         eligible=eligible_count,
         total=len(market.rows),
         unmapped_count=len(taxonomy.unmapped_symbols),
+        used_sample_prs=used_sample_prs,
     )
     return MarketSectorSummary(
         market=market.market,

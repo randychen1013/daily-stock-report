@@ -308,3 +308,75 @@ def test_rank_market_sectors_validates_inputs():
         rank_market_sectors(market, tax, top_n=0)
     with pytest.raises(ValueError):
         rank_market_sectors(market, SectorTaxonomy("US", "1", "src", {}, {}))
+
+
+def test_rank_market_sectors_treats_ranked_market_as_full_pr_without_false_partial_note():
+    rows = tuple(_row(f"TW{i}", close=120, sma50=110, sma150=100, sma200=90, pr=92) for i in range(1, 6))
+    market = VerificationMarket(
+        market="TW",
+        as_of=date(2026, 11, 13),
+        benchmark="IX0001",
+        universe_id="tw-test",
+        universe_version="1",
+        ranking_status="ranked",
+        stock_count=5,
+        ranked_count=5,
+        rows=rows,
+    )
+    taxonomy = SectorTaxonomy(
+        market="TW",
+        version="tw-v1",
+        source="ic.tpex",
+        symbol_sectors={f"TW{i}": ("mem",) for i in range(1, 6)},
+        sector_names={"mem": "記憶體"},
+    )
+    summary = rank_market_sectors(market, taxonomy)
+    assert summary.is_partial_coverage is False
+    assert summary.coverage_notes == ()
+    assert len(summary.top_sectors) == 1
+    assert summary.top_sectors[0].sector_name == "記憶體"
+
+
+def test_rank_market_sectors_uses_sample_prs_when_blocked_and_discloses_partial():
+    rows = (
+        *(_row(f"THM{i}", close=130, sma50=120, sma150=110, sma200=100, pr=None) for i in range(1, 6)),
+        *(_row(f"MEM{i}", close=120, sma50=110, sma150=100, sma200=90, pr=None) for i in range(1, 6)),
+        _row("MEM6", close=100, sma50=110, sma150=100, sma200=90, pr=None),  # stopped / missing PR
+    )
+    market = VerificationMarket(
+        market="TW",
+        as_of=date(2026, 11, 13),
+        benchmark="IX0001",
+        universe_id="tw-test",
+        universe_version="1",
+        ranking_status="blocked_incomplete",
+        stock_count=11,
+        ranked_count=0,
+        rows=rows,
+    )
+    symbol_sectors = {f"THM{i}": ("thermal",) for i in range(1, 6)}
+    symbol_sectors.update({f"MEM{i}": ("memory",) for i in range(1, 7)})
+    taxonomy = SectorTaxonomy(
+        market="TW",
+        version="tw-v1",
+        source="ic.tpex",
+        symbol_sectors=symbol_sectors,
+        sector_names={"thermal": "散熱", "memory": "記憶體"},
+    )
+    sample_prs = {
+        "THM1": 99, "THM2": 96, "THM3": 92, "THM4": 88, "THM5": 85,  # 5/5 strong, avg 92 -> 96.0
+        "MEM1": 95, "MEM2": 90, "MEM3": 85, "MEM4": 82, "MEM5": 80,  # 4/5 strong, avg 86.4 -> 83.2
+    }
+
+    summary = rank_market_sectors(market, taxonomy, sample_prs=sample_prs)
+    assert summary.qualified_groups == 2
+    assert summary.eligible_securities == 10
+    assert summary.is_partial_coverage is True
+    assert any("blocked_incomplete" in note for note in summary.coverage_notes)
+    assert [row.sector_id for row in summary.top_sectors] == ["thermal", "memory"]
+    assert summary.top_sectors[0].composite_score == Fraction(96, 1)
+    assert summary.top_sectors[1].composite_score == Fraction(416, 5)
+
+    for bad_pr in (0, 100, True, "90"):
+        with pytest.raises(ValueError):
+            rank_market_sectors(market, taxonomy, sample_prs={"THM1": bad_pr})
