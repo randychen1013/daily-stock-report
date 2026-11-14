@@ -5,7 +5,12 @@ from fractions import Fraction
 
 import pytest
 
-from daily_stock_report.market_data.capital_adjustment import Action, apply_adjustments
+from daily_stock_report.market_data.capital_adjustment import (
+    Action,
+    CashReductionAction,
+    RightsIssueAction,
+    apply_adjustments,
+)
 
 
 D1, D2, D3, D4 = (date(2026, 1, n) for n in range(1, 5))
@@ -137,3 +142,122 @@ def test_exact_stock_factor_differs_from_rounded_exchange_reference():
     assert result[D1] == Fraction(795, 14)
     assert result[D2] == Fraction(5607, 100)
     assert result[D1] != Fraction('56.07')
+
+
+def test_cash_reduction_with_return_of_capital_computes_exact_factor():
+    # Example modeled after TWSE 2607 (prior=35, new/old=0.5, cash_return=5 -> ref=60)
+    action = CashReductionAction(
+        symbol='2607',
+        effective_date=D2,
+        old_shares=2,
+        new_shares=1,
+        cash_return_per_old_share=5,
+        prior_close=35,
+    )
+    assert action.kind == 'cash_reduction'
+    assert action.factor == Fraction(12, 7)
+    result = apply_adjustments({D1: 35, D2: 60}, [action], D3)
+    assert result == {D1: Fraction(60), D2: Fraction(60)}
+    with pytest.raises(FrozenInstanceError):
+        action.new_shares = Fraction(2)
+
+
+def test_deficit_offset_cash_reduction_allows_zero_cash_without_prior_close():
+    action = CashReductionAction(
+        symbol='4414',
+        effective_date=D2,
+        old_shares=Fraction('1000'),
+        new_shares=Fraction('263.5078'),
+    )
+    assert action.cash_return_per_old_share == Fraction(0)
+    assert action.factor == Fraction('1000') / Fraction('263.5078')
+
+
+@pytest.mark.parametrize('kwargs', [
+    {'cash_return_per_old_share': -1, 'prior_close': 35},
+    {'cash_return_per_old_share': 5, 'prior_close': None},
+    {'cash_return_per_old_share': 5, 'prior_close': 5},
+    {'cash_return_per_old_share': 6, 'prior_close': 5},
+    {'cash_return_per_old_share': 5.0, 'prior_close': 35},
+    {'cash_return_per_old_share': 0, 'prior_close': 0},
+    {'old_shares': 0, 'new_shares': 1},
+])
+def test_cash_reduction_rejects_invalid_inputs(kwargs):
+    params = {
+        'symbol': 'A',
+        'effective_date': D2,
+        'old_shares': 2,
+        'new_shares': 1,
+        'cash_return_per_old_share': 0,
+        'prior_close': None,
+        **kwargs,
+    }
+    with pytest.raises(ValueError):
+        CashReductionAction(**params)
+
+
+def test_rights_issue_and_combined_bonus_rights_compute_pure_capital_factor():
+    pure_rights = RightsIssueAction(
+        symbol='1312',
+        effective_date=D2,
+        rights_shares_per_old_share=Fraction(1, 5),
+        subscription_price=20,
+        prior_close=40,
+    )
+    assert pure_rights.kind == 'rights_issue'
+    assert pure_rights.factor == Fraction(11, 12)
+    assert apply_adjustments({D1: 40, D2: 37}, [pure_rights], D2) == {
+        D1: Fraction(110, 3),
+        D2: Fraction(37),
+    }
+
+    combined = RightsIssueAction(
+        symbol='1256',
+        effective_date=D2,
+        rights_shares_per_old_share=Fraction(1, 5),
+        subscription_price=20,
+        prior_close=40,
+        bonus_shares_per_old_share=Fraction(1, 10),
+    )
+    # (40 + 20 * 1/5) / (40 * (1 + 1/10 + 1/5)) = 44 / 52 = 11 / 13
+    assert combined.factor == Fraction(11, 13)
+
+
+@pytest.mark.parametrize('kwargs', [
+    {'rights_shares_per_old_share': 0},
+    {'rights_shares_per_old_share': -1},
+    {'subscription_price': 0},
+    {'subscription_price': 20.0},
+    {'prior_close': 0},
+    {'prior_close': None},
+    {'bonus_shares_per_old_share': -1},
+    {'bonus_shares_per_old_share': True},
+])
+def test_rights_issue_rejects_invalid_inputs(kwargs):
+    params = {
+        'symbol': 'A',
+        'effective_date': D2,
+        'rights_shares_per_old_share': Fraction(1, 5),
+        'subscription_price': 20,
+        'prior_close': 40,
+        'bonus_shares_per_old_share': 0,
+        **kwargs,
+    }
+    with pytest.raises(ValueError):
+        RightsIssueAction(**params)
+
+
+def test_compound_dedup_and_conflict_across_extended_capital_actions():
+    reduction = CashReductionAction('A', D2, 2, 1, 5, 35)
+    rights = RightsIssueAction('A', D3, Fraction(1, 5), 20, 40)
+    future = RightsIssueAction('A', D4, Fraction(1, 10), 10, 50)
+    # Duplicate reduction deduplicates cleanly; future event after as_of is ignored
+    res = apply_adjustments({D1: 35, D2: 40, D3: 37}, [reduction, reduction, rights, future], D3)
+    assert res[D1] == Fraction(35) * Fraction(12, 7) * Fraction(11, 12)
+    assert res[D2] == Fraction(40) * Fraction(11, 12)
+    assert res[D3] == Fraction(37)
+
+    # Same-day conflicting reduction vs rights is rejected
+    conflict = RightsIssueAction('A', D2, Fraction(1, 5), 20, 35)
+    with pytest.raises(ValueError, match='Conflicting same-day capital actions'):
+        apply_adjustments({D1: 35}, [reduction, conflict], D3)
