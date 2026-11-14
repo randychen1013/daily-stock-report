@@ -66,3 +66,20 @@
 [官方入口](https://antigravity.google.com) 操作該電腦上的 Antigravity 工作階段。須使用同一 Google 帳號，
 並確認帳號支援、電腦連線及執行狀態；不得僅因功能文件存在就宣稱手機已連通。
 設定與停止方式見[官方 Remote Control 文件](https://antigravity.google/docs/remote-control/)。
+
+### 不經 Codex 的官方遠端入口
+
+本人可明示授權後，由官方 CLI 建立登入期間的背景服務：
+
+```sh
+~/.local/bin/agy remote-control start --session --name daily-stock-report
+~/.local/bin/agy remote-control status
+# 不再需要時停止並解除背景服務
+~/.local/bin/agy remote-control stop
+```
+
+在 iPhone Safari 開啟上述官方入口，登入同一 Google 帳號，在裝置切換器選擇
+`daily-stock-report`，即可直接管理 Antigravity 工作階段；不用經 Codex 轉交指令。
+這不是整台 Mac 的遠端桌面。Mac 須保持登入、清醒及連網；登出或睡眠可能中斷連線。
+`status` 的 running／active 僅證明本機服務已啟動，仍須核對上游連線或本人手機操作。
+本機註冊、帳號狀態、服務日誌與驗收結果放在忽略的本機紀錄，不加入 Git。
