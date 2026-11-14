@@ -139,3 +139,59 @@ def test_build_us_sector_taxonomy_combines_sic_and_business_description(tmp_path
     assert "us_power_semi" in taxonomy.symbol_sectors["ON"]
     assert taxonomy.symbol_sectors["SPACU"] == ("us_spac_blank_checks",)
     assert taxonomy.unmapped_symbols == ("MISSING",)
+
+
+def test_build_us_sector_taxonomy_handles_adrs_missing_sic_photonics_and_agriculture(tmp_path):
+    as_of = date(2026, 11, 12)
+    samples = {
+        "ARM": {
+            "ticker": "ARM",
+            "sic_code": None,
+            "sic_description": None,
+            "description": "Arm Holdings is the IP owner and developer of the Arm architecture used in CPUs.",
+        },
+        "COHR": {
+            "ticker": "COHR",
+            "sic_code": "3827",
+            "sic_description": "OPTICAL INSTRUMENTS & LENSES",
+            "description": "Coherent is a photonics and optical transceiver technology company.",
+        },
+        "NVO": {
+            "ticker": "NVO",
+            "sic_code": None,
+            "sic_description": None,
+            "description": "Global biopharmaceutical maker focused on diabetes and obesity therapeutics.",
+        },
+        "RY": {
+            "ticker": "RY",
+            "sic_code": None,
+            "sic_description": None,
+            "description": "Royal Bank of Canada provides retail banking and wealth management services.",
+        },
+        "CTVA": {
+            "ticker": "CTVA",
+            "sic_code": "0100",
+            "sic_description": None,
+            "description": "Corteva is a crop protection pure-play agricultural company.",
+        },
+        "BLANK": {
+            "ticker": "BLANK",
+            "sic_code": None,
+            "sic_description": None,
+            "description": "",
+        },
+    }
+    for sym, res in samples.items():
+        _cached_details_file(tmp_path, sym, as_of, res)
+
+    taxonomy = build_us_sector_taxonomy(
+        universe_symbols=list(samples.keys()),
+        metadata_dir=tmp_path,
+        as_of=as_of,
+    )
+    assert "us_ai_compute" in taxonomy.symbol_sectors["ARM"]
+    assert "us_optical_net" in taxonomy.symbol_sectors["COHR"]
+    assert "us_biopharma" in taxonomy.symbol_sectors["NVO"]
+    assert "us_banks_finance" in taxonomy.symbol_sectors["RY"]
+    assert taxonomy.symbol_sectors["CTVA"] == ("us_agribusiness",)
+    assert taxonomy.unmapped_symbols == ("BLANK",)

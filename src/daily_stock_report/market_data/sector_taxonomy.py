@@ -13,7 +13,7 @@ from ..sectors import SectorTaxonomy
 from .acquisition_io import read_cached_response
 
 TW_TAXONOMY_VERSION = "tw-ic-tpex-fine-v1"
-US_TAXONOMY_VERSION = "us-sic-desc-fine-v1"
+US_TAXONOMY_VERSION = "us-sic-desc-fine-v2"
 MASSIVE_TICKER_URL = "https://api.massive.com/v3/reference/tickers/{symbol}?date={as_of}"
 
 # Official TWSE/TPEx exchange industry code fallback table for listings outside ic.tpex.org.tw.
@@ -101,9 +101,9 @@ US_DESCRIPTION_RULES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("us_thermal_cooling", "散熱與熱管理 (Thermal & Cooling)", r"\b(?:thermal management|liquid cooling|heat sink|data center cooling|chiller|cooling system|hvac)\b", ()),
     ("us_power_semi", "功率半導體與類比IC (Power Semiconductors)", r"\b(?:power semiconductor|mosfet|igbt|silicon carbide|sic|gallium nitride|gan|power management ic|voltage regulator)\b", ("3674",)),
     ("us_power_infra", "電力設備與資料中心供電 (Power & Grid Infrastructure)", r"\b(?:power infrastructure|switchgear|transformer|uninterruptible power|ups|grid modernization|electric power transmission)\b", ()),
-    ("us_ai_compute", "AI運算與邏輯晶片 (AI Compute & Logic Semi)", r"\b(?:gpu|graphics processing|ai accelerator|foundry|microprocessor|fpga|asic|system-on-chip|soc)\b", ("3674",)),
+    ("us_ai_compute", "AI運算與邏輯晶片 (AI Compute & Logic Semi)", r"\b(?:gpu|graphics processing|ai accelerator|foundry|microprocessor|fpga|asic|system-on-chip|soc|cpu|arm architecture|semiconductor ip)\b", ("3674",)),
     ("us_semi_equip", "半導體設備與材料 (Semi Equipment & Materials)", r"\b(?:wafer fabrication|lithography|etch|deposition|semiconductor equipment|wafer inspection|photomask)\b", ("3559", "3674", "3825")),
-    ("us_optical_net", "光通訊與高速網路 (Optical & Networking Hardware)", r"\b(?:optical transceiver|photonics|fiber optic|ethernet switch|optical networking|400g|800g)\b", ("3661", "3663", "3674", "3679")),
+    ("us_optical_net", "光通訊與高速網路 (Optical & Networking Hardware)", r"\b(?:optical transceiver|photonics|fiber optic|ethernet switch|ethernet switching|optical networking|400g|800g)\b", ("3576", "3661", "3663", "3674", "3679", "3827")),
     ("us_servers_cloud_hw", "伺服器與AI硬體系統 (Servers & Cloud Hardware)", r"\b(?:rack-scale|ai server|data center server|compute cluster|enterprise storage system)\b", ("3571", "3577")),
     ("us_cybersecurity", "資安軟體 (Cybersecurity)", r"\b(?:cybersecurity|zero trust|endpoint security|threat detection|identity security|cloud security)\b", ("7372", "7373", "7374")),
     ("us_enterprise_saas", "企業雲端與AI軟體 (Enterprise & Cloud SaaS)", r"\b(?:saas|software-as-a-service|cloud platform|enterprise software|database management|ai software)\b", ("7372", "7371", "7374")),
@@ -133,8 +133,37 @@ US_SIC_RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("us_insurance", "保險業 (Insurance)", ("6311", "6321", "6331", "6351", "6411")),
     ("us_mining_metals", "礦業與基礎金屬 (Mining & Metals)", ("1000", "1040", "1090", "1220", "3312")),
     ("us_industrial_mach", "工業機械與設備 (Industrial Machinery)", ("3510", "3523", "3531", "3550", "3560", "3561", "3585")),
+    ("us_agribusiness", "農業與農林漁牧 (Agribusiness & Agriculture)", ("0100", "0200", "0700", "0800", "0900")),
 )
 _US_SIC_INDEX = {sic: (sid, name) for sid, name, sics in US_SIC_RULES for sic in sics}
+
+# Description-based fallback ONLY when Massive ticker details omit SEC SIC (common for ADRC / foreign CS).
+US_MISSING_SIC_FALLBACK_RULES: tuple[tuple[str, str, str], ...] = (
+    ("us_semiconductors", "半導體元件總類 (Semiconductors General)", r"\b(?:semiconductor|semiconductors|integrated circuit|ic design|wafer|chipmaker|packaging and testing)\b"),
+    ("us_biopharma", "生技與製藥 (Biopharma & Therapeutics)", r"\b(?:biotech|biotechnology|biopharmaceutical|pharmaceutical|therapeutics|clinical-stage|oncology|vaccines|pharma|drug development|cannabis)\b"),
+    ("us_medtech", "醫療器材與生命科學 (MedTech & Diagnostics)", r"\b(?:medical device|diagnostics|healthcare|ophthalmology|surgical|biomedical|hospital)\b"),
+    ("us_banks_finance", "銀行與金融服務 (Banks & Financials)", r"\b(?:bank|banking|financial services|fintech|asset management|asset manager|investment management|brokerage|wealth management|capital markets|lending|payment)\b"),
+    ("us_insurance", "保險業 (Insurance)", r"\b(?:insurance|reinsurance|underwriting)\b"),
+    ("us_mining_metals", "礦業與基礎金屬 (Mining & Metals)", r"\b(?:mining|gold|silver|copper|lithium|uranium|precious metals|critical metals|mineral|steel|iron ore|aluminum)\b"),
+    ("us_shipping_logistics", "航運與倉儲物流 (Shipping & Logistics)", r"\b(?:shipping|tanker|marine transportation|vessel|maritime|seaborne|freight|container|logistics)\b"),
+    ("us_oil_gas", "石油與天然氣能源 (Oil & Gas)", r"\b(?:crude oil|natural gas|petroleum|oil and gas|drilling|offshore energy|lng)\b"),
+    ("us_clean_energy", "綠能再生與儲能電池 (Clean Energy & Batteries)", r"\b(?:renewable energy|solar|polysilicon|wind power|battery|energy storage|hydrogen)\b"),
+    ("us_crypto_digital", "加密貨幣與區塊鏈資產 (Crypto & Digital Assets)", r"\b(?:bitcoin mining|cryptocurrency|blockchain|defi|digital asset)\b"),
+    ("us_reits", "不動產與REITs (Real Estate & REITs)", r"\b(?:real estate|reit|property management|commercial property)\b"),
+    ("us_aerospace_def", "航太與國防 (Aerospace & Defense)", r"\b(?:aerospace|defense|aviation|airline|aircraft|satellite)\b"),
+    ("us_auto_ev", "汽車與電動車供應鏈 (Auto & EV)", r"\b(?:electric vehicle|automotive|automaker|vehicle|autonomous driving)\b"),
+    ("us_telecom", "電信與通訊服務 (Telecom Services)", r"\b(?:telecommunications|telecom|wireless carrier|mobile network)\b"),
+    ("us_utilities_power", "公用事業與電力網路 (Electric Utilities)", r"\b(?:electric utility|power generation|electric power|transmission and distribution|water utility)\b"),
+    ("us_ecommerce_retail", "電商與品牌零售消費 (E-Commerce & Retail)", r"\b(?:e-commerce|ecommerce|online marketplace|retail|consumer brand|apparel|beauty|luxury|restaurant)\b"),
+    ("us_food_beverage", "食品飲料與酒精飲品 (Food & Beverage)", r"\b(?:brewer|beverage|food producer|restaurant|dairy|bakery|agricultural|aquaculture)\b"),
+    ("us_media_gaming", "數位媒體、串流與遊戲 (Media, Streaming & Gaming)", r"\b(?:streaming|social media|gaming|video game|entertainment|music|digital media|advertising)\b"),
+    ("us_education", "線上與教育服務 (Education Services)", r"\b(?:education|edtech|tutoring|university)\b"),
+    ("us_enterprise_saas", "軟體與雲端服務 (Software & IT Services)", r"\b(?:software|cloud|artificial intelligence|ai platform|it consulting|technology company|digital platform|data analytics)\b"),
+    ("us_industrial_mach", "工業機械與製造 (Industrial & Manufacturing)", r"\b(?:manufacturing|industrial|machinery|automation|engineering|construction)\b"),
+)
+_COMPILED_US_FALLBACK_RULES = tuple(
+    (sid, name, re.compile(pat, re.I)) for sid, name, pat in US_MISSING_SIC_FALLBACK_RULES
+)
 
 
 class _IcPageParser(HTMLParser):
@@ -319,6 +348,10 @@ def _classify_us_result(results: Mapping[str, object]) -> list[tuple[str, str]]:
     if sic_code and sic_desc:
         clean_desc = re.sub(r"\s+", " ", sic_desc).title()[:60]
         return [(f"us_sic_{sic_code}", f"{clean_desc} (SIC {sic_code})")]
+    if desc:
+        for sid, sname, pattern in _COMPILED_US_FALLBACK_RULES:
+            if pattern.search(desc):
+                return [(sid, sname)]
     return []
 
 
