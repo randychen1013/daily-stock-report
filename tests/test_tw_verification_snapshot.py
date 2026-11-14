@@ -422,3 +422,64 @@ def test_load_tw_verification_snapshot_reads_private_cache(tmp_path):
 
     result = load_tw_verification_snapshot(src, pdir, events_dir=edir)
     assert result["snapshot"].markets[0].prices("2330")[date.fromisoformat(sessions[-1])] == Fraction(900)
+
+
+def test_tpex_spendi_history_records_official_halts_and_exposes_halt_missing_notes():
+    sessions = _make_sessions(6)
+    calendar = [date.fromisoformat(s) for s in sessions]
+    universe = [
+        {"symbol": "1788", "name": "杏昌", "venue": "OTC", "listed_on": "2001-01-01", "source_master": "TPEx", "in_fugle_default_universe": True},
+        {"symbol": "4174", "name": "浩鼎", "venue": "OTC", "listed_on": "2015-03-23", "source_master": "TPEx", "in_fugle_default_universe": False},
+    ]
+    plan = _checksummed_plan(universe, sessions, sessions[-1])
+    retrieved = (tw_session_close(date.fromisoformat(sessions[-1])) + timedelta(hours=3)).isoformat()
+    reqs = {r["symbol"]: r for r in requests_for(plan, "prices")}
+    price_records = {
+        reqs["1788"]["file"]: _make_cached(
+            {"symbol": "1788", "data": [{"date": d, "close": 120.0} for d in sessions]},
+            reqs["1788"]["url"],
+            retrieved,
+        ),
+        reqs["4174"]["file"]: _make_cached(
+            {"symbol": "4174", "data": [{"date": d, "close": 50.0} for d in sessions[:-1]]},
+            reqs["4174"]["url"],
+            retrieved,
+        ),
+    }
+
+    def _roc_compact(iso_day: str) -> str:
+        d = date.fromisoformat(iso_day)
+        return f"{d.year - 1911}{d.month:02d}{d.day:02d}"
+
+    events = _empty_official_events()
+    events["tpex_spendi_history"] = [
+        {"SecuritiesCompanyCode": "1788", "DateOfSuspendedTrading": _roc_compact(sessions[1]), "TimeOfSuspendedTrading": "080000", "DateOfResumedTrading": "", "TimeOfResumedTrading": ""},
+        {"SecuritiesCompanyCode": "1788", "DateOfSuspendedTrading": "", "TimeOfSuspendedTrading": "", "DateOfResumedTrading": _roc_compact(sessions[3]), "TimeOfResumedTrading": "080000"},
+        {"SecuritiesCompanyCode": "4174", "DateOfSuspendedTrading": _roc_compact(sessions[-1]), "TimeOfSuspendedTrading": "080000", "DateOfResumedTrading": "", "TimeOfResumedTrading": ""},
+    ]
+
+    parsed = parse_tw_official_events(events, calendar=calendar, as_of=calendar[-1])
+    assert (calendar[1], calendar[3]) in parsed.halt_windows["1788"]
+    assert (calendar[-1], calendar[-1] + timedelta(days=1)) in parsed.halt_windows["4174"]
+
+    result = build_tw_verification_payload(
+        plan,
+        price_records,
+        taiex_sources=[("taiex-first", {"symbol": "IX0001", "data": [{"date": d, "close": 23000} for d in sessions]}, retrieved)],
+        stock_info_rows=[{"stock_id": u["symbol"], "type": "tpex", "date": sessions[-1]} for u in universe],
+        raw_official_events=events,
+    )
+    market = result["snapshot"].markets[0]
+    assert date.fromisoformat(sessions[1]) not in market.prices("1788")
+    assert date.fromisoformat(sessions[2]) not in market.prices("1788")
+    assert date.fromisoformat(sessions[3]) in market.prices("1788")
+    assert result["quality"]["rows"]["1788"]["halt_phantom_bars_excluded"] == [sessions[1], sessions[2]]
+
+    q4174 = result["quality"]["rows"]["4174"]
+    assert q4174["missing_bar_sessions"] == [sessions[-1]]
+    assert q4174["official_halt_missing_sessions"] == [sessions[-1]]
+    assert "official_trading_halt_missing_sessions" in q4174["reason_codes"]
+    assert "missing_market_session_prices" not in q4174["reason_codes"]
+    notes4174 = "；".join(result["metadata"]["TW"]["4174"]["notes"])
+    assert "官方暫停交易缺日" in notes4174
+    assert "缺少報價" not in notes4174

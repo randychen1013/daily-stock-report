@@ -369,6 +369,41 @@ def _parse_reductions_and_par_swaps(
         )
 
 
+def _parse_tpex_spendi_halts(
+    raw_events: Mapping,
+    as_of: date,
+    halt_windows: dict[str, list[tuple[date, date]]],
+) -> None:
+    spendi_rows = raw_events.get("tpex_spendi_history") or []
+    if not isinstance(spendi_rows, list):
+        raise ValueError("Invalid TPEx spendi history payload")
+    by_symbol: dict[str, list[Mapping]] = {}
+    for row in spendi_rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("Invalid TPEx spendi row")
+        symbol = str(row.get("SecuritiesCompanyCode") or "").strip()
+        if symbol:
+            by_symbol.setdefault(symbol, []).append(row)
+    for symbol, rows in by_symbol.items():
+        open_susp: date | None = None
+        for row in rows:
+            susp = _roc_to_date(row.get("DateOfSuspendedTrading"))
+            res = _roc_to_date(row.get("DateOfResumedTrading"))
+            if susp and res:
+                if susp <= as_of and susp < res:
+                    halt_windows.setdefault(symbol, []).append((susp, res))
+                open_susp = None
+            elif susp:
+                if susp <= as_of:
+                    open_susp = susp
+            elif res:
+                if open_susp is not None and open_susp <= as_of and open_susp < res:
+                    halt_windows.setdefault(symbol, []).append((open_susp, res))
+                open_susp = None
+        if open_susp is not None and open_susp <= as_of:
+            halt_windows.setdefault(symbol, []).append((open_susp, as_of + timedelta(days=1)))
+
+
 def parse_tw_official_events(raw_events: Mapping, *, calendar: list[date], as_of: date) -> ParsedTwEvents:
     """Parse official TWSE/TPEx event payloads into validated actions and halt windows."""
     if not isinstance(raw_events, Mapping):
@@ -378,6 +413,7 @@ def parse_tw_official_events(raw_events: Mapping, *, calendar: list[date], as_of
     _parse_twse_rights_and_dividends(raw_events, calendar, as_of, actions)
     _parse_tpex_rights_and_dividends(raw_events, calendar, as_of, actions)
     _parse_reductions_and_par_swaps(raw_events, calendar, as_of, actions, halt_windows)
+    _parse_tpex_spendi_halts(raw_events, as_of, halt_windows)
     stock_day = raw_events.get("twse_stock_day_halt_evidence") or {}
     if not isinstance(stock_day, Mapping):
         raise ValueError("Invalid TWSE STOCK_DAY halt evidence")
@@ -615,6 +651,7 @@ def build_tw_verification_payload(
                 "pre_listing_bars_omitted": 0,
                 "untrusted_bars_omitted": 0,
                 "halt_phantom_bars_excluded": [],
+                "official_halt_missing_sessions": [],
                 "missing_bar_sessions": [],
                 "nonpositive_bar_sessions": [],
                 "reason_codes": [],
@@ -690,11 +727,18 @@ def build_tw_verification_payload(
         )
         positive_dates = {b["date"] for b in trusted_bars}
         missing_sessions = sorted(expected_sessions - positive_dates - set(sym_zeros))
+        official_halt_missing = [
+            d for d in missing_sessions if _is_official_halt_date(symbol, date.fromisoformat(d), parsed_events)
+        ]
+        official_halt_missing_set = set(official_halt_missing)
+        unexplained_missing = [d for d in missing_sessions if d not in official_halt_missing_set]
 
         if not sym_positive:
             reasons.append("no_positive_prices")
-        if missing_sessions:
+        if unexplained_missing:
             reasons.append("missing_market_session_prices")
+        if official_halt_missing:
+            reasons.append("official_trading_halt_missing_sessions")
         if sym_zeros:
             reasons.append("nonpositive_market_session_prices")
         if halt_excluded:
@@ -710,8 +754,12 @@ def build_tw_verification_payload(
             notes.append(f"排除官方暫停交易期間異常報價 {len(halt_excluded)} 筆")
         if not sym_positive:
             notes.append("未取得有效收盤價")
-        if missing_sessions:
-            notes.append(f"{len(missing_sessions)} 個市場日期缺少報價")
+        if official_halt_missing:
+            preview = "、".join(official_halt_missing[:3])
+            suffix = " 等" if len(official_halt_missing) > 3 else ""
+            notes.append(f"官方暫停交易缺日 {len(official_halt_missing)} 筆（{preview}{suffix}）")
+        if unexplained_missing:
+            notes.append(f"{len(unexplained_missing)} 個市場日期缺少報價")
         if sym_zeros:
             notes.append(f"{len(sym_zeros)} 個日期報價為零，未視為有效價格")
 
@@ -732,6 +780,7 @@ def build_tw_verification_payload(
             "pre_listing_bars_omitted": pre_omitted,
             "untrusted_bars_omitted": untrusted_omitted,
             "halt_phantom_bars_excluded": halt_excluded,
+            "official_halt_missing_sessions": official_halt_missing,
             "missing_bar_sessions": missing_sessions,
             "nonpositive_bar_sessions": sym_zeros,
             "reason_codes": sorted(set(reasons)),
@@ -865,7 +914,7 @@ def _load_chunk_directory(
     return records, absences
 
 
-def _load_official_events_dir(events_dir: Path) -> dict[str, Mapping]:
+def _load_official_events_dir(events_dir: Path) -> dict[str, object]:
     names = (
         "twse_twt49u",
         "twse_twt49u_details",
@@ -875,9 +924,10 @@ def _load_official_events_dir(events_dir: Path) -> dict[str, Mapping]:
         "tpex_exright_history",
         "tpex_revivt",
         "tpex_pvChgRslt",
+        "tpex_spendi_history",
         "twse_stock_day_halt_evidence",
     )
-    loaded: dict[str, Mapping] = {}
+    loaded: dict[str, object] = {}
     for name in names:
         path = events_dir / f"{name}.json"
         if path.exists() or path.is_symlink():

@@ -242,3 +242,29 @@ def test_readonly_loader_rejects_present_corrupt_optional_metadata(tmp_path, raw
     obj = json.loads(path.read_text()); obj['sha256'] = '0' * 64
     path.write_text(json.dumps(obj))
     with pytest.raises(ValueError): load_us_verification_snapshot(tmp_path)
+
+
+def test_verified_ipo_does_not_flag_pre_listing_sessions_as_missing_prices(raw):
+    ipo_day = SESSIONS[214].isoformat()
+    clean = build(raw, {'RECENT': detail(raw, 'RECENT', list_date=ipo_day, share_class_figi='FIGI-RECENT')})
+    q_recent = clean['quality']['rows']['RECENT']
+    assert q_recent['listed_on'] == ipo_day
+    assert q_recent['missing_bar_sessions'] == []
+    assert 'missing_market_session_prices' not in q_recent['reason_codes']
+    assert '缺少報價' not in '；'.join(clean['metadata']['US']['RECENT']['notes'])
+
+    identity, types, refs, days = raw
+    gap_day = SESSIONS[250].isoformat()
+    modified_days = []
+    for day_src in days:
+        if gap_day in day_src.provenance['request_url']:
+            filtered = [r for r in day_src.payload['results'] if r['T'] != 'RECENT']
+            modified_days.append(source({**day_src.payload, 'results': filtered}, day_src.provenance['request_url']))
+        else:
+            modified_days.append(day_src)
+    with_post_gap = build((identity, types, refs, modified_days),
+        {'RECENT': detail(raw, 'RECENT', list_date=ipo_day, share_class_figi='FIGI-RECENT')})
+    q_gap = with_post_gap['quality']['rows']['RECENT']
+    assert q_gap['missing_bar_sessions'] == [gap_day]
+    assert 'missing_market_session_prices' in q_gap['reason_codes']
+    assert '1 個市場日期缺少報價' in with_post_gap['metadata']['US']['RECENT']['notes']

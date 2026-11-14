@@ -212,9 +212,20 @@ def build_us_verification_payload(plan, daily_sources, details_mapping):
         if not original:
             reasons.append('no_positive_prices')
         expected = candidates.get(symbol, plan['benchmark'])
-        if expected['missing_bar_sessions']:
+        if listed is not None and listed >= sessions[0]:
+            trusted_dates = {bar['date'] for bar in trusted}
+            nonpositive_sessions = [d for d in zeros[symbol] if d >= listed]
+            nonpositive_set = set(nonpositive_sessions)
+            missing_sessions = [
+                s for s in sessions
+                if s >= listed and s not in trusted_dates and s not in nonpositive_set
+            ]
+        else:
+            nonpositive_sessions = list(zeros[symbol])
+            missing_sessions = list(expected['missing_bar_sessions'])
+        if missing_sessions:
             reasons.append('missing_market_session_prices')
-        if zeros[symbol]:
+        if nonpositive_sessions:
             reasons.append('nonpositive_market_session_prices')
         universe.append({'symbol': symbol, 'kind': candidate['kind'], 'listed_on': listed,
                          'history_start': history_start})
@@ -223,8 +234,8 @@ def build_us_verification_payload(plan, daily_sources, details_mapping):
             'listed_on': listed, 'history_start': history_start, 'raw_positive_sessions': len(original),
             'trusted_price_sessions': len(trusted), 'pre_listing_bars_omitted': omitted,
             'untrusted_bars_omitted': len(original) - len(trusted) - omitted,
-            'missing_bar_sessions': list(expected['missing_bar_sessions']),
-            'nonpositive_bar_sessions': list(zeros[symbol])}
+            'missing_bar_sessions': missing_sessions,
+            'nonpositive_bar_sessions': nonpositive_sessions}
         if not benchmark:
             notes = []
             if listed is None: notes.append('上市日尚未核對；首次報價不視為上市日')
@@ -235,8 +246,8 @@ def build_us_verification_payload(plan, daily_sources, details_mapping):
             if 'listing_date_not_market_session' in reasons: notes.append('來源上市日不是本期交易日，待核對')
             if omitted: notes.append(f'{omitted} 筆上市前同代碼報價未採用')
             if not original: notes.append('未取得有效收盤價')
-            if expected['missing_bar_sessions']: notes.append(f"{len(expected['missing_bar_sessions'])} 個市場日期缺少報價")
-            if zeros[symbol]: notes.append(f'{len(zeros[symbol])} 個日期報價為零，未視為有效價格')
+            if missing_sessions: notes.append(f'{len(missing_sessions)} 個市場日期缺少報價')
+            if nonpositive_sessions: notes.append(f'{len(nonpositive_sessions)} 個日期報價為零，未視為有效價格')
             workbook_metadata[symbol] = {'name': candidate['name'], 'venue': candidate['venue'], 'notes': notes}
     cutoff = max(timestamps).isoformat()
     lineage = {'plan_sha256': plan['plan_sha256'], 'metadata_evidence': sorted(metadata_evidence, key=lambda x: x['symbol'])}
