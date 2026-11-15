@@ -7,6 +7,14 @@ export function formatPrice(value) {
   return value!==0 && Math.abs(value)<.000001?value.toExponential(4):priceFormat.format(value);
 }
 
+export function formatVolume(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) < 0) return '—';
+  const v = Number(value);
+  if (v >= 1e8) return `${(v / 1e8).toLocaleString('zh-TW', { maximumFractionDigits: 2 })}億`;
+  if (v >= 1e4) return `${(v / 1e4).toLocaleString('zh-TW', { maximumFractionDigits: 1 })}萬`;
+  return v.toLocaleString('zh-TW', { maximumFractionDigits: 0 });
+}
+
 export function alignSeries(sessions, candles) {
   if (!Array.isArray(sessions) || sessions.length < 1 || sessions.length > 1000 || !Array.isArray(candles))
     throw new RangeError('Invalid chart series');
@@ -30,6 +38,12 @@ export function alignSeries(sessions, candles) {
     }
     if (row.low>Math.min(row.open,row.close) || row.high<Math.max(row.open,row.close))
       throw new RangeError('Inconsistent OHLC');
+    if (raw.source_volume === false || raw.volume === undefined || raw.volume === null) {
+      row.volume = null;
+    } else {
+      const vol = Number(raw.volume);
+      row.volume = (typeof raw.volume !== 'boolean' && Number.isFinite(vol) && vol >= 0 && !(raw.source_ohlcv === false && raw.source_volume !== true && vol === 0)) ? vol : null;
+    }
     rows.set(row.date,Object.freeze(row)); previous=row.date;
   }
   return Object.freeze(sessions.map(day=>rows.get(day) ?? null));
@@ -92,6 +106,29 @@ export function computeSMA(series, period) {
   return Object.freeze(out);
 }
 
+export function computeVolumeSMA(series, period = 20) {
+  if (!Array.isArray(series) || !Number.isInteger(period) || period < 1)
+    throw new RangeError('Invalid volume SMA arguments');
+  const out = new Array(series.length).fill(null);
+  let sum = 0, count = 0;
+  for (let i = 0; i < series.length; i++) {
+    const enter = series[i];
+    if (enter && typeof enter.volume === 'number' && Number.isFinite(enter.volume)) {
+      sum += enter.volume;
+      count++;
+    }
+    if (i >= period) {
+      const leave = series[i - period];
+      if (leave && typeof leave.volume === 'number' && Number.isFinite(leave.volume)) {
+        sum -= leave.volume;
+        count--;
+      }
+    }
+    if (i >= period - 1 && count === period) out[i] = sum / period;
+  }
+  return Object.freeze(out);
+}
+
 export function computeRSLine(stockSeries, benchmarkSeries) {
   if (!Array.isArray(stockSeries) || !Array.isArray(benchmarkSeries) || stockSeries.length !== benchmarkSeries.length)
     throw new RangeError('Mismatched series for RS Line');
@@ -126,10 +163,15 @@ export function matchesScreenerCondition(row, { key, op, value }) {
   return false;
 }
 
-export function filterScreenerStocks(stocks, { mode = 'strong', sectorId = '', query = '', filters = [] } = {}) {
+export function filterScreenerStocks(stocks, { kind = '', mode = 'strong', sectorId = '', query = '', filters = [] } = {}) {
   if (!Array.isArray(stocks)) return [];
   const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
   return stocks.filter(row => {
+    if (kind === 'stock') {
+      if (row.kind && !['common_stock', 'adr', 'reit', 'stock'].includes(row.kind)) return false;
+    } else if (kind && row.kind !== kind) {
+      return false;
+    }
     if (mode === 'strong' && !row.strong_match) return false;
     if (mode === 'rs_high' && !row.rs_new_high) return false;
     if (mode === 'aligned' && !row.aligned) return false;
@@ -166,12 +208,14 @@ export function tradingViewUrl(market, symbol, exchange = '') {
   const sym = encodeURIComponent(String(symbol || '').trim());
   if (market === 'TW') {
     const ex = String(exchange || '');
+    if (ex.includes('興櫃') || ex === 'ESB' || ex === 'emerging') return `https://www.tradingview.com/chart/?symbol=${sym}`;
     const prefix = ex.includes('櫃') || ex === 'TPEx' || ex === 'OTC' ? 'TPEX' : 'TWSE';
     return `https://www.tradingview.com/chart/?symbol=${prefix}%3A${sym}`;
   }
   const ex = String(exchange || '').toLowerCase();
   if (ex.includes('nasdaq') || ex === 'xnas') return `https://www.tradingview.com/chart/?symbol=NASDAQ%3A${sym}`;
-  if (ex.includes('american') || ex === 'xase') return `https://www.tradingview.com/chart/?symbol=AMEX%3A${sym}`;
+  if (ex.includes('american') || ex.includes('arca') || ex === 'xase' || ex === 'arcx') return `https://www.tradingview.com/chart/?symbol=AMEX%3A${sym}`;
+  if (ex.includes('bzx') || ex === 'bats') return `https://www.tradingview.com/chart/?symbol=CBOE%3A${sym}`;
   if (ex.includes('nyse') || ex === 'xnys') return `https://www.tradingview.com/chart/?symbol=NYSE%3A${sym}`;
   return `https://www.tradingview.com/chart/?symbol=${sym}`;
 }

@@ -4,8 +4,10 @@ import {
   alignSeries,
   computeRSLine,
   computeSMA,
+  computeVolumeSMA,
   filterScreenerStocks,
   formatPrice,
+  formatVolume,
   indexAt,
   makeViewport,
   pan,
@@ -163,4 +165,102 @@ test('clearing a chart cancels visible stale data even when a frame was already 
     assert.equal(frames,2);
     controller.destroy();
   }finally{globalThis.window=savedWindow;globalThis.requestAnimationFrame=savedRaf;}
+});
+
+test('formatVolume, alignSeries volume rules, and computeVolumeSMA behave accurately', () => {
+  assert.equal(formatVolume(null), '—');
+  assert.equal(formatVolume(undefined), '—');
+  assert.equal(formatVolume(-1), '—');
+  assert.equal(formatVolume(850), '850');
+  assert.equal(formatVolume(125000), '12.5萬');
+  assert.equal(formatVolume(234000000), '2.34億');
+
+  const aligned = alignSeries(days, [
+    {...bar(days[0]), volume: '1000', source_ohlcv: true, source_volume: true},
+    {...bar(days[1]), volume: 2000, source_ohlcv: true, source_volume: false},
+    {...bar(days[2]), volume: 0, source_ohlcv: false, source_volume: false},
+    {...bar(days[3]), volume: 3000, source_ohlcv: true, source_volume: true},
+  ]);
+  assert.equal(aligned[0].volume, 1000);
+  assert.equal(aligned[1].volume, null);
+  assert.equal(aligned[2].volume, null);
+  assert.equal(aligned[3].volume, 3000);
+
+  const continuous = alignSeries(days, [
+    {...bar(days[0]), volume: 100, source_volume: true},
+    {...bar(days[1]), volume: 200, source_volume: true},
+    {...bar(days[2]), volume: null, source_volume: false},
+    {...bar(days[3]), volume: 400, source_volume: true},
+  ]);
+  assert.deepEqual([...computeVolumeSMA(continuous, 2)], [null, 150, null, null]);
+
+  const full = alignSeries(days, [
+    {...bar(days[0]), volume: 100, source_volume: true},
+    {...bar(days[1]), volume: 200, source_volume: true},
+    {...bar(days[2]), volume: 300, source_volume: true},
+    {...bar(days[3]), volume: 400, source_volume: true},
+  ]);
+  assert.deepEqual([...computeVolumeSMA(full, 2)], [null, 150, 250, 350]);
+});
+
+test('filterScreenerStocks supports kind filtering for stocks, ETFs, and emerging', () => {
+  const rows = [
+    {symbol: '2330', kind: 'common_stock', name: '台積電', eff_pr: 90},
+    {symbol: '0050', kind: 'etf', name: '元大台灣50', eff_pr: null},
+    {symbol: '7924', kind: 'emerging', name: 'TLC-KY', eff_pr: null},
+    {symbol: 'LEGACY', name: '舊格式個股', eff_pr: 75},
+  ];
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all'}).map(r => r.symbol), ['2330', '0050', '7924', 'LEGACY']);
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'stock'}).map(r => r.symbol), ['2330', 'LEGACY']);
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'etf'}).map(r => r.symbol), ['0050']);
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'emerging'}).map(r => r.symbol), ['7924']);
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'common_stock'}).map(r => r.symbol), ['2330']);
+});
+
+test('chart controller renders logarithmic price scale and standalone volume subpane', async () => {
+  const {createSyncChartController} = await import('../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs');
+  const savedWindow = globalThis.window, savedRaf = globalThis.requestAnimationFrame;
+  const queue = [];
+  globalThis.window = {devicePixelRatio: 1, addEventListener(){}, removeEventListener(){}};
+  globalThis.requestAnimationFrame = callback => queue.push(callback);
+  const makeCanvas = () => {
+    const texts = [], rects = [];
+    const context = {
+      setTransform(){}, clearRect(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){}, save(){}, restore(){}, setLineDash(){},
+      fillRect(x, y, w, h){ rects.push([x, y, w, h]); },
+      fillText(text){ texts.push(String(text)); },
+      measureText(text){ return {width: String(text).length * 6}; },
+    };
+    return {texts, rects, getBoundingClientRect: () => ({width: 500, height: 240, left: 0}), getContext: () => context, addEventListener(){}, removeEventListener(){}};
+  };
+  const top = makeCanvas(), bottom = makeCanvas();
+  const drawn = [];
+  try {
+    const controller = createSyncChartController({stockCanvas: top, subCanvas: bottom, onDrawFrame: info => drawn.push(info)});
+    const candles = alignSeries(days, [
+      {date: days[0], open: '10', high: '12', low: '9', close: '11', volume: 100000, source_volume: true},
+      {date: days[1], open: '11', high: '20', low: '10', close: '19', volume: 250000, source_volume: true},
+      {date: days[2], open: '19', high: '50', low: '18', close: '48', volume: 400000, source_volume: true},
+      {date: days[3], open: '48', high: '100', low: '45', close: '95', volume: 800000, source_volume: true},
+    ]);
+    const volSma = computeVolumeSMA(candles, 2);
+    controller.setSeries({sessions: days, stock: candles, benchmark: candles, volumeSma: volSma, benchVolumeSma: volSma, scaleMode: 'log', showVolume: true, subMode: 'volume'});
+    while (queue.length) queue.shift()();
+    assert.equal(drawn.length, 1);
+    assert.equal(drawn[0].volumeSmaValue, 600000);
+    assert.ok(top.rects.length > 0);
+    assert.ok(bottom.rects.length > 0);
+    const yLabels = top.texts.slice(0, 4).map(Number);
+    assert.ok(yLabels.every(n => Number.isFinite(n) && n > 0));
+    assert.ok(Math.abs((yLabels[1] / yLabels[0]) - (yLabels[2] / yLabels[1])) < 0.02);
+    assert.ok(top.texts.some(t => t.includes('量 80萬')));
+    assert.ok(bottom.texts.some(t => t.includes('86.4萬')));
+    controller.updateOptions({scaleMode: 'linear', subMode: 'benchmark'});
+    while (queue.length) queue.shift()();
+    assert.equal(drawn.length, 2);
+    controller.destroy();
+  } finally {
+    globalThis.window = savedWindow;
+    globalThis.requestAnimationFrame = savedRaf;
+  }
 });
