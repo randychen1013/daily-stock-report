@@ -2,6 +2,10 @@
 
 from argparse import ArgumentParser
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, replace
+from datetime import date, datetime
+from fractions import Fraction
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +16,7 @@ from .market_data.sector_taxonomy import build_tw_sector_taxonomy, build_us_sect
 from .market_data.tw_verification_snapshot import load_tw_verification_snapshot
 from .market_data.us_verification_snapshot import load_us_verification_snapshot
 from .models import Market, Snapshot
+from .market_cap import tw_market_cap_metadata
 from .notifications.gmail_delivery import load_delivery_credentials, send_gmail_report
 from .notifications.gmail_oauth import GMAIL_OAUTH_AUTH_MODE, GmailOAuthCredentials, validate_email_addr
 from .sectors import (
@@ -48,7 +53,11 @@ def _combine_snapshots(tw_snapshot: Snapshot, us_snapshot: Snapshot) -> Snapshot
         raise ValueError("TW and US snapshots must share schema, price basis, and rule version")
     tw_market = _single_market(tw_snapshot, "TW")
     us_market = _single_market(us_snapshot, "US")
-    combined_id = f"daily-tw-{tw_market.as_of.isoformat()}-us-{us_market.as_of.isoformat()}"
+    raw = json.dumps([asdict(tw_market), asdict(us_market)], sort_keys=True,
+                     default=lambda value: str(value) if isinstance(value, Fraction) else value.isoformat()
+                     if isinstance(value, (date, datetime)) else None, separators=(',', ':')).encode()
+    combined_id = (f"daily-tw-{tw_market.as_of.isoformat()}-us-{us_market.as_of.isoformat()}-"
+                   + hashlib.sha256(raw).hexdigest()[:20])
     return Snapshot(
         schema_version=tw_snapshot.schema_version,
         snapshot_id=combined_id,
@@ -84,6 +93,32 @@ def _atomic_write_text(path: Path, text: str) -> None:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise
+
+
+def _daily_source_quality(tw_source: Path, us_source: Path) -> dict[str, dict]:
+    records = {}
+    for market, path in (('TW', tw_source.parent/'daily-sync-quality.json'),
+                         ('US', us_source/'daily-sync-quality.json')):
+        if path.exists() or path.is_symlink():
+            value = strict_json(load_private(path))
+            if not isinstance(value, dict) or value.get('schema') != 'daily-source-quality-v1':
+                raise ValueError('Invalid daily source quality')
+            records[market] = value
+    return records
+
+
+def _with_source_notes(summary, quality):
+    if not quality:
+        return summary
+    notes = []
+    if quality.get('universe_as_of'):
+        notes.append('股票母體來源日期：' + quality['universe_as_of'])
+    if quality.get('metadata_as_of'):
+        notes.append('身分／市值來源日期：' + quality['metadata_as_of'])
+    if quality.get('capital_actions_evidence_as_of'):
+        notes.append('股本事件已核對來源截至：' + quality['capital_actions_evidence_as_of'] + '；後續仍待對帳')
+    return replace(summary, is_partial_coverage=summary.is_partial_coverage or quality.get('full_market_verified') is not True,
+                   coverage_notes=(*summary.coverage_notes, *notes))
 
 
 def _strong_screened_rows(
@@ -241,21 +276,48 @@ def run_daily_verification(
     tw_market = by_market["TW"]
     us_market = by_market["US"]
 
+    twse_companies = _load_optional_company_rows(tw_src / "twse-companies.json")
+    tpex_companies = _load_optional_company_rows(tw_src / "tpex-companies.json")
+    raw_ohlcv = {
+        "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp),
+        "US": extract_us_raw_ohlcv(us_path),
+    }
+    for symbol, values in tw_market_cap_metadata(twse_companies, tpex_companies,
+                                                raw_ohlcv['TW'], as_of=tw_market.as_of).items():
+        if symbol in metadata['TW']:
+            metadata['TW'][symbol].update(values)
+
     tw_tax = build_tw_sector_taxonomy(
         universe_symbols=(r.symbol for r in tw_market.rows),
         ic_pages_dir=(tw_events / "ic_pages") if tw_events is not None else (out_path / "__missing_ic_pages__"),
-        twse_companies=_load_optional_company_rows(tw_src / "twse-companies.json"),
-        tpex_companies=_load_optional_company_rows(tw_src / "tpex-companies.json"),
+        twse_companies=twse_companies,
+        tpex_companies=tpex_companies,
     )
+    us_tax_path = us_path
+    us_tax_date = us_market.as_of
+    if (us_path / 'metadata-source.json').exists():
+        prior_metadata = strict_json(load_private(us_path / 'metadata-source.json'))
+        us_tax_path = Path(prior_metadata['directory'])
+        us_tax_date = date.fromisoformat(prior_metadata['as_of'])
     us_tax = build_us_sector_taxonomy(
         universe_symbols=(r.symbol for r in us_market.rows),
-        metadata_dir=us_path,
-        as_of=us_market.as_of,
+        metadata_dir=us_tax_path,
+        as_of=us_tax_date,
     )
     taxonomies = {"TW": tw_tax, "US": us_tax}
+    source_quality = _daily_source_quality(tw_src, us_path)
 
-    tw_summary = rank_market_sectors(tw_market, tw_tax, sample_prs=sample_prs["TW"])
-    us_summary = rank_market_sectors(us_market, us_tax, sample_prs=sample_prs["US"])
+    identity_data = {'source': combined_snapshot.snapshot_id, 'metadata': metadata,
+                     'taxonomies': {code: asdict(taxonomy) for code, taxonomy in taxonomies.items()},
+                     'daily_source_quality': source_quality, 'daily_generation_version': '2'}
+    result_digest = hashlib.sha256(json.dumps(identity_data, sort_keys=True, ensure_ascii=True,
+                                              separators=(',', ':')).encode()).hexdigest()[:20]
+    content_id = combined_snapshot.snapshot_id.rsplit('-', 1)[0] + '-' + result_digest
+    combined_snapshot = replace(combined_snapshot, snapshot_id=content_id)
+    export = replace(export, snapshot_id=content_id)
+
+    tw_summary = _with_source_notes(rank_market_sectors(tw_market, tw_tax, sample_prs=sample_prs["TW"]), source_quality.get('TW'))
+    us_summary = _with_source_notes(rank_market_sectors(us_market, us_tax, sample_prs=sample_prs["US"]), source_quality.get('US'))
     summaries = (tw_summary, us_summary)
 
     xlsx_filename = f"daily-screening-tw-{tw_market.as_of.isoformat()}-us-{us_market.as_of.isoformat()}.xlsx"
@@ -269,7 +331,10 @@ def run_daily_verification(
         sample_prs=sample_prs,
     )
 
-    is_full_complete = tw_market.ranking_status == "ranked" and us_market.ranking_status == "ranked"
+    is_full_complete = (tw_market.ranking_status == "ranked" and us_market.ranking_status == "ranked"
+                        and tw_bundle.get('quality', {}).get('full_market_verified') is True
+                        and us_bundle.get('quality', {}).get('full_market_verified') is True
+                        and all(quality.get('full_market_verified') is True for quality in source_quality.values()))
     body_text = _format_daily_body(
         export,
         metadata=metadata,
@@ -307,14 +372,11 @@ def run_daily_verification(
             for m in (tw_market, us_market)
         },
         "sector_summaries": [sector_summary_to_dict(s) for s in summaries],
+        "source_quality": source_quality,
     }
     summary_path = out_path / "daily-summary.json"
     save_private_json(summary_path, summary_payload, replace=True)
 
-    raw_ohlcv = {
-        "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp),
-        "US": extract_us_raw_ohlcv(us_path),
-    }
     web_bundle_path = export_web_bundle(
         out_path / WEB_BUNDLE_FILENAME,
         snapshot=combined_snapshot,

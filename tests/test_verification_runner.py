@@ -4,8 +4,10 @@ from datetime import date, datetime, timezone
 from fractions import Fraction
 import json
 from pathlib import Path
+from dataclasses import replace
 
 import openpyxl
+import pytest
 
 from daily_stock_report.models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
 from daily_stock_report.verification_runner import main as runner_main, run_daily_verification
@@ -21,6 +23,21 @@ def _make_sessions(start_year: int, start_month: int, start_day: int, count: int
             out.append(Session(cur, datetime(cur.year, cur.month, cur.day, close_hour_utc, 0, tzinfo=timezone.utc)))
         cur += timedelta(days=1)
     return tuple(out)
+
+
+def test_combined_identity_changes_for_same_date_corrected_prices():
+    from daily_stock_report.verification_runner import _combine_snapshots
+    sessions=_make_sessions(2025,7,1,260,5)
+    tw=_make_market('TW','IX0001',['2330'],sessions)
+    us=_make_market('US','QQQ',['ABC'],sessions)
+    def snap(market):
+        return Snapshot('4','source',False,'split-adjusted-price-v1','ibd-custom-rs-v1',sessions[-1].closed_at,(market,))
+    before=_combine_snapshots(snap(tw),snap(us))
+    first=us.series[0]
+    corrected=replace(first,bars=(*first.bars[:-1],replace(first.bars[-1],close=first.bars[-1].close+1)))
+    after=_combine_snapshots(snap(tw),snap(replace(us,series=(corrected,*us.series[1:]))))
+    assert before.snapshot_id!=after.snapshot_id
+    assert before.markets[1].as_of==after.markets[1].as_of
 
 
 def _make_market(
@@ -179,7 +196,8 @@ def test_run_daily_verification_outputs_xlsx_body_top5_sectors_and_dual_rs(tmp_p
     assert result["is_full_market_complete"] is False  # US dropped last price for US7
 
 
-def test_runner_cli_invokes_gmail_delivery_when_requested(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize('verified', [True, False])
+def test_runner_cli_invokes_gmail_delivery_when_requested(tmp_path, monkeypatch, capsys, verified):
     tw_symbols = [f"23{i:02d}" for i in range(1, 6)]
     us_symbols = [f"US{i}" for i in range(1, 6)]
     sessions = _make_sessions(2025, 7, 1, 260, 5)
@@ -204,11 +222,11 @@ def test_runner_cli_invokes_gmail_delivery_when_requested(tmp_path, monkeypatch,
 
     monkeypatch.setattr(
         "daily_stock_report.verification_runner.load_tw_verification_snapshot",
-        lambda *args, **kwargs: {"snapshot": tw_snap, "metadata": {"TW": {}}, "quality": {}},
+        lambda *args, **kwargs: {"snapshot": tw_snap, "metadata": {"TW": {}}, "quality": {"full_market_verified": verified}},
     )
     monkeypatch.setattr(
         "daily_stock_report.verification_runner.load_us_verification_snapshot",
-        lambda *args, **kwargs: {"snapshot": us_snap, "metadata": {"US": {}}, "quality": {}},
+        lambda *args, **kwargs: {"snapshot": us_snap, "metadata": {"US": {}}, "quality": {"full_market_verified": verified}},
     )
 
     sent_calls = []
@@ -234,7 +252,7 @@ def test_runner_cli_invokes_gmail_delivery_when_requested(tmp_path, monkeypatch,
     )
     assert code == 0
     assert len(sent_calls) == 1
-    assert sent_calls[0]["is_full_market_complete"] is True
+    assert sent_calls[0]["is_full_market_complete"] is verified
     assert (out_dir / "delivery-receipt.json").is_file()
     out_json = json.loads(capsys.readouterr().out)
     assert "delivery_receipt_path" in out_json

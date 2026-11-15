@@ -6,6 +6,7 @@ from fractions import Fraction
 import json
 from pathlib import Path
 import stat
+import sqlite3
 
 import pytest
 
@@ -21,6 +22,7 @@ from daily_stock_report.web_bundle import (
     extract_us_raw_ohlcv,
     load_bundle_chart_payload,
     load_screener_overview,
+    load_bundle_swing_comparison,
     resolve_bundle_path,
 )
 
@@ -141,7 +143,13 @@ def test_export_web_bundle_and_query_overview_and_chart(tmp_path):
     row_2330 = next(r for r in tw_overview["stocks"] if r["symbol"] == "2330")
     assert row_2330["name"] == "台積電"
     assert row_2330["exchange"] == "上市"
-    assert row_2330["sector_ids"] == ["tw_foundry"]
+    assert row_2330["leaf_sector_ids"] == ["tw_foundry"]
+    assert "tw_foundry" in row_2330["sector_ids"]
+    assert "tw_major_technology" in row_2330["sector_ids"]
+    assert row_2330["close_above_sma50"] is True
+    assert row_2330["indicators"]["rs_today_breakout"] is True
+    assert row_2330["indicators"]["atr14"] is None
+    assert row_2330["sector_paths"][0]["small_id"] == "tw_foundry"
     assert row_2330["strong_match"] is True
 
     payload = load_bundle_chart_payload(bundle_path, "TW", symbol="2330", benchmark="IX0001")
@@ -166,9 +174,23 @@ def test_resolve_bundle_path_prefers_latest_valid_dir_and_rejects_symlink(tmp_pa
     newer = tmp_path / "20261114"
     older.mkdir()
     newer.mkdir()
-    (older / WEB_BUNDLE_FILENAME).write_text("old", encoding="utf-8")
-    (newer / WEB_BUNDLE_FILENAME).write_text("new", encoding="utf-8")
+    for directory, day in ((older, "2026-11-12"), (newer, "2026-11-13")):
+        with sqlite3.connect(directory / WEB_BUNDLE_FILENAME) as conn:
+            conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            conn.executemany("INSERT INTO meta VALUES (?,?)", [("snapshot_id", day), ("as_of_TW", day), ("cutoff", day)])
     assert resolve_bundle_path(tmp_path) == newer / WEB_BUNDLE_FILENAME
+
+    corrupt = tmp_path / "20261115"
+    corrupt.mkdir()
+    (corrupt / WEB_BUNDLE_FILENAME).write_text("not sqlite")
+    misleading = tmp_path / "zzz-latest"
+    misleading.mkdir()
+    (misleading / WEB_BUNDLE_FILENAME).write_text("not sqlite")
+    assert resolve_bundle_path(tmp_path) == newer / WEB_BUNDLE_FILENAME
+
+    with sqlite3.connect(older / WEB_BUNDLE_FILENAME) as conn:
+        conn.execute("UPDATE meta SET value='2026-11-14' WHERE key='as_of_TW'")
+    assert resolve_bundle_path(tmp_path) == older / WEB_BUNDLE_FILENAME
 
     link = tmp_path / "link.sqlite3"
     link.symlink_to(newer / WEB_BUNDLE_FILENAME)
@@ -204,3 +226,27 @@ def test_extract_tw_and_us_raw_ohlcv(tmp_path):
     )
     us_ohlcv = extract_us_raw_ohlcv(us_dir)
     assert us_ohlcv["NVDA"]["2026-11-12"] == (140.0, 145.0, 139.0, 144.0, 900000.0)
+
+
+@pytest.mark.parametrize("source_ohlcv,expected", [(True, True), (False, None)])
+def test_bundle_swing_comparison_uses_actual_low_evidence_only(tmp_path, source_ohlcv, expected):
+    from datetime import timedelta
+    from daily_stock_report.web_bundle import BundleSourceChangedError
+
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(9)]
+    path = tmp_path / WEB_BUNDLE_FILENAME
+    cutoff = datetime(2026, 1, 10, tzinfo=timezone.utc).isoformat()
+    with sqlite3.connect(path) as conn:
+        conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY,value TEXT); CREATE TABLE stocks(market TEXT,symbol TEXT,kind TEXT,listed_on TEXT); CREATE TABLE candles(market TEXT,symbol TEXT,series_json TEXT);")
+        conn.executemany("INSERT INTO meta VALUES (?,?)", [("snapshot_id", "swing-test"), ("cutoff", cutoff), ("price_basis", "split-adjusted-price-v1"), ("as_of_TW", days[-1].isoformat()), ("sessions_TW", json.dumps([d.isoformat() for d in days]))])
+        for sym, kind, lows in (("B", "index", [12, 11, 10, 12, 11, 8, 10, 12, 13]), ("A", "common_stock", [4, 3, 2, 4, 5, 3, 5, 6, 7])):
+            conn.execute("INSERT INTO stocks VALUES (?,?,?,?)", ("TW", sym, kind, None))
+            bars = [[day.isoformat(), str(low), str(low + 1), str(low), str(low), 100, source_ohlcv, str(low)] for day, low in zip(days, lows)]
+            conn.execute("INSERT INTO candles VALUES (?,?,?)", ("TW", sym, json.dumps(bars)))
+    result = load_bundle_swing_comparison(path, "TW", "B", days[2], days[5], left=1, right=1, radius=0, expected_source_id="swing-test")
+    assert result["matches"]["A"] is expected
+    assert result["status"] == ("complete" if source_ohlcv else "incomplete")
+    with pytest.raises(BundleSourceChangedError):
+        load_bundle_swing_comparison(path, "TW", "B", days[2], days[5], left=1, right=1, radius=0, expected_source_id="old")
+    with pytest.raises(ValueError):
+        load_bundle_swing_comparison(path, "TW", "B", days[2], days[5], left=0, right=1, radius=0)

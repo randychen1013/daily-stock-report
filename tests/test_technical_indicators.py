@@ -1,0 +1,176 @@
+from datetime import date, timedelta
+from fractions import Fraction
+
+import pytest
+
+from daily_stock_report.technical_indicators import compute_daily_indicators
+
+
+def sample(count=320):
+    days = [date(2025, 1, 1) + timedelta(days=i) for i in range(count)]
+    prices = {day: Fraction(100 + i) for i, day in enumerate(days)}
+    raw = {day.isoformat(): (100.0 + i, 101.0 + i, 99.0 + i, 100.0 + i, 1000.0) for i, day in enumerate(days)}
+    return days, prices, raw
+
+
+def test_trending_close_indicators_and_exact_predicates():
+    days, prices, raw = sample()
+    result = compute_daily_indicators(days, prices, raw, benchmark_prices={d: Fraction(100) for d in days})
+    assert result["price_above_sma50"] is True
+    assert result["sma50_above_sma150"] is True
+    assert result["sma50_cross_sma150"] is False
+    assert result["return_5"] == pytest.approx((419 / 414 - 1) * 100)
+    assert result["breakout_252"] is True
+    assert result["rsi14"] == 100
+    assert result["macd"] == pytest.approx(7)
+    assert result["macd_signal"] == pytest.approx(7)
+    assert result["macd_histogram"] == pytest.approx(0)
+    assert result["atr14"] == 2
+    assert result["volume_ratio20"] == 1
+    assert result["rs_today_breakout"] is True
+
+
+def test_flat_prices_are_not_strictly_above_and_rsi_is_neutral():
+    days, _, raw = sample()
+    prices = {day: Fraction(100) for day in days}
+    raw = {day.isoformat(): (100., 100., 100., 100., 0.) for day in days}
+    result = compute_daily_indicators(days, prices, raw, benchmark_prices=prices)
+    assert result["price_above_sma50"] is False
+    assert result["breakout_20"] is False
+    assert result["sma50_slope"] == 0
+    assert result["rsi14"] == 50
+    assert result["rs_today_at_high"] is True
+    assert result["rs_today_breakout"] is False
+    assert result["volume_ratio20"] is None
+
+
+def test_missing_raw_ohlcv_does_not_create_volume_or_atr_evidence():
+    days, prices, _ = sample()
+    result = compute_daily_indicators(days, prices, {})
+    assert result["volume_ratio20"] is None
+    assert result["avg_turnover20"] is None
+    assert result["atr14"] is None
+    assert result["market_cap"] is None
+    assert result["unavailable_reasons"]["market_cap"] == "market_cap_source_unavailable"
+    assert result["return_5"] is not None
+
+
+def test_missing_volume_does_not_block_valid_ohlc_atr():
+    days, prices, raw = sample()
+    raw = {day: (*bar[:4], None) for day, bar in raw.items()}
+    result = compute_daily_indicators(days, prices, raw)
+    assert result["atr14"] == 2
+    assert result["volume_ratio20"] is None
+    assert result["avg_turnover20"] is None
+
+
+def test_missing_latest_close_invalidates_current_indicators():
+    days, prices, raw = sample()
+    del prices[days[-1]]
+    result = compute_daily_indicators(days, prices, raw)
+    assert result["price_above_sma50"] is None
+    assert result["return_5"] is None
+    assert result["breakout_20"] is None
+    assert result["rsi14"] is None
+    assert result["macd"] is None
+    assert result["atr14"] is None
+
+
+def test_strict_comparison_preserves_precision_before_display_rounding():
+    days, _, _ = sample(50)
+    prices = {day: Fraction(1) for day in days}
+    prices[days[-1]] += Fraction(1, 10**12)
+    assert compute_daily_indicators(days, prices, {})["price_above_sma50"] is True
+
+
+def test_history_windows_and_valid_market_cap():
+    days, prices, raw = sample(20)
+    result = compute_daily_indicators(days, prices, raw, market_cap=12345)
+    assert result["return_20"] is None
+    assert result["price_above_sma50"] is None
+    assert result["market_cap"] == 12345
+    assert result["breakout_20"] is True
+    assert result["volume_ratio20"] is None
+
+
+def test_price_adjustment_factor_does_not_infer_volume_share_change():
+    days, _, _ = sample(21)
+    prices = {day: Fraction(100) for day in days}
+    raw = {day.isoformat(): (200., 202., 198., 200., 100.) for day in days[:-1]}
+    raw[days[-1].isoformat()] = (100., 101., 99., 100., 200.)
+    result = compute_daily_indicators(days, prices, raw)
+    assert result["volume_ratio20"] is None
+    assert result["unavailable_reasons"]["volume_ratio20"] == "corporate_action_volume_units_unverified"
+    assert result["avg_turnover20"] == 20000
+
+
+def test_gap_in_required_window_yields_unknown_not_false():
+    days, prices, raw = sample(320)
+    del prices[days[-4]]
+    result = compute_daily_indicators(days, prices, raw)
+    assert result["breakout_20"] is None
+    assert result["return_5"] is None
+    assert result["volume_ratio20"] is None
+    assert result["atr14"] is None
+
+
+@pytest.mark.parametrize("bad", [True, -1, 0, "nan", float("inf"), None])
+def test_invalid_market_cap_is_unknown(bad):
+    days, prices, raw = sample(20)
+    assert compute_daily_indicators(days, prices, raw, market_cap=bad)["market_cap"] is None
+
+
+def test_rsi_wilder_seed_matches_hand_calculation():
+    closes = ["44.34", "44.09", "44.15", "43.61", "44.33", "44.83", "45.10", "45.42", "45.84", "46.08", "45.89", "46.03", "45.61", "46.28", "46.28"]
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(len(closes))]
+    result = compute_daily_indicators(days, dict(zip(days, map(Fraction, closes))), {})
+    # Initial 14-session gains total 3.34; losses total 1.40.
+    assert result["rsi14"] == pytest.approx(100 - 100 / (1 + 3.34 / 1.40))
+
+
+def test_cross_is_a_transition_not_just_bullish_order():
+    days, _, _ = sample(201)
+    prices = {day: Fraction(10) for day in days}
+    prices[days[-1]] = Fraction(100)
+    result = compute_daily_indicators(days, prices, {})
+    assert result["sma50_cross_sma150"] is True
+    assert result["sma50_cross_sma200"] is True
+    assert result["sma150_cross_sma200"] is True
+    assert result["sma50_slope"] == pytest.approx(18)
+
+
+def test_close_below_known_ma_can_set_alignment_false_with_long_ma_unknown():
+    days, _, _ = sample(60)
+    prices = {day: Fraction(100) for day in days}
+    prices[days[-1]] = Fraction(1)
+    result = compute_daily_indicators(days, prices, {})
+    assert result["price_above_sma50"] is False
+    assert result["price_above_sma200"] is None
+    assert result["aligned"] is False
+
+
+def test_macd_and_rsi_match_independent_closed_form_weight_oracle():
+    """Check recurrence code against geometric-weight sums, not another loop EMA."""
+    import random
+
+    def weighted_last(numbers, period, alpha):
+        seed = sum(numbers[:period]) / period
+        remaining = len(numbers) - period
+        return seed * (1 - alpha) ** remaining + alpha * sum(value * (1 - alpha) ** (len(numbers) - index - 1) for index, value in enumerate(numbers) if index >= period)
+
+    generator = random.Random(8401)
+    for count in (80, 180, 320):
+        values = [100.0]
+        for _ in range(count - 1):
+            values.append(round(values[-1] + generator.uniform(-2, 2), 4))
+        days = [date(2025, 1, 1) + timedelta(days=i) for i in range(count)]
+        result = compute_daily_indicators(days, {day: Fraction(str(value)) for day, value in zip(days, values)}, {})
+        macd_line = [weighted_last(values[:stop], 12, 2 / 13) - weighted_last(values[:stop], 26, 2 / 27) for stop in range(26, count + 1)]
+        expected_signal = weighted_last(macd_line, 9, 2 / 10)
+        assert result["macd"] == pytest.approx(macd_line[-1], abs=1e-8)
+        assert result["macd_signal"] == pytest.approx(expected_signal, abs=1e-8)
+        assert result["macd_histogram"] == pytest.approx(macd_line[-1] - expected_signal, abs=1e-8)
+        changes = [right - left for left, right in zip(values, values[1:])]
+        gains = weighted_last([max(change, 0) for change in changes], 14, 1 / 14)
+        losses = weighted_last([max(-change, 0) for change in changes], 14, 1 / 14)
+        assert result["rsi14"] == pytest.approx(100 - 100 / (1 + gains / losses), abs=1e-8)

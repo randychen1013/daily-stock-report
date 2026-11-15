@@ -2,21 +2,25 @@
 
 import base64
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, datetime, time, timezone
+from fractions import Fraction
 import json
 import math
 import os
+import re
 from pathlib import Path
 import sqlite3
 import tempfile
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .market_data.importer import DataSourceError
-from .models import Market, Snapshot
+from .models import Filters, Instrument, Market, Session, Snapshot
 from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member
 from .verification import VerificationExport, VerificationMarket, VerificationSecurity
+from .technical_indicators import INDICATOR_VERSION, compute_daily_indicators
+from .sector_hierarchy import HIERARCHY_VERSION, enrich_hierarchy, sector_path
 
-WEB_BUNDLE_VERSION = "web-bundle-v1"
+WEB_BUNDLE_VERSION = "web-bundle-v2"
 WEB_BUNDLE_FILENAME = "daily-web-bundle.sqlite3"
 
 
@@ -76,9 +80,9 @@ def _decode_raw_json(path: Path) -> Mapping | None:
 
 def extract_tw_raw_ohlcv(
     *price_dirs: str | Path | None,
-) -> dict[str, dict[str, tuple[float, float, float, float, float]]]:
+) -> dict[str, dict[str, tuple[float, float, float, float, float | None]]]:
     """Extract raw TW (open, high, low, close, volume) per symbol/date from cached chunk directories."""
-    ohlcv: dict[str, dict[str, tuple[float, float, float, float, float]]] = {}
+    ohlcv: dict[str, dict[str, tuple[float, float, float, float, float | None]]] = {}
     for directory in price_dirs:
         if directory is None:
             continue
@@ -113,19 +117,19 @@ def extract_tw_raw_ohlcv(
                 c = _valid_positive_float(item.get("close"))
                 if o is None or h is None or low_v is None or c is None:
                     continue
-                vol_raw = item.get("volume", item.get("Trading_Volume", 0))
+                vol_raw = item.get("volume", item.get("Trading_Volume"))
                 try:
-                    vol = float(vol_raw) if vol_raw is not None and math.isfinite(float(vol_raw)) else 0.0
+                    vol = float(vol_raw) if vol_raw is not None and not isinstance(vol_raw, bool) and math.isfinite(float(vol_raw)) and float(vol_raw) >= 0 else None
                 except (TypeError, ValueError):
-                    vol = 0.0
-                sym_map[day] = (o, h, low_v, c, max(0.0, vol))
+                    vol = None
+                sym_map[day] = (o, h, low_v, c, vol)
     return ohlcv
 
 
-def extract_us_raw_ohlcv(us_dir: str | Path) -> dict[str, dict[str, tuple[float, float, float, float, float]]]:
+def extract_us_raw_ohlcv(us_dir: str | Path) -> dict[str, dict[str, tuple[float, float, float, float, float | None]]]:
     """Extract raw US (open, high, low, close, volume) per symbol/date from cached Massive grouped daily files."""
     udir = Path(us_dir)
-    ohlcv: dict[str, dict[str, tuple[float, float, float, float, float]]] = {}
+    ohlcv: dict[str, dict[str, tuple[float, float, float, float, float | None]]] = {}
     if udir.is_symlink() or not udir.is_dir():
         return ohlcv
     for path in sorted(udir.glob("day-*.json")):
@@ -148,12 +152,12 @@ def extract_us_raw_ohlcv(us_dir: str | Path) -> dict[str, dict[str, tuple[float,
             c = _valid_positive_float(item.get("c"))
             if o is None or h is None or low_v is None or c is None:
                 continue
-            vol_raw = item.get("v", 0)
+            vol_raw = item.get("v")
             try:
-                vol = float(vol_raw) if vol_raw is not None and math.isfinite(float(vol_raw)) else 0.0
+                vol = float(vol_raw) if vol_raw is not None and not isinstance(vol_raw, bool) and math.isfinite(float(vol_raw)) and float(vol_raw) >= 0 else None
             except (TypeError, ValueError):
-                vol = 0.0
-            ohlcv.setdefault(sym, {})[day] = (o, h, low_v, c, max(0.0, vol))
+                vol = None
+            ohlcv.setdefault(sym, {})[day] = (o, h, low_v, c, vol)
     return ohlcv
 
 
@@ -166,7 +170,7 @@ def _build_symbol_candles_json(
     market: Market,
     symbol: str,
     allowed_sessions: set[date],
-    raw_symbol_map: Mapping[str, tuple[float, float, float, float, float]],
+    raw_symbol_map: Mapping[str, tuple[float, float, float, float, float | None]],
 ) -> str:
     prices = market.prices(symbol) or {}
     bars: list[list[object]] = []
@@ -178,12 +182,14 @@ def _build_symbol_candles_json(
             continue
         day_iso = day.isoformat()
         raw = raw_symbol_map.get(day_iso)
+        source_ohlcv = bool(raw is not None and len(raw) == 5 and all(math.isfinite(float(v)) for v in raw[:4]) and min(raw[:4]) > 0 and raw[2] <= min(raw[0], raw[3]) <= max(raw[0], raw[3]) <= raw[1])
+        source_volume = bool(raw is not None and isinstance(raw[4], (int, float)) and not isinstance(raw[4], bool) and math.isfinite(raw[4]) and raw[4] >= 0)
         if raw is not None and raw[3] > 0:
             scale = adj_close / raw[3]
             o = raw[0] * scale
             h = raw[1] * scale
             low_v = raw[2] * scale
-            vol = round(raw[4])
+            vol = round(raw[4]) if source_volume else 0
             # Clamp high/low bounds after decimal scaling to satisfy OHLC invariants strictly.
             high_clamped = max(h, o, adj_close)
             low_clamped = min(low_v, o, adj_close)
@@ -192,7 +198,8 @@ def _build_symbol_candles_json(
         else:
             o = high_clamped = low_clamped = adj_close
             vol = 0
-        bars.append([day_iso, _round_price(o), _round_price(high_clamped), _round_price(low_clamped), _round_price(adj_close), vol])
+        exact_low = str(prices[day] * Fraction(str(raw[2])) / Fraction(str(raw[3]))) if source_ohlcv else None
+        bars.append([day_iso, _round_price(o), _round_price(high_clamped), _round_price(low_clamped), _round_price(adj_close), vol, source_ohlcv, exact_low, source_volume])
     return json.dumps(bars, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -254,7 +261,7 @@ def export_web_bundle(
     taxonomies: Mapping[str, SectorTaxonomy],
     summaries: Sequence[MarketSectorSummary],
     sample_prs: Mapping[str, Mapping[str, int]],
-    raw_ohlcv_by_market: Mapping[str, Mapping[str, Mapping[str, tuple[float, float, float, float, float]]]] | None = None,
+    raw_ohlcv_by_market: Mapping[str, Mapping[str, Mapping[str, tuple[float, float, float, float, float | None]]]] | None = None,
     is_full_market_complete: bool = False,
 ) -> Path:
     """Write fast read-only SQLite bundle atomically with 0600 permissions."""
@@ -321,6 +328,13 @@ def export_web_bundle(
                     series_json TEXT NOT NULL,
                     PRIMARY KEY (market, symbol)
                 );
+                CREATE TABLE stock_details (
+                    market TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    indicators_json TEXT NOT NULL,
+                    sector_paths_json TEXT NOT NULL,
+                    PRIMARY KEY (market, symbol)
+                );
                 """
             )
 
@@ -331,6 +345,8 @@ def export_web_bundle(
                 ("price_basis", snapshot.price_basis),
                 ("is_demo", "1" if snapshot.is_demo else "0"),
                 ("is_full_market_complete", "1" if is_full_market_complete else "0"),
+                ("indicator_version", INDICATOR_VERSION),
+                ("hierarchy_version", HIERARCHY_VERSION),
             ]
 
             for m_code in ("TW", "US"):
@@ -349,6 +365,7 @@ def export_web_bundle(
                 meta_rows.append((f"benchmark_{m_code}", vm.benchmark or ""))
                 meta_rows.append((f"ranking_status_{m_code}", vm.ranking_status))
                 meta_rows.append((f"sessions_{m_code}", json.dumps([s.date.isoformat() for s in sessions_slice])))
+                meta_rows.append((f"session_closes_{m_code}", json.dumps({s.date.isoformat(): s.closed_at.isoformat() for s in sessions_slice})))
 
                 summary = summary_by_mkt.get(m_code)
                 if summary is not None:
@@ -363,7 +380,9 @@ def export_web_bundle(
 
                 stock_rows: list[tuple[object, ...]] = []
                 candle_rows: list[tuple[str, str, str]] = []
+                detail_rows: list[tuple[str, str, str, str]] = []
                 row_by_sym = {r.symbol: r for r in vm.rows}
+                benchmark_prices = sm.prices(vm.benchmark) if vm.benchmark else None
 
                 for inst in sm.universe:
                     sym = inst.symbol
@@ -392,6 +411,30 @@ def export_web_bundle(
                     exchange = _VENUE_LABELS.get(venue_raw, venue_raw)
                     sec_ids = list(tax.resolve_sectors(sym))
                     sec_names = [tax.sector_names[sid] for sid in sec_ids if sid in tax.sector_names]
+                    indicators = compute_daily_indicators(
+                        [s.date for s in sessions_slice], sm.prices(sym) or {}, m_raw.get(sym, {}),
+                        benchmark_prices=benchmark_prices,
+                        market_cap=info.get("market_cap"),
+                    )
+                    # Verification owns listing/coverage eligibility and exact MA
+                    # boundaries; display rounding must never redefine a flag.
+                    for period in (50, 150, 200):
+                        average = getattr(vrow.moving_averages, f"sma{period}")
+                        indicators[f"price_above_sma{period}"] = None if vrow.close is None or average is None else vrow.close > average
+                        indicators[f"distance_sma{period}"] = round(float((vrow.close / average - 1) * 100), 10) if vrow.close is not None and average else None
+                    for left, right in ((50, 150), (50, 200), (150, 200)):
+                        indicators[f"sma{left}_above_sma{right}"] = getattr(vrow.moving_averages, f"above_{left}_{right}")
+                    alignment = [indicators["price_above_sma50"], indicators["sma50_above_sma150"], indicators["sma150_above_sma200"]]
+                    indicators["aligned"] = False if False in alignment else True if all(v is True for v in alignment) else None
+                    indicators["rs_historical_high"] = vrow.rs_line.ever_new_high
+                    indicators["rs_high_date"] = vrow.rs_line.latest_confirmed_date.isoformat() if vrow.rs_line.latest_confirmed_date else None
+                    indicators["price_date"] = vm.as_of.isoformat()
+                    indicators["market_cap_as_of"] = info.get("market_cap_as_of") if indicators.get("market_cap") is not None else None
+                    indicators["market_cap_is_current"] = None if indicators.get("market_cap") is None or not indicators["market_cap_as_of"] else indicators["market_cap_as_of"] == vm.as_of.isoformat()
+                    for key in ("market_cap_source", "market_cap_basis", "market_cap_currency", "issued_shares"):
+                        indicators[key] = info.get(key) if indicators.get("market_cap") is not None else None
+                    indicators["turnover_convention"] = "raw-close-times-volume-estimate"
+                    detail_rows.append((m_code, sym, json.dumps(indicators, ensure_ascii=False, separators=(",", ":")), json.dumps([sector_path(m_code, sid, tax.sector_names[sid]) for sid in sec_ids], ensure_ascii=False, separators=(",", ":"))))
                     ma = vrow.moving_averages
                     aligned = (
                         vrow.close is not None
@@ -432,6 +475,7 @@ def export_web_bundle(
                     stock_rows,
                 )
                 conn.executemany("INSERT INTO candles VALUES (?,?,?)", candle_rows)
+                conn.executemany("INSERT INTO stock_details VALUES (?,?,?,?)", detail_rows)
 
             conn.executemany("INSERT INTO meta VALUES (?,?)", meta_rows)
             conn.commit()
@@ -462,10 +506,20 @@ def resolve_bundle_path(path_or_root: str | Path) -> Path:
     dated_candidates = [
         child / WEB_BUNDLE_FILENAME
         for child in sorted(target.iterdir(), reverse=True)
-        if child.is_dir() and not child.is_symlink() and not (child / WEB_BUNDLE_FILENAME).is_symlink() and (child / WEB_BUNDLE_FILENAME).is_file()
+        if re.fullmatch(r"\d{8}(?:[-_].*)?", child.name) and child.is_dir() and not child.is_symlink() and not (child / WEB_BUNDLE_FILENAME).is_symlink() and (child / WEB_BUNDLE_FILENAME).is_file()
     ]
-    if dated_candidates:
-        return dated_candidates[0]
+    valid = []
+    for candidate in dated_candidates:
+        try:
+            with _connect_readonly(candidate) as connection:
+                meta = _load_meta(connection)
+            dates = [date.fromisoformat(value) for key, value in meta.items() if key.startswith("as_of_")]
+            if dates and meta.get("snapshot_id"):
+                valid.append(((min(dates), max(dates), meta.get("cutoff", ""), candidate.stat().st_mtime_ns), candidate))
+        except (sqlite3.Error, ValueError, DataSourceError):
+            continue
+    if valid:
+        return max(valid, key=lambda item: item[0])[1]
     raise DataSourceError("source_not_configured", "No daily-web-bundle.sqlite3 found in output directory.")
 
 
@@ -480,7 +534,10 @@ def _connect_readonly(bundle_path: Path) -> sqlite3.Connection:
 
 
 def _load_meta(conn: sqlite3.Connection) -> dict[str, str]:
-    rows = conn.execute("SELECT key, value FROM meta").fetchall()
+    try:
+        rows = conn.execute("SELECT key, value FROM meta").fetchall()
+    except sqlite3.Error as exc:
+        raise DataSourceError("data_unavailable", "The website data bundle is invalid.") from exc
     return {k: v for k, v in rows}
 
 
@@ -539,6 +596,19 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
             }
             for row in stock_rows
         ]
+        has_details = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stock_details'").fetchone() is not None
+        details = {row[0]: (json.loads(row[1]), json.loads(row[2])) for row in conn.execute("SELECT symbol, indicators_json, sector_paths_json FROM stock_details WHERE market=?", (market,))} if has_details else {}
+        for stock in stocks:
+            indicators, paths = details.get(stock["symbol"], ({"rs_historical_high": True if stock["rs_new_high"] else None, "unavailable_reasons": {"bundle": "legacy_bundle_rebuild_required"}}, []))
+            stock["indicators"], stock["sector_paths"] = indicators, paths
+            for period in (50, 150, 200):
+                stock[f"close_above_sma{period}"] = indicators.get(f"price_above_sma{period}")
+            stock["rs_new_high"] = indicators.get("rs_historical_high", stock["rs_new_high"])
+            if "aligned" in indicators:
+                stock["aligned"] = indicators["aligned"]
+                strength = [stock["aligned"], stock["rs_new_high"], None if stock["eff_pr"] is None else stock["eff_pr"] > 80]
+                stock["strong_match"] = False if False in strength else True if all(v is True for v in strength) else None
+        sector_nodes = enrich_hierarchy(market, stocks, sectors)
         notes = json.loads(meta.get(f"coverage_notes_{market}", "[]"))
         return {
             "market": market,
@@ -556,9 +626,17 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
             "aligned_count": sum(1 for item in stocks if item["aligned"]),
             "classified_count": int(meta.get(f"classified_count_{market}", len(stocks))),
             "coverage_notes": notes,
-            "sectors": sectors,
+            "updated_at": datetime.fromtimestamp(bundle_path.stat().st_mtime, timezone.utc).isoformat(),
+            "indicator_version": meta.get("indicator_version"),
+            "hierarchy_version": meta.get("hierarchy_version"),
+            "sector_nodes": sector_nodes,
+            "sectors": sector_nodes,
+            "leaf_sectors": sectors,
+            "instruments": [{"symbol": row[0], "name": row[1], "kind": row[2]} for row in conn.execute("SELECT symbol,name,kind FROM stocks WHERE market=? ORDER BY symbol", (market,))],
             "stocks": stocks,
         }
+    except (sqlite3.Error, json.JSONDecodeError, KeyError) as exc:
+        raise DataSourceError("data_unavailable", "The website data bundle is invalid.") from exc
     finally:
         conn.close()
 
@@ -572,7 +650,7 @@ def _candles_series_dict(
 ) -> tuple[dict[str, object], list[str], list[str]]:
     raw_bars = json.loads(raw_series_json)
     candles = [
-        {"date": bar[0], "open": str(bar[1]), "high": str(bar[2]), "low": str(bar[3]), "close": str(bar[4]), "volume": bar[5]}
+        {"date": bar[0], "open": str(bar[1]), "high": str(bar[2]), "low": str(bar[3]), "close": str(bar[4]), "volume": bar[5], "source_ohlcv": bool(bar[6]) if len(bar) > 6 else False, "source_volume": bool(bar[8]) if len(bar) > 8 else False}
         for bar in raw_bars
     ]
     present = {bar[0] for bar in raw_bars}
@@ -673,5 +751,62 @@ def load_bundle_chart_payload(
                 "sector_names": json.loads(s_row[18]),
             },
         }
+    finally:
+        conn.close()
+
+
+def load_bundle_swing_comparison(
+    bundle_path: Path, market: str, benchmark: str, first: date, second: date,
+    *, left: int, right: int, radius: int, expected_source_id: str | None = None,
+) -> dict:
+    """Evaluate configured confirmed swing lows using source OHLC only.
+
+    Reads one symbol's compact candle JSON at a time and retains only the two
+    bounded confirmation neighborhoods. Legacy synthetic flat candles cannot be
+    used as low-price evidence. Configuration validation belongs to the core.
+    """
+    from .swings import LowBar, SwingConfigurationError, compare_swing_lows
+
+    if market not in ("TW", "US"):
+        raise ValueError("Invalid market")
+    if type(first) is not date or type(second) is not date or first >= second:
+        raise SwingConfigurationError("invalid_dates", "Choose ordered market-session dates.")
+    if any(type(value) is not int or not low <= value <= 20 for value, low in ((left, 1), (right, 1), (radius, 0))):
+        raise SwingConfigurationError("invalid_parameters", "Choose bounded integer swing parameters.")
+    conn = _connect_readonly(bundle_path)
+    try:
+        meta = _load_meta(conn)
+        if expected_source_id is not None and expected_source_id != meta.get("snapshot_id"):
+            raise BundleSourceChangedError("Snapshot changed since overview loaded.")
+        if f"sessions_{market}" not in meta:
+            raise ValueError("Market unavailable")
+        cutoff = datetime.fromisoformat(meta["cutoff"])
+        dates = [date.fromisoformat(day) for day in json.loads(meta[f"sessions_{market}"])]
+        positions = {day: index for index, day in enumerate(dates)}
+        if first not in positions or second not in positions:
+            raise SwingConfigurationError("invalid_dates", "Both dates must be market sessions.")
+        closes = json.loads(meta.get(f"session_closes_{market}", "{}"))
+        sessions = tuple(Session(day, datetime.fromisoformat(closes[day.isoformat()]) if day.isoformat() in closes else datetime.combine(day, time.min, timezone.utc)) for day in dates)
+        required = set()
+        for center in (positions[first], positions[second]):
+            required.update(dates[max(0, center - radius - left):min(len(dates), center + radius + right + 1)])
+        instruments, lows = [], {}
+        rows = conn.execute("SELECT s.symbol,s.kind,s.listed_on,c.series_json FROM stocks s JOIN candles c ON s.market=c.market AND s.symbol=c.symbol WHERE s.market=? ORDER BY s.symbol", (market,))
+        for symbol, kind, listed, series_json in rows:
+            if kind == "stock":
+                kind = "common_stock"
+            listed_on = date.fromisoformat(listed) if listed else None
+            instruments.append(Instrument(symbol, kind, listed_on))
+            series = []
+            for bar in json.loads(series_json):
+                day = date.fromisoformat(bar[0])
+                if day in required and len(bar) > 6 and bar[6] is True and (listed_on is None or day >= listed_on):
+                    series.append(LowBar(day, Fraction(bar[7]) if len(bar) > 7 and bar[7] is not None else Fraction(str(bar[3])), cutoff))
+            lows[symbol] = tuple(series)
+        model = Market(market, date.fromisoformat(meta[f"as_of_{market}"]), "bundle-calendar", "1", "bundle-universe", "1", sessions, tuple(instruments), (), benchmark, Filters(None, ">", False, None), cutoff, meta["price_basis"], "ibd-custom-rs-v1")
+        result = compare_swing_lows(model, lows, benchmark, first, second, left=left, right=right, radius=radius)
+        result["source_id"] = meta["snapshot_id"]
+        result["matches"] = {row["symbol"]: row["matches"] for row in result["securities"]}
+        return result
     finally:
         conn.close()
