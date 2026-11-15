@@ -12,7 +12,8 @@ from .market_data.sector_taxonomy import build_tw_sector_taxonomy, build_us_sect
 from .market_data.tw_verification_snapshot import load_tw_verification_snapshot
 from .market_data.us_verification_snapshot import load_us_verification_snapshot
 from .models import Market, Snapshot
-from .notifications.gmail_delivery import send_gmail_report
+from .notifications.gmail_delivery import load_delivery_credentials, send_gmail_report
+from .notifications.gmail_oauth import GMAIL_OAUTH_AUTH_MODE, GmailOAuthCredentials, validate_email_addr
 from .sectors import (
     MarketSectorSummary,
     SectorTaxonomy,
@@ -339,6 +340,53 @@ def run_daily_verification(
     return result
 
 
+def _require_source_dir(path: Path, label: str) -> Path:
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError(f"Required directory unavailable for {label}")
+    return path
+
+
+def preflight_daily_verification(
+    *,
+    tw_source_dir: str | Path,
+    tw_prices_dir: str | Path,
+    tw_supplement_dir: str | Path | None = None,
+    tw_events_dir: str | Path | None = None,
+    us_dir: str | Path,
+    output_dir: str | Path,
+    gmail_credentials: str | Path | None = None,
+    recipient_email: str | None = None,
+    send_gmail: bool = False,
+) -> dict[str, object]:
+    """Validate input directories and delivery credentials without fetching or sending."""
+    _require_source_dir(Path(tw_source_dir), "tw_source_dir")
+    _require_source_dir(Path(tw_prices_dir), "tw_prices_dir")
+    _require_source_dir(Path(us_dir), "us_dir")
+    if tw_supplement_dir is not None:
+        _require_source_dir(Path(tw_supplement_dir), "tw_supplement_dir")
+    if tw_events_dir is not None:
+        _require_source_dir(Path(tw_events_dir), "tw_events_dir")
+
+    out_path = Path(output_dir)
+    if out_path.is_symlink():
+        raise ValueError("Output directory must not be a symlink")
+
+    auth_mode: str | None = None
+    if send_gmail:
+        if gmail_credentials is None:
+            raise ValueError("--gmail-credentials is required when --send-gmail is set")
+        creds = load_delivery_credentials(gmail_credentials)
+        validate_email_addr(recipient_email or creds.recipient_email, "recipient_email")
+        auth_mode = GMAIL_OAUTH_AUTH_MODE if isinstance(creds, GmailOAuthCredentials) else "smtp_app_password"
+
+    return {
+        "status": "ready",
+        "send_gmail": send_gmail,
+        "auth_mode": auth_mode,
+        "output_dir": str(out_path),
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = ArgumentParser(description="Build daily TW + US screening workbook, sector summary, and optional Gmail delivery.")
     parser.add_argument("--tw-source-dir", required=True, type=Path)
@@ -350,19 +398,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--gmail-credentials", type=Path)
     parser.add_argument("--recipient")
     parser.add_argument("--send-gmail", action="store_true")
+    parser.add_argument("--preflight", action="store_true")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    result = run_daily_verification(
-        tw_source_dir=args.tw_source_dir,
-        tw_prices_dir=args.tw_prices_dir,
-        tw_supplement_dir=args.tw_supplement_dir,
-        tw_events_dir=args.tw_events_dir,
-        us_dir=args.us_dir,
-        output_dir=args.output_dir,
-        gmail_credentials=args.gmail_credentials,
-        recipient_email=args.recipient,
-        send_gmail=args.send_gmail,
-    )
+    if args.preflight:
+        result = preflight_daily_verification(
+            tw_source_dir=args.tw_source_dir,
+            tw_prices_dir=args.tw_prices_dir,
+            tw_supplement_dir=args.tw_supplement_dir,
+            tw_events_dir=args.tw_events_dir,
+            us_dir=args.us_dir,
+            output_dir=args.output_dir,
+            gmail_credentials=args.gmail_credentials,
+            recipient_email=args.recipient,
+            send_gmail=args.send_gmail,
+        )
+    else:
+        result = run_daily_verification(
+            tw_source_dir=args.tw_source_dir,
+            tw_prices_dir=args.tw_prices_dir,
+            tw_supplement_dir=args.tw_supplement_dir,
+            tw_events_dir=args.tw_events_dir,
+            us_dir=args.us_dir,
+            output_dir=args.output_dir,
+            gmail_credentials=args.gmail_credentials,
+            recipient_email=args.recipient,
+            send_gmail=args.send_gmail,
+        )
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
