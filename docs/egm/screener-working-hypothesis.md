@@ -16,6 +16,19 @@ The current request expands the earlier stock-above-market layout: both comparis
 - Each sector has its own stock list that the user can browse.
 - A separate statistics page should recommend sectors that are currently strong, helping the user choose which sectors to browse first. The user explicitly confirmed this purpose. The presentation, recency policy, and details of the recommendations still need design.
 - Both the upper and lower panes can independently change instruments, allowing two different instruments to be compared. The user can also display just one pane. These behaviors were explicitly clarified after the initial request to switch the comparison view.
+- Daily processing must update the website as well as Notion, LINE, and Gmail, so the user can view the new results on the site. This is an explicit delivery requirement, not an optional export.
+
+### Daily website update specification supplement
+
+The following acceptance draft makes the newly confirmed daily-update requirement reviewable. It is not an implementation-completion claim.
+
+1. After new market data has arrived and the required checks have completed, the daily workflow updates the website's stock lists, sector lists, sector recommendations, and chart data. Use the same identifiable result version and per-market data dates as the corresponding notifications.
+2. Track website availability and each external notification independently. A notification failure must not prevent an otherwise ready website update; a generated bundle or accepted notification alone does not prove that the served website has updated.
+3. Show each market's data date, the website update time, coverage, and processing state. If the new run fails or remains incomplete, keep the previous usable result clearly dated and show the failed/pending update state. Any available partial result must be explicitly labelled and must not overwrite a complete result while claiming to be complete.
+4. Publish a consistent version of the website data. A change of snapshot must not mix yesterday's list with today's chart or statistics. Corrections for the same market date must also be identifiable as a new data version.
+5. Verify a successful daily update through the served website, and verify failures, partial results, repeated runs, and same-date corrections. The existing member access rules continue to apply.
+
+Details of deployment, update scheduling, version publication, and how an already-open page discovers a new result will be designed after EGM clarification. Automatic in-page refresh and intraday quotes were not separately requested.
 
 ## Current code baseline
 
@@ -29,6 +42,8 @@ This is a source inventory against `main` at `64e7cff`, not a runtime or visual 
 - Current sector selection filters a shared list and shares the selected stock, search, preset, and sort state across sectors; it does not retain a separate browsing position for each sector. The older chart page has stock/benchmark selectors, while the quick screener fixes the compared symbol to the bundle benchmark.
 
 Existing behavior is evidence of what can be reused; it does not confirm that this behavior satisfies the new request.
+
+The daily runner already writes a SQLite website bundle before optional Gmail delivery, including when sending is disabled. It currently reads dated local source caches; the documented incremental daily acquisition step is unfinished. Generating a bundle therefore does not prove fresh daily website service. Notion/LINE delivery is not performed by this runner. The result ID currently depends on the TW/US market dates, so same-date corrections need stronger version identification. See [runner](../../src/daily_stock_report/verification_runner.py), [daily launcher](../../scripts/run_daily_verification.sh), and [automation boundary](../integrations/daily-automation-mac.md).
 
 ### Recommendation data readiness checked on 2026-11-15
 
@@ -59,7 +74,7 @@ These are source-level findings, not fixes completed in this phase. They must no
 
 ## Open clarification sequence
 
-1. Rapid symbol traversal, one list per sector, a statistics page recommending currently strong sectors, independently selectable upper/lower instruments, and single-pane display are confirmed. Next clarify which technical filtering conditions the user needs to adjust in the first version.
+1. Rapid symbol traversal, one list per sector, a statistics page recommending currently strong sectors, independently selectable upper/lower instruments, single-pane display, and daily website updates alongside the three notifications are confirmed. The user requested available filter options; [the catalog](screener-filter-catalog.md) separates reusable fields, core-only low-point capability, and optional new indicators. Next confirm the first-version filter scope.
 2. Resolve any material remaining boundary questions and make routine interaction choices explicit in the proposal. Carry filter combinations, source dates, available chart instruments, active-pane navigation, and mode-switch behavior into the design. Reuse already confirmed answers instead of asking again.
 3. Update this hypothesis and present a short, anchored summary for the user's explicit readiness confirmation.
 4. After readiness confirmation, run fresh-context EGM Goldfish reviews, write a separate screener concept brief, and resolve material objections before implementation.
@@ -68,6 +83,6 @@ Do not overwrite [the earlier whole-product concept brief](concepts_brief.md) or
 
 ## Phase verification and resources
 
-This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 11% of the short window and 33% of the weekly window used. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
+This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 1% of the short window and 34% of the weekly window used. The bounded work includes the filter catalog, daily website acceptance supplement, document checks, and Git record. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
 
 Continue requirements discovery on `docs/project-discovery`. Once details and the EGM review are accepted, plan a bounded implementation increment with behavior checks, visual verification, and a focused Git commit.
