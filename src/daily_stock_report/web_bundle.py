@@ -1,0 +1,677 @@
+"""Fast, symlink-safe SQLite bundle writer/reader for daily TW + US screener and chart UI."""
+
+import base64
+from collections.abc import Mapping, Sequence
+from datetime import date
+import json
+import math
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+from urllib.parse import parse_qs, quote, urlsplit
+
+from .market_data.importer import DataSourceError
+from .models import Market, Snapshot
+from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member
+from .verification import VerificationExport, VerificationMarket, VerificationSecurity
+
+WEB_BUNDLE_VERSION = "web-bundle-v1"
+WEB_BUNDLE_FILENAME = "daily-web-bundle.sqlite3"
+
+
+class BundleSourceChangedError(ValueError):
+    """Raised when a client's expected source_id no longer matches the bundle snapshot."""
+
+_VENUE_LABELS = {
+    "TWSE": "上市",
+    "TSE": "上市",
+    "TPEx": "上櫃",
+    "OTC": "上櫃",
+    "TIB": "上市（創新板）",
+    "XNAS": "Nasdaq",
+    "XNYS": "NYSE",
+    "XASE": "NYSE American",
+}
+
+
+def _symbol_from_tw_record(path: Path, request_url: str) -> str | None:
+    if request_url:
+        parsed = urlsplit(request_url)
+        if "/candles/" in parsed.path:
+            candidate = parsed.path.rstrip("/").rsplit("/", 1)[-1].strip()
+            if candidate:
+                return candidate
+        qs = parse_qs(parsed.query)
+        for key in ("data_id", "stock_id", "symbol"):
+            vals = qs.get(key)
+            if vals and vals[0].strip():
+                return vals[0].strip()
+    parts = path.stem.split("-")
+    if len(parts) >= 3 and parts[0] == "prices" and parts[1].strip():
+        return parts[1].strip()
+    return None
+
+
+def _valid_positive_float(value: object) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num) or num <= 0:
+        return None
+    return num
+
+
+def _decode_raw_json(path: Path) -> Mapping | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    rec = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(rec, dict) and isinstance(rec.get("raw_base64"), str):
+        return json.loads(base64.b64decode(rec["raw_base64"]).decode("utf-8"))
+    return rec if isinstance(rec, dict) else None
+
+
+def extract_tw_raw_ohlcv(
+    *price_dirs: str | Path | None,
+) -> dict[str, dict[str, tuple[float, float, float, float, float]]]:
+    """Extract raw TW (open, high, low, close, volume) per symbol/date from cached chunk directories."""
+    ohlcv: dict[str, dict[str, tuple[float, float, float, float, float]]] = {}
+    for directory in price_dirs:
+        if directory is None:
+            continue
+        pdir = Path(directory)
+        if pdir.is_symlink() or not pdir.is_dir():
+            continue
+        for path in sorted(pdir.glob("prices-*.json")):
+            if path.name.endswith(".absence.json") or path.is_symlink():
+                continue
+            outer = json.loads(path.read_text(encoding="utf-8"))
+            sym = _symbol_from_tw_record(path, str(outer.get("request_url") or ""))
+            if not sym:
+                continue
+            payload = (
+                json.loads(base64.b64decode(outer["raw_base64"]).decode("utf-8"))
+                if isinstance(outer.get("raw_base64"), str)
+                else outer
+            )
+            rows = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(rows, list):
+                continue
+            sym_map = ohlcv.setdefault(sym, {})
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                day = item.get("date")
+                if not isinstance(day, str):
+                    continue
+                o = _valid_positive_float(item.get("open"))
+                h = _valid_positive_float(item.get("high"))
+                low_v = _valid_positive_float(item.get("low"))
+                c = _valid_positive_float(item.get("close"))
+                if o is None or h is None or low_v is None or c is None:
+                    continue
+                vol_raw = item.get("volume", item.get("Trading_Volume", 0))
+                try:
+                    vol = float(vol_raw) if vol_raw is not None and math.isfinite(float(vol_raw)) else 0.0
+                except (TypeError, ValueError):
+                    vol = 0.0
+                sym_map[day] = (o, h, low_v, c, max(0.0, vol))
+    return ohlcv
+
+
+def extract_us_raw_ohlcv(us_dir: str | Path) -> dict[str, dict[str, tuple[float, float, float, float, float]]]:
+    """Extract raw US (open, high, low, close, volume) per symbol/date from cached Massive grouped daily files."""
+    udir = Path(us_dir)
+    ohlcv: dict[str, dict[str, tuple[float, float, float, float, float]]] = {}
+    if udir.is_symlink() or not udir.is_dir():
+        return ohlcv
+    for path in sorted(udir.glob("day-*.json")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        day = path.stem[4:]
+        payload = _decode_raw_json(path)
+        rows = payload.get("results") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            continue
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            sym = item.get("T")
+            if not isinstance(sym, str) or not sym:
+                continue
+            o = _valid_positive_float(item.get("o"))
+            h = _valid_positive_float(item.get("h"))
+            low_v = _valid_positive_float(item.get("l"))
+            c = _valid_positive_float(item.get("c"))
+            if o is None or h is None or low_v is None or c is None:
+                continue
+            vol_raw = item.get("v", 0)
+            try:
+                vol = float(vol_raw) if vol_raw is not None and math.isfinite(float(vol_raw)) else 0.0
+            except (TypeError, ValueError):
+                vol = 0.0
+            ohlcv.setdefault(sym, {})[day] = (o, h, low_v, c, max(0.0, vol))
+    return ohlcv
+
+
+def _round_price(value: float) -> str:
+    formatted = f"{value:.4f}".rstrip("0").rstrip(".")
+    return formatted or "0"
+
+
+def _build_symbol_candles_json(
+    market: Market,
+    symbol: str,
+    allowed_sessions: set[date],
+    raw_symbol_map: Mapping[str, tuple[float, float, float, float, float]],
+) -> str:
+    prices = market.prices(symbol) or {}
+    bars: list[list[object]] = []
+    for day in sorted(prices):
+        if day not in allowed_sessions:
+            continue
+        adj_close = float(prices[day])
+        if not math.isfinite(adj_close) or adj_close <= 0:
+            continue
+        day_iso = day.isoformat()
+        raw = raw_symbol_map.get(day_iso)
+        if raw is not None and raw[3] > 0:
+            scale = adj_close / raw[3]
+            o = raw[0] * scale
+            h = raw[1] * scale
+            low_v = raw[2] * scale
+            vol = round(raw[4])
+            # Clamp high/low bounds after decimal scaling to satisfy OHLC invariants strictly.
+            high_clamped = max(h, o, adj_close)
+            low_clamped = min(low_v, o, adj_close)
+            if not (math.isfinite(o) and math.isfinite(high_clamped) and math.isfinite(low_clamped) and low_clamped > 0):
+                o = high_clamped = low_clamped = adj_close
+        else:
+            o = high_clamped = low_clamped = adj_close
+            vol = 0
+        bars.append([day_iso, _round_price(o), _round_price(high_clamped), _round_price(low_clamped), _round_price(adj_close), vol])
+    return json.dumps(bars, ensure_ascii=False, separators=(",", ":"))
+
+
+def _compute_all_sector_rows(
+    vmarket: VerificationMarket,
+    taxonomy: SectorTaxonomy,
+    sample_prs: Mapping[str, int],
+    ranked_summary: MarketSectorSummary,
+) -> list[tuple[object, ...]]:
+    rank_by_id = {row.sector_id: row for row in ranked_summary.top_sectors}
+    buckets: dict[str, list[VerificationSecurity]] = {}
+    for row in vmarket.rows:
+        for sid in taxonomy.resolve_sectors(row.symbol):
+            buckets.setdefault(sid, []).append(row)
+
+    rows_out: list[tuple[object, ...]] = []
+    for sid, members in buckets.items():
+        name = taxonomy.sector_names.get(sid, sid)
+        ranked = rank_by_id.get(sid)
+        pr_values: list[int] = []
+        strong_cnt = 0
+        screened_strong_cnt = 0
+        for item in members:
+            eff_pr = item.pr if item.pr is not None else sample_prs.get(item.symbol)
+            if eff_pr is not None:
+                pr_values.append(eff_pr)
+            if is_strong_member(item, effective_pr=eff_pr):
+                strong_cnt += 1
+                if item.rs_line.ever_new_high is True:
+                    screened_strong_cnt += 1
+        active_cnt = len(pr_values)
+        avg_pr = round(sum(pr_values) / active_cnt, 1) if active_cnt > 0 else 0.0
+        comp = float(ranked.composite_score) if ranked is not None else round(
+            0.5 * ((strong_cnt / active_cnt) * 100 if active_cnt else 0.0) + 0.5 * avg_pr, 1
+        )
+        rows_out.append(
+            (
+                vmarket.market,
+                sid,
+                name,
+                ranked.rank if ranked is not None else 9999,
+                len(members),
+                active_cnt,
+                screened_strong_cnt,
+                avg_pr,
+                round(comp, 1),
+            )
+        )
+    rows_out.sort(key=lambda r: (r[3], -r[8], -r[6], -r[4], r[1]))
+    return rows_out
+
+
+def export_web_bundle(
+    destination: str | Path,
+    *,
+    snapshot: Snapshot,
+    export: VerificationExport,
+    metadata: Mapping[str, Mapping[str, Mapping]],
+    taxonomies: Mapping[str, SectorTaxonomy],
+    summaries: Sequence[MarketSectorSummary],
+    sample_prs: Mapping[str, Mapping[str, int]],
+    raw_ohlcv_by_market: Mapping[str, Mapping[str, Mapping[str, tuple[float, float, float, float, float]]]] | None = None,
+    is_full_market_complete: bool = False,
+) -> Path:
+    """Write fast read-only SQLite bundle atomically with 0600 permissions."""
+    out_path = Path(destination)
+    if out_path.is_symlink() or out_path.parent.is_symlink():
+        raise ValueError("Bundle destination cannot be a symlink")
+    out_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{out_path.name}.", suffix=".tmp", dir=str(out_path.parent))
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    os.chmod(tmp_path, 0o600)
+
+    raw_ohlcv = raw_ohlcv_by_market or {}
+    snap_markets = {m.market: m for m in snapshot.markets}
+    ver_markets = {m.market: m for m in export.markets}
+    summary_by_mkt = {s.market: s for s in summaries}
+
+    try:
+        conn = sqlite3.connect(tmp_path)
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE sectors (
+                    market TEXT NOT NULL,
+                    sector_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    rank_index INTEGER NOT NULL,
+                    member_count INTEGER NOT NULL,
+                    active_count INTEGER NOT NULL,
+                    strong_count INTEGER NOT NULL,
+                    avg_pr REAL NOT NULL,
+                    composite_score REAL NOT NULL,
+                    PRIMARY KEY (market, sector_id)
+                );
+                CREATE TABLE stocks (
+                    market TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    exchange TEXT NOT NULL,
+                    listed_on TEXT,
+                    close REAL,
+                    sma50 REAL,
+                    sma150 REAL,
+                    sma200 REAL,
+                    aligned INTEGER NOT NULL,
+                    pr INTEGER,
+                    sample_pr INTEGER,
+                    eff_pr INTEGER,
+                    rs_new_high INTEGER NOT NULL,
+                    rs_high_date TEXT,
+                    strong_match INTEGER NOT NULL,
+                    is_benchmark INTEGER NOT NULL,
+                    sector_ids_json TEXT NOT NULL,
+                    sector_names_json TEXT NOT NULL,
+                    PRIMARY KEY (market, symbol)
+                );
+                CREATE INDEX idx_stocks_market_rank ON stocks (market, is_benchmark, strong_match DESC, eff_pr DESC, symbol);
+                CREATE TABLE candles (
+                    market TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    series_json TEXT NOT NULL,
+                    PRIMARY KEY (market, symbol)
+                );
+                """
+            )
+
+            meta_rows = [
+                ("bundle_version", WEB_BUNDLE_VERSION),
+                ("snapshot_id", snapshot.snapshot_id),
+                ("cutoff", snapshot.cutoff.isoformat()),
+                ("price_basis", snapshot.price_basis),
+                ("is_demo", "1" if snapshot.is_demo else "0"),
+                ("is_full_market_complete", "1" if is_full_market_complete else "0"),
+            ]
+
+            for m_code in ("TW", "US"):
+                if m_code not in snap_markets or m_code not in ver_markets:
+                    continue
+                sm = snap_markets[m_code]
+                vm = ver_markets[m_code]
+                tax = taxonomies[m_code]
+                spr = sample_prs.get(m_code, {})
+                m_meta = metadata.get(m_code, {})
+                m_raw = raw_ohlcv.get(m_code, {})
+                sessions_slice = sm.sessions[-1000:]
+                session_dates = {s.date for s in sessions_slice}
+
+                meta_rows.append((f"as_of_{m_code}", vm.as_of.isoformat()))
+                meta_rows.append((f"benchmark_{m_code}", vm.benchmark or ""))
+                meta_rows.append((f"ranking_status_{m_code}", vm.ranking_status))
+                meta_rows.append((f"sessions_{m_code}", json.dumps([s.date.isoformat() for s in sessions_slice])))
+
+                summary = summary_by_mkt.get(m_code)
+                if summary is not None:
+                    meta_rows.append((f"coverage_notes_{m_code}", json.dumps(list(summary.coverage_notes), ensure_ascii=False)))
+                    meta_rows.append((f"classified_count_{m_code}", str(summary.classified_securities)))
+                    meta_rows.append((f"eligible_count_{m_code}", str(summary.eligible_securities)))
+                    sector_rows = _compute_all_sector_rows(vm, tax, spr, summary)
+                    conn.executemany(
+                        "INSERT INTO sectors VALUES (?,?,?,?,?,?,?,?,?)",
+                        sector_rows,
+                    )
+
+                stock_rows: list[tuple[object, ...]] = []
+                candle_rows: list[tuple[str, str, str]] = []
+                row_by_sym = {r.symbol: r for r in vm.rows}
+
+                for inst in sm.universe:
+                    sym = inst.symbol
+                    is_bench = 1 if sym == vm.benchmark else 0
+                    candle_rows.append(
+                        (m_code, sym, _build_symbol_candles_json(sm, sym, session_dates, m_raw.get(sym, {})))
+                    )
+                    if is_bench:
+                        bench_prices = sm.prices(sym) or {}
+                        bench_close = float(bench_prices[vm.as_of]) if vm.as_of in bench_prices else None
+                        stock_rows.append(
+                            (
+                                m_code, sym, inst.kind, sym, _VENUE_LABELS.get(m_code, m_code),
+                                inst.listed_on.isoformat() if inst.listed_on else None,
+                                round(bench_close, 4) if bench_close is not None else None,
+                                None, None, None, 0, None, None, None, 0, None, 0, 1, "[]", "[]",
+                            )
+                        )
+                        continue
+                    vrow = row_by_sym.get(sym)
+                    if vrow is None:
+                        continue
+                    info = m_meta.get(sym) or {}
+                    name = str(info.get("name") or "")
+                    venue_raw = str(info.get("venue") or "")
+                    exchange = _VENUE_LABELS.get(venue_raw, venue_raw)
+                    sec_ids = list(tax.resolve_sectors(sym))
+                    sec_names = [tax.sector_names[sid] for sid in sec_ids if sid in tax.sector_names]
+                    ma = vrow.moving_averages
+                    aligned = (
+                        vrow.close is not None
+                        and ma.sma50 is not None
+                        and ma.above_50_150 is True
+                        and ma.above_150_200 is True
+                        and vrow.close > ma.sma50
+                    )
+                    eff_pr = vrow.pr if vrow.pr is not None else spr.get(sym)
+                    rs_high = vrow.rs_line.ever_new_high is True
+                    strong_match = bool(aligned and rs_high and eff_pr is not None and eff_pr > 80)
+                    stock_rows.append(
+                        (
+                            m_code,
+                            sym,
+                            inst.kind,
+                            name,
+                            exchange,
+                            inst.listed_on.isoformat() if inst.listed_on else None,
+                            round(float(vrow.close), 4) if vrow.close is not None else None,
+                            round(float(ma.sma50), 4) if ma.sma50 is not None else None,
+                            round(float(ma.sma150), 4) if ma.sma150 is not None else None,
+                            round(float(ma.sma200), 4) if ma.sma200 is not None else None,
+                            1 if aligned else 0,
+                            vrow.pr,
+                            spr.get(sym),
+                            eff_pr,
+                            1 if rs_high else 0,
+                            vrow.rs_line.latest_confirmed_date.isoformat() if vrow.rs_line.latest_confirmed_date else None,
+                            1 if strong_match else 0,
+                            0,
+                            json.dumps(sec_ids, ensure_ascii=False),
+                            json.dumps(sec_names, ensure_ascii=False),
+                        )
+                    )
+                conn.executemany(
+                    "INSERT INTO stocks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    stock_rows,
+                )
+                conn.executemany("INSERT INTO candles VALUES (?,?,?)", candle_rows)
+
+            conn.executemany("INSERT INTO meta VALUES (?,?)", meta_rows)
+            conn.commit()
+        finally:
+            conn.close()
+        os.replace(tmp_path, out_path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+    return out_path
+
+
+def resolve_bundle_path(path_or_root: str | Path) -> Path:
+    """Resolve explicit SQLite bundle file or newest dated output directory safely."""
+    target = Path(path_or_root)
+    if target.is_symlink():
+        raise DataSourceError("source_not_configured", "Web bundle path cannot be a symlink.")
+    if target.is_file():
+        return target
+    if not target.is_dir():
+        raise DataSourceError("source_not_configured", "Web bundle source directory is unavailable.")
+    direct = target / WEB_BUNDLE_FILENAME
+    if direct.is_symlink():
+        raise DataSourceError("source_not_configured", "Web bundle file cannot be a symlink.")
+    if direct.is_file():
+        return direct
+    dated_candidates = [
+        child / WEB_BUNDLE_FILENAME
+        for child in sorted(target.iterdir(), reverse=True)
+        if child.is_dir() and not child.is_symlink() and not (child / WEB_BUNDLE_FILENAME).is_symlink() and (child / WEB_BUNDLE_FILENAME).is_file()
+    ]
+    if dated_candidates:
+        return dated_candidates[0]
+    raise DataSourceError("source_not_configured", "No daily-web-bundle.sqlite3 found in output directory.")
+
+
+def _connect_readonly(bundle_path: Path) -> sqlite3.Connection:
+    if bundle_path.is_symlink() or not bundle_path.is_file():
+        raise DataSourceError("source_not_configured", "Web bundle file is unavailable.")
+    uri = f"file:{quote(str(bundle_path.resolve()))}?mode=ro"
+    try:
+        return sqlite3.connect(uri, uri=True)
+    except sqlite3.Error as exc:
+        raise DataSourceError("source_not_configured", "Failed to open web bundle.") from exc
+
+
+def _load_meta(conn: sqlite3.Connection) -> dict[str, str]:
+    rows = conn.execute("SELECT key, value FROM meta").fetchall()
+    return {k: v for k, v in rows}
+
+
+def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
+    """Return sectors and candidate rows for fast browser filtering without loading candle series."""
+    if market not in ("TW", "US"):
+        raise ValueError("Invalid market")
+    conn = _connect_readonly(bundle_path)
+    try:
+        meta = _load_meta(conn)
+        if f"as_of_{market}" not in meta:
+            raise DataSourceError("data_unavailable", f"Market {market} unavailable in bundle.")
+        sector_rows = conn.execute(
+            "SELECT sector_id, name, rank_index, member_count, active_count, strong_count, avg_pr, composite_score "
+            "FROM sectors WHERE market = ? ORDER BY rank_index ASC, composite_score DESC, strong_count DESC, member_count DESC, sector_id ASC",
+            (market,),
+        ).fetchall()
+        sectors = [
+            {
+                "sector_id": row[0],
+                "name": row[1],
+                "rank": row[2] if row[2] < 9999 else None,
+                "member_count": row[3],
+                "active_count": row[4],
+                "strong_count": row[5],
+                "avg_pr": row[6],
+                "composite_score": row[7],
+            }
+            for row in sector_rows
+        ]
+        stock_rows = conn.execute(
+            "SELECT symbol, name, exchange, close, sma50, sma150, sma200, aligned, pr, sample_pr, eff_pr, "
+            "rs_new_high, rs_high_date, strong_match, sector_ids_json, sector_names_json "
+            "FROM stocks WHERE market = ? AND is_benchmark = 0 "
+            "ORDER BY strong_match DESC, eff_pr DESC, symbol ASC",
+            (market,),
+        ).fetchall()
+        stocks = [
+            {
+                "symbol": row[0],
+                "name": row[1],
+                "exchange": row[2],
+                "close": row[3],
+                "sma50": row[4],
+                "sma150": row[5],
+                "sma200": row[6],
+                "aligned": bool(row[7]),
+                "pr": row[8],
+                "sample_pr": row[9],
+                "eff_pr": row[10],
+                "rs_new_high": bool(row[11]),
+                "rs_high_date": row[12],
+                "strong_match": bool(row[13]),
+                "sector_ids": json.loads(row[14]),
+                "sector_names": json.loads(row[15]),
+            }
+            for row in stock_rows
+        ]
+        notes = json.loads(meta.get(f"coverage_notes_{market}", "[]"))
+        return {
+            "market": market,
+            "source_id": meta["snapshot_id"],
+            "as_of": meta[f"as_of_{market}"],
+            "cutoff": meta["cutoff"],
+            "price_basis": meta["price_basis"],
+            "is_demo": meta.get("is_demo") == "1",
+            "is_full_market_complete": meta.get("is_full_market_complete") == "1",
+            "benchmark": meta.get(f"benchmark_{market}") or "",
+            "ranking_status": meta.get(f"ranking_status_{market}") or "blocked_incomplete",
+            "stock_count": len(stocks),
+            "strong_count": sum(1 for item in stocks if item["strong_match"]),
+            "rs_high_count": sum(1 for item in stocks if item["rs_new_high"]),
+            "aligned_count": sum(1 for item in stocks if item["aligned"]),
+            "classified_count": int(meta.get(f"classified_count_{market}", len(stocks))),
+            "coverage_notes": notes,
+            "sectors": sectors,
+            "stocks": stocks,
+        }
+    finally:
+        conn.close()
+
+
+def _candles_series_dict(
+    symbol: str,
+    kind: str,
+    listed_on: str | None,
+    raw_series_json: str,
+    sessions: list[str],
+) -> tuple[dict[str, object], list[str], list[str]]:
+    raw_bars = json.loads(raw_series_json)
+    candles = [
+        {"date": bar[0], "open": str(bar[1]), "high": str(bar[2]), "low": str(bar[3]), "close": str(bar[4]), "volume": bar[5]}
+        for bar in raw_bars
+    ]
+    present = {bar[0] for bar in raw_bars}
+    before_listing = [day for day in sessions if listed_on is not None and day < listed_on]
+    missing = [day for day in sessions if day not in present and day not in before_listing]
+    return (
+        {"symbol": symbol, "kind": kind, "listed_on": listed_on, "candles": candles},
+        missing,
+        before_listing,
+    )
+
+
+def load_bundle_chart_payload(
+    bundle_path: Path,
+    market: str,
+    symbol: str | None = None,
+    benchmark: str | None = None,
+    *,
+    expected_source_id: str | None = None,
+) -> dict[str, object]:
+    """Load exact chart JSON payload for one symbol and benchmark from SQLite bundle."""
+    if market not in ("TW", "US"):
+        raise ValueError("Invalid market")
+    conn = _connect_readonly(bundle_path)
+    try:
+        meta = _load_meta(conn)
+        if f"as_of_{market}" not in meta:
+            raise DataSourceError("data_unavailable", f"Market {market} unavailable in bundle.")
+        if expected_source_id is not None and meta.get("snapshot_id") != expected_source_id:
+            raise BundleSourceChangedError("Snapshot changed since overview loaded.")
+        sessions: list[str] = json.loads(meta[f"sessions_{market}"])
+        if not symbol:
+            first_row = conn.execute(
+                "SELECT symbol FROM stocks WHERE market = ? AND is_benchmark = 0 "
+                "ORDER BY strong_match DESC, eff_pr DESC, symbol ASC LIMIT 1",
+                (market,),
+            ).fetchone()
+            if first_row is None:
+                raise DataSourceError("data_unavailable", "No securities found in bundle.")
+            symbol = first_row[0]
+        if not benchmark:
+            benchmark = meta.get(f"benchmark_{market}") or ""
+
+        def _fetch(sym: str):
+            row = conn.execute(
+                "SELECT s.symbol, s.kind, s.listed_on, c.series_json, s.name, s.exchange, s.close, s.sma50, s.sma150, s.sma200, "
+                "s.aligned, s.pr, s.sample_pr, s.eff_pr, s.rs_new_high, s.rs_high_date, s.strong_match, s.sector_ids_json, s.sector_names_json "
+                "FROM stocks s JOIN candles c ON s.market = c.market AND s.symbol = c.symbol "
+                "WHERE s.market = ? AND s.symbol = ?",
+                (market, sym),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"Unknown symbol in {market}: {sym}")
+            return row
+
+        s_row = _fetch(symbol)
+        b_row = _fetch(benchmark)
+        stock_series, stock_missing, stock_before = _candles_series_dict(s_row[0], s_row[1], s_row[2], s_row[3], sessions)
+        bench_series, bench_missing, bench_before = _candles_series_dict(b_row[0], b_row[1], b_row[2], b_row[3], sessions)
+
+        return {
+            "chart_version": "1",
+            "market": market,
+            "as_of": meta[f"as_of_{market}"],
+            "cutoff": meta["cutoff"],
+            "source_id": meta["snapshot_id"],
+            "source_name": "本機每日驗證快照（股本事件還原價）",
+            "is_demo": meta.get("is_demo") == "1",
+            "price_basis": meta["price_basis"],
+            "scope": "declared_snapshot_universe",
+            "research_warnings": [],
+            "status": "partial" if stock_missing or bench_missing else "complete",
+            "sessions": sessions,
+            "stock": stock_series,
+            "benchmark": bench_series,
+            "coverage": {
+                "stock_missing_sessions": stock_missing,
+                "benchmark_missing_sessions": bench_missing,
+                "stock_not_listed_sessions": stock_before,
+                "benchmark_not_listed_sessions": bench_before,
+            },
+            "stock_meta": {
+                "symbol": s_row[0],
+                "name": s_row[4],
+                "exchange": s_row[5],
+                "close": s_row[6],
+                "sma50": s_row[7],
+                "sma150": s_row[8],
+                "sma200": s_row[9],
+                "aligned": bool(s_row[10]),
+                "pr": s_row[11],
+                "sample_pr": s_row[12],
+                "eff_pr": s_row[13],
+                "rs_new_high": bool(s_row[14]),
+                "rs_high_date": s_row[15],
+                "strong_match": bool(s_row[16]),
+                "sector_ids": json.loads(s_row[17]),
+                "sector_names": json.loads(s_row[18]),
+            },
+        }
+    finally:
+        conn.close()

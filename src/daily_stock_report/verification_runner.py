@@ -23,6 +23,12 @@ from .sectors import (
 )
 from .verification import VerificationExport, VerificationMarket, VerificationSecurity, build_verification_export
 from .verification_mvp import sample_rankings
+from .web_bundle import (
+    WEB_BUNDLE_FILENAME,
+    export_web_bundle,
+    extract_tw_raw_ohlcv,
+    extract_us_raw_ohlcv,
+)
 from .workbook_xlsx import export_verification_xlsx
 
 
@@ -305,6 +311,22 @@ def run_daily_verification(
     summary_path = out_path / "daily-summary.json"
     save_private_json(summary_path, summary_payload, replace=True)
 
+    raw_ohlcv = {
+        "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp),
+        "US": extract_us_raw_ohlcv(us_path),
+    }
+    web_bundle_path = export_web_bundle(
+        out_path / WEB_BUNDLE_FILENAME,
+        snapshot=combined_snapshot,
+        export=export,
+        metadata=metadata,
+        taxonomies=taxonomies,
+        summaries=summaries,
+        sample_prs=sample_prs,
+        raw_ohlcv_by_market=raw_ohlcv,
+        is_full_market_complete=is_full_complete,
+    )
+
     result: dict[str, object] = {
         "snapshot_id": export.snapshot_id,
         "is_full_market_complete": is_full_complete,
@@ -313,6 +335,7 @@ def run_daily_verification(
         "xlsx_bytes": xlsx_receipt["size_bytes"],
         "body_path": str(body_path),
         "summary_path": str(summary_path),
+        "web_bundle_path": str(web_bundle_path),
         "markets": summary_payload["markets"],
     }
 

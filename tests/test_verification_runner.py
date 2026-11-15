@@ -158,9 +158,11 @@ def test_run_daily_verification_outputs_xlsx_body_top5_sectors_and_dual_rs(tmp_p
     xlsx_path = Path(result["xlsx_path"])
     body_path = Path(result["body_path"])
     summary_path = Path(result["summary_path"])
+    web_bundle_path = Path(result["web_bundle_path"])
     assert xlsx_path.is_file()
     assert body_path.is_file()
     assert summary_path.is_file()
+    assert web_bundle_path.is_file()
 
     wb = openpyxl.load_workbook(xlsx_path, data_only=False)
     assert wb.sheetnames == ["每日總覽＆前5強族群", "台股", "美股"]
