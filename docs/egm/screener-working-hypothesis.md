@@ -10,6 +10,13 @@ Build on the current stock list so the user can browse stocks quickly, compare e
 
 Earlier confirmed requirements remain in force: the stock chart is above the selected market chart, with synchronized dates and visible time ranges; TW and US are separate markets; fine sector classifications may overlap. The verification list uses TAIEX for TW and QQQ for US. The wider product also calls for a selectable chart benchmark; which choices belong in this increment remains to be clarified.
 
+### Browsing workflow confirmed on 2026-11-15
+
+- The interaction should feel like quickly moving through the symbols in a TradingView list: changing the selected stock updates the chart for continued browsing. This is a requested interaction reference, not a requirement to reproduce every TradingView feature.
+- Each sector has its own stock list that the user can browse.
+- A separate page provides statistics. The exact measures, breakdowns, and interactions remain open; the earlier confirmed sector-strength measures are available as a starting point for discussion.
+- The user wants to switch the upper/lower comparison view to compare relative strength. The meaning of switching still needs clarification: do not infer a new layout toggle, arbitrary symbol selection, or a new screening formula from this wording alone.
+
 ## Current code baseline
 
 This is a source inventory against `main` at `64e7cff`, not a runtime or visual acceptance result. Private market data and credentials were not inspected.
@@ -18,6 +25,8 @@ This is a source inventory against `main` at `64e7cff`, not a runtime or visual 
 - The upper pane shows stock daily candles and optional SMA50/150/200 overlays. The synchronized lower pane can show benchmark candles, the RS ratio, or both. Its initial benchmark comes from the data bundle.
 - Technical presets are mutually exclusive: strong, RS high, moving-average alignment, or all. Sector and search further narrow the selected preset. There are no independent technical-condition controls or editable PR thresholds. See [filter model](../../src/daily_stock_report/webapp/static/webapp/chart-model.mjs).
 - The current source is a daily SQLite bundle or a configured fallback snapshot, rather than an explicitly chosen saved report or watchlist. See [source selection](../../src/daily_stock_report/webapp/chart_source.py) and [bundle](../../src/daily_stock_report/web_bundle.py).
+- Sector summaries already contain average PR, strong-stock proportion, composite score, member counts, and coverage metadata. The screener exposes some of these values, while the workbook and report provide broader summaries. There is currently no separate statistics web route. See [sector summaries](../../src/daily_stock_report/sectors.py) and [routes](../../src/daily_stock_report/webapp/urls.py).
+- Current sector selection filters a shared list and shares the selected stock, search, preset, and sort state across sectors; it does not retain a separate browsing position for each sector. The older chart page has stock/benchmark selectors, while the quick screener fixes the compared symbol to the bundle benchmark.
 
 Existing behavior is evidence of what can be reused; it does not confirm that this behavior satisfies the new request.
 
@@ -35,13 +44,15 @@ These are source-level findings, not fixes completed in this phase. They must no
 
 - Extend the existing application and daily-list pipeline rather than duplicate them.
 - Treat the current daily list as the starting browsing universe; confirm whether the user instead means a specific delivered report, selected results, or a personal list.
+- Generate sector lists from the existing multi-membership classifications and daily source. Whether the user also needs editable personal lists is unconfirmed.
+- Start the statistics discussion with the already confirmed sector strength score, average PR, strong-stock share, and coverage counts. A dedicated page is confirmed; its precise contents are not.
 - Keep chart browsing choices separate from saved daily screening rules unless the user explicitly wants them linked.
 - Keep unknown or missing values visible and avoid treating them as numeric zero or a known failed condition.
 
 ## Open clarification sequence
 
-1. Ask the user to describe one actual browsing session, from opening the list through narrowing it and comparing stocks with the market. Use that scenario to identify the needed filters and interaction order.
-2. Resolve remaining details about the list source, filter parameters and combinations, chart periods and benchmark choices, sector selection, device use, and any saved views. Reuse already confirmed answers instead of asking again.
+1. The user described rapid traversal of symbols, a list per sector, a separate statistics page, and switchable upper/lower comparisons. Next clarify what the comparison view should show before and after a switch.
+2. Resolve remaining details about statistics, filter parameters and combinations, the list source, chart periods and benchmark choices, sector selection, device use, and any saved views. Reuse already confirmed answers instead of asking again.
 3. Update this hypothesis and present a short, anchored summary for the user's explicit readiness confirmation.
 4. After readiness confirmation, run fresh-context EGM Goldfish reviews, write a separate screener concept brief, and resolve material objections before implementation.
 
@@ -49,6 +60,6 @@ Do not overwrite [the earlier whole-product concept brief](concepts_brief.md) or
 
 ## Phase verification and resources
 
-This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The current usage tool reports ordinary usage allowed, with 4% of the short window and 32% of the weekly window used at the check. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
+This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 6% of the short window and 32% of the weekly window used. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
 
 Continue requirements discovery on `docs/project-discovery`. Once details and the EGM review are accepted, plan a bounded implementation increment with behavior checks, visual verification, and a focused Git commit.
