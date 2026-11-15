@@ -195,3 +195,161 @@ def test_build_us_sector_taxonomy_handles_adrs_missing_sic_photonics_and_agricul
     assert "us_banks_finance" in taxonomy.symbol_sectors["RY"]
     assert taxonomy.symbol_sectors["CTVA"] == ("us_agribusiness",)
     assert taxonomy.unmapped_symbols == ("BLANK",)
+
+
+def test_build_tw_sector_taxonomy_avoids_false_cross_matches_and_micro_tag_noise(tmp_path):
+    ic_dir = tmp_path / "ic_pages"
+    ic_dir.mkdir()
+    (ic_dir / "L000.html").write_text(
+        """
+        <html><head><title>產業價值鏈資訊平台 > 印刷電路板產業鏈簡介</title></head><body>
+        <div id="ic_link_L100">銅箔基板</div>
+        <div id="companyList_L100"><a href="company_basic.php?stk_code=1303">南亞</a></div>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+    (ic_dir / "P000.html").write_text(
+        """
+        <html><head><title>產業價值鏈資訊平台 > 電機機械產業鏈簡介</title></head><body>
+        <div id="ic_link_P200">電控元件</div>
+        <div id="companyList_P200"><a href="company_basic.php?stk_code=1303">南亞</a></div>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+    (ic_dir / "5400.html").write_text(
+        """
+        <html><head><title>產業價值鏈資訊平台 > 雲端運算產業鏈簡介</title></head><body>
+        <div id="ic_link_5410">雲端運算</div>
+        <div id="companyList_5410"><a href="company_basic.php?stk_code=6870">騰雲</a></div>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+    (ic_dir / "R300.html").write_text(
+        """
+        <html><head><title>產業價值鏈資訊平台 > 電子商務產業鏈簡介</title></head><body>
+        <div id="ic_link_R310">行銷廣告服務</div>
+        <div id="ic_link_R320">店點開設管理</div>
+        <div id="companyList_R310"><a href="company_basic.php?stk_code=6278">台表科</a></div>
+        <div id="companyList_R320"><a href="company_basic.php?stk_code=6870">騰雲</a></div>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+    (ic_dir / "5700.html").write_text(
+        """
+        <html><head><title>產業價值鏈資訊平台 > 體驗科技產業鏈簡介</title></head><body>
+        <div id="ic_link_5710">深度感測</div>
+        <div id="ic_link_5720">培訓</div>
+        <div id="companyList_5710"><a href="company_basic.php?stk_code=2362">藍天</a></div>
+        <div id="companyList_5720"><a href="company_basic.php?stk_code=2362">藍天</a></div>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+
+    taxonomy = build_tw_sector_taxonomy(
+        universe_symbols=["1303", "6870", "6278", "2362"],
+        ic_pages_dir=ic_dir,
+    )
+    assert taxonomy.unmapped_symbols == ()
+    assert taxonomy.symbol_sectors["1303"] == ("tw_pcb_ccl", "tw_robotics_ind")
+    assert taxonomy.symbol_sectors["6870"] == ("tw_ai_cloud_sw", "tw_fintech_ecom")
+    assert taxonomy.symbol_sectors["6278"] == ("tw_fintech_ecom",)
+    assert taxonomy.symbol_sectors["2362"] == ("tw_xr_wearables",)
+    assert not any(sid.startswith("tw_ic_") for sid in taxonomy.sector_names)
+
+
+def test_build_us_sector_taxonomy_refines_3674_solar_and_maps_sic_and_bdcs(tmp_path):
+    as_of = date(2026, 11, 12)
+    samples = {
+        "FSLR": {
+            "ticker": "FSLR",
+            "sic_code": "3674",
+            "sic_description": "SEMICONDUCTORS & RELATED DEVICES",
+            "description": "Designs and manufactures solar photovoltaic panels and modules for utility-scale solar projects.",
+        },
+        "GSIT": {
+            "ticker": "GSIT",
+            "sic_code": "3674",
+            "sic_description": "SEMICONDUCTORS & RELATED DEVICES",
+            "description": "Provider of high-performance semiconductor memory solutions and SRAM products.",
+        },
+        "AAOI": {
+            "ticker": "AAOI",
+            "sic_code": "3674",
+            "sic_description": "SEMICONDUCTORS & RELATED DEVICES",
+            "description": "Provider of fiber-optic networking products for data center and telecom markets.",
+        },
+        "CRDO": {
+            "ticker": "CRDO",
+            "sic_code": "3674",
+            "sic_description": "SEMICONDUCTORS & RELATED DEVICES",
+            "description": "Provides high-speed copper and optical interconnect connectivity solutions for AI networks.",
+        },
+        "ALGM": {
+            "ticker": "ALGM",
+            "sic_code": "3674",
+            "sic_description": "SEMICONDUCTORS & RELATED DEVICES",
+            "description": "Designer of sensor ICs and application-specific analog power ICs.",
+        },
+        "AMKR": {
+            "ticker": "AMKR",
+            "sic_code": "3674",
+            "sic_description": "SEMICONDUCTORS & RELATED DEVICES",
+            "description": "OSAT outsourced integrated circuit (IC) packaging and test service provider.",
+        },
+        "CMG": {
+            "ticker": "CMG",
+            "sic_code": "5812",
+            "sic_description": "RETAIL-EATING PLACES",
+            "description": "Operates fast-casual restaurants across North America.",
+        },
+        "HCA": {
+            "ticker": "HCA",
+            "sic_code": "8062",
+            "sic_description": "SERVICES-GENERAL MEDICAL & SURGICAL HOSPITALS, NEC",
+            "description": "Operates hospitals and surgery centers.",
+        },
+        "ARCC": {
+            "ticker": "ARCC",
+            "sic_code": None,
+            "sic_description": None,
+            "description": "A closed-ended specialty finance company and business development company.",
+        },
+        "PAC": {
+            "ticker": "PAC",
+            "sic_code": None,
+            "sic_description": None,
+            "description": "Operates and develops 12 international airports in Mexico.",
+        },
+        "SCAT": {
+            "ticker": "SCAT",
+            "sic_code": None,
+            "sic_description": None,
+            "description": "A blank check company formed for effecting a merger or business combination.",
+        },
+    }
+    for sym, res in samples.items():
+        _cached_details_file(tmp_path, sym, as_of, res)
+
+    taxonomy = build_us_sector_taxonomy(
+        universe_symbols=list(samples.keys()),
+        metadata_dir=tmp_path,
+        as_of=as_of,
+    )
+    assert taxonomy.unmapped_symbols == ()
+    assert taxonomy.symbol_sectors["FSLR"] == ("us_clean_energy",)
+    assert "us_memory_storage" in taxonomy.symbol_sectors["GSIT"]
+    assert "us_optical_net" in taxonomy.symbol_sectors["AAOI"]
+    assert "us_optical_net" in taxonomy.symbol_sectors["CRDO"]
+    assert "us_power_semi" in taxonomy.symbol_sectors["ALGM"]
+    assert "us_semi_equip" in taxonomy.symbol_sectors["AMKR"]
+    assert taxonomy.symbol_sectors["CMG"] == ("us_food_beverage",)
+    assert taxonomy.symbol_sectors["HCA"] == ("us_healthcare_services",)
+    assert taxonomy.symbol_sectors["ARCC"] == ("us_bdc_closed_end",)
+    assert taxonomy.symbol_sectors["PAC"] == ("us_shipping_logistics",)
+    assert taxonomy.symbol_sectors["SCAT"] == ("us_spac_blank_checks",)
+    assert not any(sid.startswith("us_sic_") for sid in taxonomy.sector_names)
