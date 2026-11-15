@@ -30,6 +30,12 @@ This is a source inventory against `main` at `64e7cff`, not a runtime or visual 
 
 Existing behavior is evidence of what can be reused; it does not confirm that this behavior satisfies the new request.
 
+### Recommendation data readiness checked on 2026-11-15
+
+Read-only checks of `data/local/outputs/20261114/daily-summary.json` and `daily-web-bundle.sqlite3` agree on TW data through 2026-11-13 and US data through 2026-11-12. Both markets have `blocked_incomplete` formal ranking status, zero formal PR rows, and partial sector coverage. Available sample PR covers 1,580 of 1,986 TW candidates and 4,715 of 5,672 US candidates. Each stored sector summary contains five ranked groups with at least five PR-eligible members.
+
+These outputs support dated recommendations within the covered sample. They do not establish a current complete-market ranking or prove that the latest completed session is covered. The output directory date and export cutoff must not replace each market's actual data date. No individual holdings, recipients, credentials, or raw prices were read for this check.
+
 ## Observed issues to carry into design
 
 - The label suggesting a three-month RS high actually represents a new 252-session RS-ratio high occurring within the last 63 sessions. Preserve the confirmed formula and explain it accurately. See [verification rule](../../src/daily_stock_report/verification.py).
