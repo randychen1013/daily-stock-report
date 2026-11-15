@@ -2,7 +2,7 @@
 
 - **Author:** Codex (requirements editor)
 - **Date:** 2026-11-15 (Asia/Taipei)
-- **Status:** The user selected all listed filter families on 2026-11-15 and added hierarchical sector selection and three independent current-price/MA flags. All families are required scope; implementation and the current-price definition remain pending EGM clarification and design.
+- **Status:** All listed filter families are confirmed scope. On 2026-11-15 the user confirmed current price as that day's close and explicitly directed implementation, including mobile and desktop support.
 
 ## Options supported by existing fields or calculation modules
 
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | F01 | Market and hierarchical sector | TW or US; choose a major, middle, or small/fine sector | Flat fine-sector selection exists. Add explicit major/middle/small hierarchy, paths and lists at each level, preserving multiple applicable memberships. Separate lists and retained browsing state still need design. |
 | F02 | Relative-strength PR | PR > 80, PR >= 85, or a user-entered threshold | Formal and sample PR fields exist. Adjustable thresholds are not exposed in the quick screener. Keep the two ranking scopes distinct. |
-| F03 | Current price versus each moving average | Three separate flags: P > SMA50, P > SMA150, and P > SMA200 | Explicitly requested again by the user. Daily close and SMA values exist; what P means and how often it updates are unresolved. Display/filter each result independently, distinguish equal/below from above, and preserve unknown values. Do not assume real-time prices are available. |
+| F03 | Daily close versus each moving average | Three separate flags: P > SMA50, P > SMA150, and P > SMA200 | P is explicitly confirmed as that day's close, aligned with the same daily session and adjusted price basis. Display/filter each result independently, distinguish equal/below from above, and preserve unknown values. |
 | F04 | Independent moving-average comparisons | SMA50 > SMA150; SMA50 > SMA200; SMA150 > SMA200 | Verification calculates these comparisons; the bundle has the needed SMA values. Add independent controls. |
 | F05 | Full moving-average alignment | Close > SMA50 > SMA150 > SMA200 | Existing quick-screener preset. This does not claim to implement the full Minervini trend template. |
 | F06 | Historical RS-line high | A new 252-session stock/benchmark ratio high occurred within the last 63 sessions | Calculation and bundle flag/date exist. Correct the current three-month-high wording and retain unknown status before exposing detailed filters. Filtering by how recently the event occurred is an additional control proposal. |
@@ -46,6 +46,6 @@ These options reuse [verification fields](../../src/daily_stock_report/verificat
 - Sector selection has major, middle, and small/fine levels, with a visible path and a stock list at each level. These levels describe the classification hierarchy, not market capitalization. Illustrative labels such as technology / semiconductors / memory are examples, not an approved taxonomy mapping.
 - A stock can belong to multiple applicable classification paths. Parent totals must count a stock once within that parent, even when it belongs to multiple child groups. Preserve stable identifiers, source/version evidence, and explicit unclassified or missing-level states; do not invent a fine classification to fill a blank.
 - Each of P > SMA50, P > SMA150, and P > SMA200 has an independently displayed result and filter control. Equality does not mean above; missing price or required history is unknown. Compare values on the same declared price basis before display rounding. These comparisons do not require the three averages to be in bullish order and do not mean that a crossover occurred today.
-- Clarify the price timestamp/update cadence and how the daily SMA values align with it before finalizing these predicates. Existing daily-report formulas remain unchanged until an explicit design is accepted.
+- Use the completed market session's closing price and matching daily SMA values. Preserve the declared adjustment basis and actual market date; no intraday quote feed is required.
 
-The filter families and hierarchy are confirmed requirements. Price timing, detailed formulas/parameters for new signals, and implementation readiness remain open. This catalog does not claim investment performance or completed delivery.
+The filter families, hierarchy and daily-close timing are confirmed requirements. Formula parameters and verified source availability are implementation details to document and test. This catalog does not claim investment performance or completed delivery.

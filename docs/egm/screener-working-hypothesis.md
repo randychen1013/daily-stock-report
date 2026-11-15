@@ -2,7 +2,7 @@
 
 - **Author:** Codex (requirements editor)
 - **Date:** 2026-11-15 (Asia/Taipei)
-- **Status:** Open clarification. The user requested EGM detail confirmation before implementation. No new website implementation or Goldfish concept review has started for this request.
+- **Status:** Implementation explicitly authorized on 2026-11-15 after clarification. The user confirmed that current price means that day's closing price and directed completion of the visual website, daily Gmail, daily data and website/notification updates. Independent implementation review will follow working increments; no further routine clarification gate is required.
 
 ## Confirmed request
 
@@ -19,7 +19,8 @@ The current request expands the earlier stock-above-market layout: both comparis
 - Daily processing must update the website as well as Notion, LINE, and Gmail, so the user can view the new results on the site. This is an explicit delivery requirement, not an optional export.
 - All filter families in [the catalog](screener-filter-catalog.md) are required, including the previously listed expansion indicators and data-dependent filters. Implementation increments may sequence the work but must not silently drop these conditions. Providing all controls does not automatically enable every condition.
 - Sector classification must offer major, middle, and small/fine levels, with browsing lists at each level. Preserve the earlier multiple-membership requirement. This is a classification hierarchy, not a company-size filter.
-- Show and filter three separate comparisons: current price above SMA50, above SMA150, and above SMA200. This is independent of the full moving-average order. The meaning/update cadence of current price remains to be clarified.
+- Show and filter three separate comparisons: that day's closing price above SMA50, above SMA150, and above SMA200. Use the same completed daily session and declared price basis for prices and averages. This is independent of the full moving-average order; intraday quotes are not required.
+- Support both mobile and desktop with layouts and controls suited to each: touch browsing and accessible filter/list navigation on mobile, a parallel list/chart workspace on desktop, and usable single/two-pane chart modes on both.
 
 ### Daily website update specification supplement
 
@@ -31,7 +32,7 @@ The following acceptance draft makes the newly confirmed daily-update requiremen
 4. Publish a consistent version of the website data. A change of snapshot must not mix yesterday's list with today's chart or statistics. Corrections for the same market date must also be identifiable as a new data version.
 5. Verify a successful daily update through the served website, and verify failures, partial results, repeated runs, and same-date corrections. The existing member access rules continue to apply.
 
-Details of deployment, update scheduling, version publication, and how an already-open page discovers a new result will be designed after EGM clarification. The later request for current-price/MA comparisons creates an open price-timing question; it does not yet establish an intraday quote source or refresh schedule.
+Current-price timing is resolved as the completed daily close. Implementation uses snapshot polling to discover updated site results. Deployment, acquisition coverage and notification credentials must be verified separately; a local bundle is not proof of a live hosted service or successful delivery.
 
 ## Current code baseline
 
@@ -78,10 +79,9 @@ These are source-level findings, not fixes completed in this phase. They must no
 
 ## Open clarification sequence
 
-1. Rapid symbol traversal, hierarchical sector lists, a statistics page recommending currently strong sectors, independently selectable upper/lower instruments, single-pane display, daily website updates, and all catalog filter families are confirmed. Next clarify the timestamp/update cadence meant by current price for the three MA comparisons.
-2. Resolve any material remaining boundary questions and make routine interaction choices explicit in the proposal. Carry filter combinations, source dates, available chart instruments, active-pane navigation, and mode-switch behavior into the design. Reuse already confirmed answers instead of asking again.
-3. Update this hypothesis and present a short, anchored summary for the user's explicit readiness confirmation.
-4. After readiness confirmation, run fresh-context EGM Goldfish reviews, write a separate screener concept brief, and resolve material objections before implementation.
+1. Confirmed: daily closing prices, all catalog filters, hierarchical lists, strong-sector statistics, independent one/two-pane charts, responsive mobile/desktop UI, and daily website/notification updates.
+2. The user's explicit direction to complete implementation supersedes the previous chat confirmation gates. Continue through implementation, behavior tests, visual review and independent review. Do not ask routine permission to proceed.
+3. Use [implementation tracking](../../specs/026-daily-screener-website/tasks.md) and record concrete external setup gaps without presenting them as implemented.
 
 Do not overwrite [the earlier whole-product concept brief](concepts_brief.md) or treat its historical review as a review of this increment.
 
