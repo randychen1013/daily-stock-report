@@ -4,3 +4,93 @@
 
 .report-text{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}
 .line-command{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem;user-select:all}
+
+main.wide-main{max-width:1480px;margin:22px auto}
+.screener-top-card{padding:20px 24px;margin-bottom:16px}
+.screener-header{margin-bottom:14px;align-items:flex-end}
+.screener-header h1{font-size:24px;margin:2px 0 0}
+.market-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab-btn{display:inline-block;padding:8px 16px;border-radius:8px;background:#edf3ef;color:#1f4e3d;text-decoration:none;font-weight:600;font-size:14px;border:1px solid #cddbd2}
+.tab-btn.active,.tab-btn:hover{background:#1a6954;color:#fff;border-color:#1a6954}
+.kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
+.kpi-item{background:#f7faf8;border:1px solid #e1eae4;border-radius:10px;padding:10px 12px}
+.kpi-item span{display:block;font-size:12px;color:#5c7266}
+.kpi-item strong{font-size:18px;color:#163d36}
+.screener-notes{padding:10px 14px;font-size:13px;margin:10px 0}
+
+.sector-bar{margin-top:14px;padding-top:14px;border-top:1px solid #e6eee8}
+.sector-bar-head{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.sector-bar-head h2{margin:0;font-size:16px}
+.sector-bar-head select{max-width:440px;font-size:13px;padding:6px 10px}
+.sector-pills{display:flex;gap:6px;flex-wrap:wrap;max-height:112px;overflow-y:auto;padding:2px 0}
+.sector-pill{background:#f1f6f3;color:#234e3e;border:1px solid #d5e2da;border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer}
+.sector-pill:hover{background:#dcebe2}
+.sector-pill.active{background:#1a6954;color:#fff;border-color:#1a6954}
+
+.screener-grid{display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
+.screener-sidebar{padding:14px;margin-bottom:0;position:sticky;top:14px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 30px)}
+.preset-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pill-btn{background:#eef4f0;color:#214b3c;border:1px solid #d0ded6;padding:6px 8px;border-radius:7px;font-size:12px;font-weight:600}
+.pill-btn.active,.pill-btn:hover{background:#1a6954;color:#fff;border-color:#1a6954}
+.filter-controls{display:grid;grid-template-columns:1fr 142px;gap:8px}
+.filter-controls input,.filter-controls select{font-size:13px;padding:7px 9px}
+.list-nav-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.nav-btns{display:flex;gap:6px}
+.nav-btns button{padding:5px 10px;font-size:12px}
+.nav-btns button:disabled{opacity:.45;cursor:not-allowed}
+
+.stock-list{overflow-y:auto;flex:1;min-height:240px;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.stock-item{text-align:left;width:100%;background:#fbfdfc;color:#183132;border:1px solid #e1eae4;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.stock-item:hover{background:#eff6f1;border-color:#b6cfc1;color:#183132}
+.stock-item.active{background:#e3f1ea;border-color:#1a6954;box-shadow:inset 3px 0 0 #1a6954;color:#14362c}
+.stock-item-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.stock-item-title{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stock-item-name{color:#4b6357;font-weight:500;font-size:12px}
+.stock-item-badges{display:flex;gap:4px;flex-shrink:0}
+.mini-badge{font-size:11px;padding:1px 6px;border-radius:999px;font-weight:600}
+.mini-badge.strong{background:#fde8e8;color:#9d2424}
+.mini-badge.rs{background:#e0f2fe;color:#075985}
+.mini-badge.pr{background:#e7f3ec;color:#1b5e43}
+.stock-item-sub{display:flex;justify-content:space-between;align-items:center;font-size:11px;gap:8px}
+.stock-item-close{font-weight:600;color:#274a3e}
+.list-more-wrap{text-align:center;padding-top:4px}
+
+.screener-chart-col{padding:18px 22px;margin-bottom:0}
+.active-stock-header{padding-bottom:12px;border-bottom:1px solid #e5ece7;margin-bottom:12px}
+.active-title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.active-title-row h2{margin:0;font-size:22px}
+.active-title-row p{margin:2px 0 0;font-size:13px}
+.quiet-link{background:#edf3ef;color:#1b5442;border:1px solid #cad8d0;padding:7px 12px;font-size:13px}
+.quiet-link:hover{background:#dce9e1}
+.active-metrics,.active-sectors{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.metric-tag{font-size:12px;padding:3px 9px;border-radius:6px;background:#f2f6f3;color:#3b5548}
+.metric-tag.tag-strong{background:#fde8e8;color:#9b1c1c;font-weight:650}
+.metric-tag.tag-ok{background:#e2f3ea;color:#146447;font-weight:600}
+.metric-tag.tag-info{background:#eef3fa;color:#264b77}
+.metric-tag.tag-muted{background:#f3f4f6;color:#5f6c66}
+.sector-chip-btn{background:#ebf4ef;color:#185543;border:1px solid #c5dbd0;padding:3px 10px;border-radius:999px;font-size:12px}
+.sector-chip-btn:hover{background:#1a6954;color:#fff}
+
+.screener-toolbar{justify-content:space-between;gap:10px;margin-bottom:6px}
+.tool-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tool-group select{width:auto;font-size:12px;padding:5px 8px}
+.range-btn.active{background:#1a6954;color:#fff}
+.sma-pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;cursor:pointer;padding:3px 8px;border-radius:6px;background:#f7faf8;border:1px solid #dce5df}
+.sma-pill input[type=checkbox]{width:14px;height:14px}
+.sma-pill.sma50{color:#c05600}
+.sma-pill.sma150{color:#1d4ed8}
+.sma-pill.sma200{color:#6d28d9}
+.chart-status-line{margin:2px 0 8px;font-size:12px}
+.chart-legend-note{margin:12px 0 0;font-size:12px}
+.screener-chart-col .chart-pane{margin-top:12px}
+.screener-chart-col .chart-pane h3{margin:0 0 6px;font-size:14px}
+.screener-chart-col .chart-pane h3 small{font-weight:400;margin-left:8px}
+#screener-stock-canvas{height:330px}
+#screener-sub-canvas{height:200px}
+
+@media(max-width:980px){
+  .screener-grid{grid-template-columns:1fr}
+  .screener-sidebar{position:static;max-height:400px}
+  #screener-stock-canvas{height:260px}
+  #screener-sub-canvas{height:170px}
+}

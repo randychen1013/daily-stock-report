@@ -72,3 +72,81 @@ export function visibleEntries(sessions, stock, benchmark, view) {
     index:view.first+offset,date,stock:stock[view.first+offset],benchmark:benchmark[view.first+offset],
   })));
 }
+
+export function computeSMA(series, period) {
+  if (!Array.isArray(series) || !Number.isInteger(period) || period < 1)
+    throw new RangeError('Invalid SMA arguments');
+  const out = new Array(series.length).fill(null);
+  let sum = 0, nulls = 0;
+  for (let i = 0; i < series.length; i++) {
+    const enter = series[i];
+    if (enter && Number.isFinite(enter.close)) sum += enter.close;
+    else nulls++;
+    if (i >= period) {
+      const leave = series[i - period];
+      if (leave && Number.isFinite(leave.close)) sum -= leave.close;
+      else nulls--;
+    }
+    if (i >= period - 1 && nulls === 0) out[i] = sum / period;
+  }
+  return Object.freeze(out);
+}
+
+export function computeRSLine(stockSeries, benchmarkSeries) {
+  if (!Array.isArray(stockSeries) || !Array.isArray(benchmarkSeries) || stockSeries.length !== benchmarkSeries.length)
+    throw new RangeError('Mismatched series for RS Line');
+  return Object.freeze(stockSeries.map((s, i) => {
+    const b = benchmarkSeries[i];
+    if (!s || !b || !Number.isFinite(s.close) || !Number.isFinite(b.close) || b.close <= 0) return null;
+    return s.close / b.close;
+  }));
+}
+
+export function filterScreenerStocks(stocks, { mode = 'strong', sectorId = '', query = '' } = {}) {
+  if (!Array.isArray(stocks)) return [];
+  const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  return stocks.filter(row => {
+    if (mode === 'strong' && !row.strong_match) return false;
+    if (mode === 'rs_high' && !row.rs_new_high) return false;
+    if (mode === 'aligned' && !row.aligned) return false;
+    if (sectorId && (!Array.isArray(row.sector_ids) || !row.sector_ids.includes(sectorId))) return false;
+    if (q) {
+      const hay = `${row.symbol || ''} ${row.name || ''} ${(row.sector_names || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function sortScreenerStocks(stocks, sortBy = 'strong_pr') {
+  if (!Array.isArray(stocks)) return [];
+  const copy = [...stocks];
+  copy.sort((a, b) => {
+    if (sortBy === 'symbol_asc') return String(a.symbol || '').localeCompare(String(b.symbol || ''));
+    if (sortBy === 'pr_desc') {
+      const dPr = (b.eff_pr ?? -1) - (a.eff_pr ?? -1);
+      if (dPr !== 0) return dPr;
+      const dSt = Number(Boolean(b.strong_match)) - Number(Boolean(a.strong_match));
+      return dSt !== 0 ? dSt : String(a.symbol || '').localeCompare(String(b.symbol || ''));
+    }
+    const dSt = Number(Boolean(b.strong_match)) - Number(Boolean(a.strong_match));
+    if (dSt !== 0) return dSt;
+    const dPr = (b.eff_pr ?? -1) - (a.eff_pr ?? -1);
+    return dPr !== 0 ? dPr : String(a.symbol || '').localeCompare(String(b.symbol || ''));
+  });
+  return copy;
+}
+
+export function tradingViewUrl(market, symbol, exchange = '') {
+  const sym = encodeURIComponent(String(symbol || '').trim());
+  if (market === 'TW') {
+    const ex = String(exchange || '');
+    const prefix = ex.includes('櫃') || ex === 'TPEx' || ex === 'OTC' ? 'TPEX' : 'TWSE';
+    return `https://www.tradingview.com/chart/?symbol=${prefix}%3A${sym}`;
+  }
+  const ex = String(exchange || '').toLowerCase();
+  if (ex.includes('nasdaq') || ex === 'xnas') return `https://www.tradingview.com/chart/?symbol=NASDAQ%3A${sym}`;
+  if (ex.includes('american') || ex === 'xase') return `https://www.tradingview.com/chart/?symbol=AMEX%3A${sym}`;
+  if (ex.includes('nyse') || ex === 'xnys') return `https://www.tradingview.com/chart/?symbol=NYSE%3A${sym}`;
+  return `https://www.tradingview.com/chart/?symbol=${sym}`;
+}

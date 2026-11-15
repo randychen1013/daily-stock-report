@@ -28,6 +28,7 @@ SESSION_COOKIE_NAME = "stock_report_dev_session"
 CSRF_COOKIE_NAME = "stock_report_dev_csrf"
 STOCK_REPORT_SOURCE = os.environ.get("STOCK_REPORT_SOURCE", "demo")
 STOCK_REPORT_SAMPLE_DIR = os.environ.get("STOCK_REPORT_SAMPLE_DIR")
+STOCK_REPORT_OUTPUT_DIR = os.environ.get("STOCK_REPORT_OUTPUT_DIR", "data/local/outputs")
 APP_BUILD_REF = os.environ.get("APP_BUILD_REF", "local")
 
 LINE_CHANNEL_SECRET = os.environ.get('STOCK_REPORT_LINE_CHANNEL_SECRET')

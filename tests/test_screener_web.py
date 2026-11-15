@@ -1,0 +1,139 @@
+"""Tests for authenticated quick-scan screener views and verification-daily chart bundle integration."""
+
+from datetime import date
+import pytest
+from django.contrib.auth import get_user_model
+
+from daily_stock_report.models import Snapshot
+from daily_stock_report.sectors import SectorTaxonomy, rank_market_sectors
+from daily_stock_report.verification import build_verification_export
+from daily_stock_report.verification_mvp import sample_rankings
+from daily_stock_report.web_bundle import WEB_BUNDLE_FILENAME, export_web_bundle
+from tests.test_web_bundle import _sample_market, _sessions
+from tests.test_web_environments import inspect_settings, production_values
+
+
+def _write_test_bundle(root_dir):
+    sessions = _sessions(date(2025, 4, 1), 320)
+    tw_m = _sample_market("TW", "IX0001", ["2330", "2344", "3017", "2303", "2454", "2317", "2308"], sessions)
+    us_m = _sample_market("US", "QQQ", ["AVGO", "MU", "FSLR", "ALAB", "AAOI", "AMKR", "ON"], sessions)
+    snapshot = Snapshot("4", "daily-tw-web-test", False, "split-adjusted-price-v1", "ibd-custom-rs-v1", sessions[-1].closed_at, (tw_m, us_m))
+    export = build_verification_export(snapshot)
+    sample_prs = sample_rankings(export)
+    tw_tax = SectorTaxonomy(
+        market="TW",
+        version="tw-v2",
+        source="test",
+        symbol_sectors={"2330": ("tw_foundry",), "2344": ("tw_memory",), "3017": ("tw_thermal",),
+                        "2303": ("tw_foundry",), "2454": ("tw_foundry",), "2317": ("tw_foundry",), "2308": ("tw_foundry",)},
+        sector_names={"tw_foundry": "晶圓製造與代工", "tw_memory": "記憶體", "tw_thermal": "散熱與熱管理"},
+    )
+    us_tax = SectorTaxonomy(
+        market="US",
+        version="us-v3",
+        source="test",
+        symbol_sectors={"AVGO": ("us_ai_compute",), "MU": ("us_memory_storage",), "FSLR": ("us_clean_energy",),
+                        "ALAB": ("us_ai_compute", "us_optical_net"), "AAOI": ("us_optical_net",),
+                        "AMKR": ("us_semi_equip",), "ON": ("us_power_semi",)},
+        sector_names={"us_ai_compute": "AI運算與邏輯晶片", "us_memory_storage": "記憶體與儲存晶片",
+                      "us_clean_energy": "綠能再生與儲能電池", "us_optical_net": "光通訊與高速網路",
+                      "us_semi_equip": "半導體封測、設備與材料", "us_power_semi": "功率半導體與類比／電源IC"},
+    )
+    summaries = (
+        rank_market_sectors(export.markets[0], tw_tax, sample_prs=sample_prs["TW"], min_members=1),
+        rank_market_sectors(export.markets[1], us_tax, sample_prs=sample_prs["US"], min_members=1),
+    )
+    metadata = {
+        "TW": {"2330": {"name": "台積電", "venue": "TSE"}, "2344": {"name": "華邦電", "venue": "TSE"}},
+        "US": {"AVGO": {"name": "Broadcom Inc.", "venue": "XNAS"}, "MU": {"name": "Micron", "venue": "XNAS"}},
+    }
+    out_dir = root_dir / "20261114"
+    bundle_path = export_web_bundle(
+        out_dir / WEB_BUNDLE_FILENAME,
+        snapshot=snapshot,
+        export=export,
+        metadata=metadata,
+        taxonomies={"TW": tw_tax, "US": us_tax},
+        summaries=summaries,
+        sample_prs=sample_prs,
+        is_full_market_complete=False,
+    )
+    return bundle_path
+
+
+@pytest.mark.django_db
+def test_screener_requires_login_and_works_in_demo_mode(client):
+    assert client.get("/screener/").status_code == 302
+    assert client.get("/screener/data/").status_code == 302
+    user = get_user_model().objects.create_user("screener-user")
+    client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+
+    page = client.get("/screener/?market=US")
+    assert page.status_code == 200
+    body = page.content.decode()
+    assert "screener-app" in body
+    assert "族群分類" in body
+
+    resp = client.get("/screener/data/?market=US")
+    assert resp.status_code == 200
+    assert "no-store" in resp["Cache-Control"]
+    data = resp.json()
+    assert data["market"] == "US"
+    assert data["stock_count"] > 0
+
+
+@pytest.mark.django_db
+def test_screener_and_chart_serve_verification_daily_bundle_when_debug(client, tmp_path, settings):
+    _write_test_bundle(tmp_path)
+    user = get_user_model().objects.create_user("bundle-viewer")
+    client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+
+    page = client.get("/screener/?market=TW")
+    assert page.status_code == 200
+    assert "本機每日驗證快照" in page.content.decode()
+
+    overview = client.get("/screener/data/?market=TW").json()
+    assert overview["source_id"] == "daily-tw-web-test"
+    assert any(s["sector_id"] == "tw_foundry" for s in overview["sectors"])
+    row_2330 = next(r for r in overview["stocks"] if r["symbol"] == "2330")
+    assert row_2330["name"] == "台積電"
+    assert row_2330["strong_match"] is True
+
+    chart = client.get("/charts/TW/data/", {"symbol": "2330", "benchmark": "IX0001"})
+    assert chart.status_code == 200
+    cjson = chart.json()
+    assert cjson["chart_version"] == "1"
+    assert cjson["stock"]["symbol"] == "2330"
+    assert cjson["stock_meta"]["sector_names"] == ["晶圓製造與代工"]
+    assert cjson["stock_meta"]["strong_match"] is True
+
+    stale = client.get("/charts/TW/data/", {"symbol": "2330", "source_id": "stale"})
+    assert stale.status_code == 409
+
+    bad = client.get("/charts/TW/data/", {"symbol": "NOTFOUND"})
+    assert bad.status_code == 400
+
+
+@pytest.mark.django_db
+def test_screener_returns_503_when_verification_bundle_missing(client, tmp_path, settings):
+    user = get_user_model().objects.create_user("missing-viewer")
+    client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path / "empty")
+
+    assert client.get("/screener/").status_code == 503
+    assert client.get("/screener/data/?market=TW").status_code == 503
+    assert client.get("/charts/TW/data/").status_code == 503
+
+
+def test_production_settings_never_enable_verification_daily(tmp_path):
+    values = production_values(tmp_path)
+    values.update(STOCK_REPORT_SOURCE="verification-daily", STOCK_REPORT_OUTPUT_DIR=str(tmp_path))
+    result = inspect_settings("daily_stock_report.webapp.settings.production", values)
+    assert result.returncode == 0, result.stderr
+    assert '"source": "demo"' in result.stdout

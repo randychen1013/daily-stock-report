@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alignSeries, makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice} from '../src/daily_stock_report/webapp/static/webapp/chart-model.mjs';
+import {
+  alignSeries,
+  computeRSLine,
+  computeSMA,
+  filterScreenerStocks,
+  formatPrice,
+  indexAt,
+  makeViewport,
+  pan,
+  sortScreenerStocks,
+  tradingViewUrl,
+  visibleEntries,
+  zoom,
+} from '../src/daily_stock_report/webapp/static/webapp/chart-model.mjs';
 
 const days = ['2026-07-29', '2026-07-30', '2026-07-31', '2026-08-03'];
 const bar = date => ({date, open:'100', high:'102', low:'99', close:'101'});
@@ -59,4 +72,39 @@ test('small positive quotes are never displayed as a fabricated zero', () => {
   assert.notEqual(formatPrice(0.0000000123),'0');
   assert.match(formatPrice(0.0000000123),/e-8/);
   assert.equal(formatPrice(100.5),'100.5');
+});
+
+test('computeSMA respects gap nulls and exact trailing window', () => {
+  const s = [
+    { close: 10 },
+    { close: 20 },
+    { close: 30 },
+    null,
+    { close: 50 },
+    { close: 60 },
+    { close: 70 },
+  ];
+  assert.deepEqual(computeSMA(s, 3), [null, null, 20, null, null, null, 60]);
+});
+
+test('computeRSLine preserves missing bars as null without bridging', () => {
+  const stock = [{ close: 200 }, null, { close: 300 }];
+  const bench = [{ close: 100 }, { close: 100 }, { close: 150 }];
+  assert.deepEqual(computeRSLine(stock, bench), [2, null, 2]);
+});
+
+test('filterScreenerStocks and sortScreenerStocks handle sector, presets and query', () => {
+  const stocks = [
+    { symbol: '3017', name: '奇鋐', strong_match: true, rs_new_high: true, aligned: true, eff_pr: 94, sector_ids: ['tw_thermal'], sector_names: ['散熱與熱管理'], exchange: '上市' },
+    { symbol: '2344', name: '華邦電', strong_match: false, rs_new_high: true, aligned: false, eff_pr: 78, sector_ids: ['tw_memory'], sector_names: ['記憶體'], exchange: '上市' },
+    { symbol: '3324', name: '雙鴻', strong_match: true, rs_new_high: true, aligned: true, eff_pr: 97, sector_ids: ['tw_thermal'], sector_names: ['散熱與熱管理'], exchange: '上櫃' },
+  ];
+  const thermalStrong = sortScreenerStocks(
+    filterScreenerStocks(stocks, { mode: 'strong', sectorId: 'tw_thermal' }),
+    'strong_pr',
+  );
+  assert.deepEqual(thermalStrong.map(r => r.symbol), ['3324', '3017']);
+  assert.deepEqual(filterScreenerStocks(stocks, { mode: 'all', query: '華邦' }).map(r => r.symbol), ['2344']);
+  assert.equal(tradingViewUrl('TW', '3324', '上櫃'), 'https://www.tradingview.com/chart/?symbol=TPEX%3A3324');
+  assert.equal(tradingViewUrl('US', 'NVDA', 'Nasdaq'), 'https://www.tradingview.com/chart/?symbol=NASDAQ%3ANVDA');
 });

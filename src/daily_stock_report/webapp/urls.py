@@ -1,6 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
-from . import chart_views, views, run_views, report_views, api_views, api_write_views, api_line_views, line_views, line_webhook_view
+from . import chart_views, screener_views, views, run_views, report_views, api_views, api_write_views, api_line_views, line_views, line_webhook_view
 
 urlpatterns = [
     path('api/v1/line/connections/', api_line_views.connections, name='api-line-connections'),
@@ -33,6 +33,8 @@ urlpatterns = [
     path("password/change/", auth_views.PasswordChangeView.as_view(template_name="webapp/password_change.html"), name="password_change"),
     path("password/changed/", auth_views.PasswordChangeDoneView.as_view(template_name="webapp/password_changed.html"), name="password_change_done"),
     path("", views.strategy_list, name="strategy-list"),
+    path("screener/", screener_views.screener_view, name="screener"),
+    path("screener/data/", screener_views.screener_data, name="screener-data"),
     path("charts/<str:market>/", chart_views.chart_view, name="chart-view"),
     path("charts/<str:market>/data/", chart_views.chart_data, name="chart-data"),
     path("strategies/new/", views.strategy_edit, name="strategy-new"),

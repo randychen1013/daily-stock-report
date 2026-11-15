@@ -10,6 +10,14 @@ from daily_stock_report.candles import demo_candles
 from daily_stock_report.demo import demo_snapshot
 from daily_stock_report.market_data import DataSourceError, build_research_candle_input, build_research_snapshot
 from daily_stock_report.models import Snapshot
+from daily_stock_report.verification import build_verification_export
+from daily_stock_report.verification_mvp import sample_rankings
+from daily_stock_report.web_bundle import (
+    BundleSourceChangedError,
+    load_bundle_chart_payload,
+    load_screener_overview,
+    resolve_bundle_path,
+)
 
 
 @dataclass(frozen=True)
@@ -22,6 +30,147 @@ class ChartSource:
 
 class ChartSelectionError(ValueError):
     pass
+
+
+class SourceChangedError(ValueError):
+    pass
+
+
+def bundle_mode_enabled() -> bool:
+    """Only enable SQLite daily-bundle reading in debug/local mode."""
+    return (
+        settings.STOCK_REPORT_SOURCE == "verification-daily"
+        and bool(settings.DEBUG)
+        and bool(getattr(settings, "STOCK_REPORT_OUTPUT_DIR", None))
+    )
+
+
+def load_bundle_chart_for_web(
+    market: str,
+    symbol: str | None = None,
+    benchmark: str | None = None,
+    expected_source_id: str | None = None,
+) -> dict[str, object]:
+    if not bundle_mode_enabled():
+        raise DataSourceError("source_not_configured", "Verification bundle mode is disabled.")
+    bundle_path = resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR)
+    try:
+        return load_bundle_chart_payload(
+            bundle_path,
+            market,
+            symbol=symbol,
+            benchmark=benchmark,
+            expected_source_id=expected_source_id,
+        )
+    except BundleSourceChangedError as exc:
+        raise SourceChangedError(str(exc)) from exc
+    except ValueError as exc:
+        raise ChartSelectionError(str(exc)) from exc
+
+
+def load_screener_overview_for_web(market: str) -> dict[str, object]:
+    """Load quick-screener overview from SQLite bundle or fallback demo/local snapshot."""
+    if market not in ("TW", "US"):
+        raise ChartSelectionError("Select a market available in the current source.")
+    if bundle_mode_enabled():
+        bundle_path = resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR)
+        overview = load_screener_overview(bundle_path, market)
+        overview["source_name"] = "本機每日驗證快照（股本事件還原價）"
+        overview["source_mode"] = "verification-daily"
+        return overview
+    if settings.STOCK_REPORT_SOURCE == "verification-daily":
+        raise DataSourceError("source_not_configured", "The screener source is not available.")
+
+    source = load_chart_source()
+    m_obj = chart_market(source, market)
+    export = build_verification_export(source.snapshot)
+    spr = sample_rankings(export).get(market, {})
+    v_mkt = next((item for item in export.markets if item.market == market), None)
+    if v_mkt is None:
+        raise ChartSelectionError("Select a market available in the current source.")
+
+    sample_sector_id = "sample_universe"
+    sample_sector_name = "示範觀察族群" if source.snapshot.is_demo else "研究樣本觀察族群"
+    stocks = []
+    pr_values = []
+    strong_in_sector = 0
+    for row in v_mkt.rows:
+        ma = row.moving_averages
+        aligned = bool(
+            row.close is not None
+            and ma.sma50 is not None
+            and ma.above_50_150 is True
+            and ma.above_150_200 is True
+            and row.close > ma.sma50
+        )
+        eff_pr = row.pr if row.pr is not None else spr.get(row.symbol)
+        if eff_pr is not None:
+            pr_values.append(eff_pr)
+        rs_high = row.rs_line.ever_new_high is True
+        strong_match = bool(aligned and rs_high and eff_pr is not None and eff_pr > 80)
+        if aligned and eff_pr is not None and eff_pr > 80:
+            strong_in_sector += 1
+        stocks.append(
+            {
+                "symbol": row.symbol,
+                "name": row.symbol,
+                "exchange": m_obj.market,
+                "close": round(float(row.close), 4) if row.close is not None else None,
+                "sma50": round(float(ma.sma50), 4) if ma.sma50 is not None else None,
+                "sma150": round(float(ma.sma150), 4) if ma.sma150 is not None else None,
+                "sma200": round(float(ma.sma200), 4) if ma.sma200 is not None else None,
+                "aligned": aligned,
+                "pr": row.pr,
+                "sample_pr": spr.get(row.symbol),
+                "eff_pr": eff_pr,
+                "rs_new_high": rs_high,
+                "rs_high_date": (
+                    row.rs_line.latest_confirmed_date.isoformat()
+                    if row.rs_line.latest_confirmed_date
+                    else None
+                ),
+                "strong_match": strong_match,
+                "sector_ids": [sample_sector_id],
+                "sector_names": [sample_sector_name],
+            }
+        )
+    stocks.sort(key=lambda item: (not item["strong_match"], -(item["eff_pr"] or -1), item["symbol"]))
+    active_count = len(pr_values)
+    avg_pr = round(sum(pr_values) / active_count, 1) if active_count else 0.0
+    comp = round(0.5 * ((strong_in_sector / active_count) * 100 if active_count else 0.0) + 0.5 * avg_pr, 1)
+    sectors = [
+        {
+            "sector_id": sample_sector_id,
+            "name": sample_sector_name,
+            "rank": 1,
+            "member_count": len(stocks),
+            "active_count": active_count,
+            "strong_count": sum(1 for item in stocks if item["strong_match"]),
+            "avg_pr": avg_pr,
+            "composite_score": comp,
+        }
+    ] if stocks else []
+    return {
+        "market": market,
+        "source_id": source.snapshot.snapshot_id,
+        "source_name": source.label,
+        "source_mode": settings.STOCK_REPORT_SOURCE,
+        "as_of": v_mkt.as_of.isoformat(),
+        "cutoff": source.snapshot.cutoff.isoformat(),
+        "price_basis": source.snapshot.price_basis,
+        "is_demo": source.snapshot.is_demo,
+        "is_full_market_complete": False,
+        "benchmark": v_mkt.benchmark or "",
+        "ranking_status": v_mkt.ranking_status,
+        "stock_count": len(stocks),
+        "strong_count": sum(1 for item in stocks if item["strong_match"]),
+        "rs_high_count": sum(1 for item in stocks if item["rs_new_high"]),
+        "aligned_count": sum(1 for item in stocks if item["aligned"]),
+        "classified_count": len(stocks),
+        "coverage_notes": list(source.warnings),
+        "sectors": sectors,
+        "stocks": stocks,
+    }
 
 
 def load_chart_source():
