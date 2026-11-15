@@ -89,7 +89,7 @@ def test_calendar_supports_both_declared_scope_boundaries(boundary):
 
 @pytest.mark.parametrize("as_of", [
     None, "2026-11-12", True, datetime(2026, 11, 12, tzinfo=timezone.utc),
-    date(2025, 7, 31), date(2027, 1, 4), date(2026, 11, 14), date(2026, 11, 26),
+    date(2025, 7, 31), date(2029, 1, 2), date(2026, 11, 14), date(2026, 11, 26),
 ])
 def test_calendar_rejects_invalid_or_nontrading_as_of(as_of):
     with pytest.raises(ValueError):

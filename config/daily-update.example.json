@@ -1,0 +1,18 @@
+{
+  "schema": "daily-update-v1",
+  "state_dir": "data/local/daily-update-state",
+  "output_root": "data/local/outputs",
+  "sync_root": "data/local/daily-sources",
+  "market_data_credentials": "data/local/market-data-credentials/keys.json",
+  "gmail_credentials": "data/local/gmail-credentials.json",
+  "line_credentials": "data/local/line-delivery-credentials.json",
+  "notion_credentials": "data/local/notion-delivery-credentials.json",
+  "refresh_adjusted_history": false,
+  "sources": {
+    "tw_source_dir": "data/local/tw-verification-source-20261113-v1",
+    "tw_prices_dir": "data/local/tw-prices-20261113-v1",
+    "tw_supplement_dir": "data/local/tw-history-supplement-20261113-v1",
+    "tw_events_dir": "data/local/tw-official-events-20261114",
+    "us_dir": "data/local/us-verification-20261112-v1"
+  }
+}

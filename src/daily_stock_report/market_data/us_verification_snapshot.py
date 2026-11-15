@@ -23,7 +23,8 @@ from .us_verification_fetch import EXCHANGES, NEW_YORK, ORIGIN, next_ticker_url,
 
 
 EARLY_CLOSES = frozenset(date.fromisoformat(s) for s in (
-    '2025-11-28', '2025-12-24', '2026-11-27', '2026-12-24'))
+    '2025-11-28', '2025-12-24', '2026-11-27', '2026-12-24',
+    '2027-11-26', '2028-07-03', '2028-11-24'))
 
 
 @dataclass(frozen=True)
@@ -118,7 +119,7 @@ def _identity_reasons(candidate, detail):
     return sorted(set(reasons))
 
 
-def build_us_verification_payload(plan, daily_sources, details_mapping):
+def build_us_verification_payload(plan, daily_sources, details_mapping, *, metadata_as_of=None):
     """Return ``payload``, parsed ``snapshot``, workbook ``metadata`` and ``quality``.
 
     Daily sources are an iterable of verified ``CachedSource`` records. Details
@@ -128,6 +129,12 @@ def build_us_verification_payload(plan, daily_sources, details_mapping):
     current-security listing dates remove pre-listing same-symbol observations.
     """
     requests = {r['symbol']: r for r in requests_for(plan)}
+    if metadata_as_of is not None:
+        if (type(metadata_as_of) is not date or metadata_as_of.isoformat() > plan['as_of']):
+            raise ValueError('Metadata evidence date exceeds the market date')
+        for request in requests.values():
+            request['as_of'] = metadata_as_of.isoformat()
+            request['url'] = request['url'].split('?date=', 1)[0] + '?date=' + metadata_as_of.isoformat()
     if (plan.get('price_basis_evidence') != 'provider_split_adjusted_cash_dividends_not_adjusted'
             or 'QQQ' in requests or not isinstance(details_mapping, Mapping)
             or set(details_mapping) - set(requests)):
@@ -249,13 +256,20 @@ def build_us_verification_payload(plan, daily_sources, details_mapping):
             if missing_sessions: notes.append(f'{len(missing_sessions)} 個市場日期缺少報價')
             if nonpositive_sessions: notes.append(f'{len(nonpositive_sessions)} 個日期報價為零，未視為有效價格')
             workbook_metadata[symbol] = {'name': candidate['name'], 'venue': candidate['venue'], 'notes': notes}
+            cap = detail.get('market_cap')
+            if (type(cap) in (int, float) and cap > 0 and not any(r.startswith('metadata_') and r.endswith('_conflict') for r in reasons)):
+                workbook_metadata[symbol]['market_cap'] = cap
+                workbook_metadata[symbol]['market_cap_as_of'] = (metadata_as_of.isoformat() if metadata_as_of else plan['as_of'])
+            if metadata_as_of is not None and metadata_as_of.isoformat() < plan['as_of'] and metadata is not None:
+                quality_rows[symbol]['metadata_as_of'] = metadata_as_of.isoformat()
+                notes.append('個股身分／市值資料日期：' + metadata_as_of.isoformat())
     cutoff = max(timestamps).isoformat()
     lineage = {'plan_sha256': plan['plan_sha256'], 'metadata_evidence': sorted(metadata_evidence, key=lambda x: x['symbol'])}
     lineage_hash = hashlib.sha256(json.dumps(lineage, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
     payload = {'schema_version': UNRESOLVED_SCHEMA, 'snapshot_id': 'us-verification-' + plan['as_of'] + '-' + lineage_hash[:16],
         'is_demo': False, 'price_basis': BASIS, 'rule_version': RULE, 'cutoff': cutoff,
-        'markets': [{'market': 'US', 'as_of': plan['as_of'], 'calendar_id': 'nyse-bounded-2025-2026',
-            'calendar_version': '1', 'universe_id': 'massive-common-stock-common-adr',
+        'markets': [{'market': 'US', 'as_of': plan['as_of'], 'calendar_id': 'nyse-bounded-2025-2028',
+            'calendar_version': '2', 'universe_id': 'massive-common-stock-common-adr',
             'universe_version': plan['plan_sha256'],
             'sessions': [{'date': s, 'closed_at': us_session_close(date.fromisoformat(s)).isoformat()} for s in sessions],
             'universe': universe, 'series': series, 'benchmark': 'QQQ',
@@ -278,9 +292,25 @@ def load_us_verification_snapshot(destination):
     destination = Path(destination)
     plan = load_us_source_plan(destination)
     requests = requests_for(plan)
+    metadata_destination = destination
+    metadata_as_of = None
+    prior_path = destination / 'metadata-source.json'
+    if prior_path.exists() or prior_path.is_symlink():
+        prior = strict_json(load_private(prior_path))
+        if not isinstance(prior, dict) or prior.get('schema') != 'us-prior-metadata-source-v1':
+            raise ValueError('Invalid prior metadata source')
+        metadata_destination = Path(prior['directory'])
+        if metadata_destination.is_symlink() or not metadata_destination.is_dir():
+            raise ValueError('Prior metadata directory unavailable')
+        metadata_as_of = date.fromisoformat(prior['as_of'])
+        if metadata_as_of.isoformat() > plan['as_of']:
+            raise ValueError('Prior metadata date exceeds source date')
+        for request in requests:
+            request['as_of'] = metadata_as_of.isoformat()
+            request['url'] = request['url'].split('?date=', 1)[0] + '?date=' + metadata_as_of.isoformat()
     details = {}
     for request in requests:
-        path = destination / request['file']; absent = path.with_suffix('.absence.json')
+        path = metadata_destination / request['file']; absent = path.with_suffix('.absence.json')
         positive_exists = path.exists() or path.is_symlink()
         absent_exists = absent.exists() or absent.is_symlink()
         if positive_exists and absent_exists:
@@ -296,4 +326,4 @@ def load_us_verification_snapshot(destination):
             payload, provenance = read_cached_response(destination / ('day-' + day + '.json'), _daily_url(day),
                 lambda p, d=day: validate_daily(p, date.fromisoformat(d)))
             yield CachedSource(payload, provenance)
-    return build_us_verification_payload(plan, daily(), details)
+    return build_us_verification_payload(plan, daily(), details, metadata_as_of=metadata_as_of)

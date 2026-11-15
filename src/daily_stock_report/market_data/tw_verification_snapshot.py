@@ -877,7 +877,9 @@ def _load_taiex_from_source(source_dir: Path, manifest: Mapping) -> list[tuple[s
         if isinstance(rec, Mapping) and "request" in rec
     }
     loaded = []
-    for name in ("taiex-first", "taiex-second"):
+    names = ['taiex-first', 'taiex-second'] + sorted(
+        name for name in record_by_name if re.fullmatch(r'taiex-part-[0-9]{4}', name))
+    for name in names:
         path = source_dir / f"{name}.json"
         if not path.exists():
             continue

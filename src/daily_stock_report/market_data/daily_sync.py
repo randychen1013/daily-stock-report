@@ -1,0 +1,310 @@
+"""Versioned daily raw-source refresh, preserving immutable prior evidence.
+
+US grouped dates and TW bounded candles use the existing private clients and
+validators. Refreshing prices does not certify the declared security universe,
+listing identities or Taiwan corporate-action coverage.
+"""
+
+from datetime import date, datetime, timedelta
+from contextlib import contextmanager
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import time
+from urllib.parse import urlencode
+
+from .acquisition_io import RawClient, cache_response, load_private, read_cached_response, save_private_json, strict_json
+from .tw_history_supplement import build_supplement_plan
+from .tw_verification_fetch import collect as collect_tw, requests_for as tw_requests
+from .us_verification_fetch import EXCHANGES, NEW_YORK, acquire as acquire_us, us_sessions
+from .us_verification_snapshot import us_session_close
+from .tw_verification_snapshot import tw_session_close
+
+
+def latest_closed_us_session(now):
+    """Use the existing explicitly bounded exchange calendar and close times."""
+    if not isinstance(now, datetime) or now.utcoffset() is None:
+        raise ValueError('Current time must have a UTC offset')
+    cursor = now.astimezone(us_session_close(date(2026, 11, 13)).tzinfo).date()
+    for _ in range(12):
+        try:
+            if now >= us_session_close(cursor):
+                return cursor
+        except ValueError:
+            pass
+        cursor -= timedelta(days=1)
+    raise ValueError('No supported completed US session')
+
+
+def taiwan_candidate_date(now):
+    """Return a completed weekday candidate; provider index bars establish holidays."""
+    if not isinstance(now, datetime) or now.utcoffset() is None:
+        raise ValueError('Current time must have a UTC offset')
+    cursor = now.astimezone(tw_session_close(date(2026, 11, 13)).tzinfo).date()
+    if cursor.weekday() < 5 and now >= tw_session_close(cursor):
+        return cursor
+    cursor -= timedelta(days=1)
+    while cursor.weekday() > 4:
+        cursor -= timedelta(days=1)
+    return cursor
+
+
+def _private_directory(path):
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError('Daily source directory must not be a symlink')
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
+        raise ValueError('Daily source directory must be private')
+    return path
+
+
+def _copy_private(source, target):
+    raw = load_private(source)
+    if target.exists():
+        if load_private(target) != raw:
+            raise ValueError('Different evidence already exists in daily source')
+        return
+    fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as handle:
+        handle.write(raw)
+
+
+@contextmanager
+def _source_lock(directory):
+    directory = Path(directory)
+    fd = os.open(directory/'.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'a') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError('Existing market acquisition is already running') from None
+        yield
+
+
+def _prior_days_cover_splits(previous: Path, sessions, split_events: dict) -> bool:
+    """Return True only when every reusable prior day was retrieved on/after the latest split."""
+    if split_events.get('next_url'):
+        return False
+    results = split_events.get('results') or []
+    if not results:
+        return True
+    latest_split = max(date.fromisoformat(event['execution_date']) for event in results)
+    for session in sessions:
+        path = previous / ('day-' + session.isoformat() + '.json')
+        if not path.exists():
+            continue
+        try:
+            record = strict_json(load_private(path))
+            retrieved = datetime.fromisoformat(record['retrieved_at']).astimezone(NEW_YORK).date()
+        except Exception:
+            return False
+        if retrieved < latest_split:
+            return False
+    return True
+
+
+def refresh_us_source(previous, destination, as_of, key, *, transport=None,
+                      sleep=time.sleep, clock=time.time, refresh_adjusted_history=False):
+    """Refresh dated references/new grouped days while retaining metadata provenance.
+
+    Set refresh_adjusted_history after split/correction evidence, or for a complete
+    periodic upstream reconciliation. Old downloaded bytes are never rewritten.
+    """
+    previous = Path(previous)
+    old = strict_json(load_private(previous / 'identity.json'))
+    if date.fromisoformat(old['as_of']) > as_of:
+        raise ValueError('US daily source cannot move backwards')
+    if old['as_of'] == as_of.isoformat() and not refresh_adjusted_history:
+        return previous
+    sessions = us_sessions(as_of, len(old['sessions']))
+    destination = _private_directory(destination)
+    identity = {'schema': 'us-raw-verification-v1', 'as_of': as_of.isoformat(),
+                'sessions': [day.isoformat() for day in sessions], 'exchanges': list(EXCHANGES),
+                'adjusted': True, 'include_otc': False}
+    if not (destination/'identity.json').exists():
+        save_private_json(destination/'identity.json', identity)
+    elif strict_json(load_private(destination/'identity.json')) != identity:
+        raise ValueError('Daily US cache has a different identity')
+    if (previous/'ticker-types.json').exists():
+        _copy_private(previous/'ticker-types.json', destination/'ticker-types.json')
+    if (previous/'rate.json').exists() and not (destination/'rate.json').exists():
+        _copy_private(previous/'rate.json', destination/'rate.json')
+    if not refresh_adjusted_history and old['as_of'] != as_of.isoformat():
+        # Corporate actions can invalidate every previously adjusted close. A
+        # failed or denied split check stops publication rather than assuming none.
+        url = 'https://api.massive.com/stocks/v1/splits?' + urlencode({
+            'execution_date.gt': old['as_of'], 'execution_date.lte': as_of.isoformat(), 'limit': 5000})
+        def validate_splits(payload):
+            if (not isinstance(payload, dict) or payload.get('status') != 'OK'
+                    or not isinstance(payload.get('results', []), list)):
+                raise ValueError('Invalid daily split evidence')
+            for event in payload.get('results', []):
+                if (not isinstance(event, dict) or not isinstance(event.get('ticker'), str)
+                        or not old['as_of'] < event.get('execution_date', '') <= as_of.isoformat()):
+                    raise ValueError('Invalid split event date')
+            return len(payload.get('results', []))
+        split_client = RawClient(destination, key, transport, sleep, clock)
+        split_events = cache_response(split_client, 'daily-split-check.json', url, validate_splits)
+        refresh_adjusted_history = not _prior_days_cover_splits(previous, sessions, split_events)
+    if not refresh_adjusted_history:
+        for session in sessions:
+            name = 'day-' + session.isoformat() + '.json'
+            if (previous/name).exists():
+                _copy_private(previous/name, destination/name)
+    # A previous daily refresh may itself refer to the original dated details.
+    prior_file = previous/'metadata-source.json'
+    metadata_source = (strict_json(load_private(prior_file)) if prior_file.exists() else
+                       {'schema': 'us-prior-metadata-source-v1',
+                        'directory': str(previous.resolve()), 'as_of': old['as_of']})
+    if not (destination/'metadata-source.json').exists():
+        save_private_json(destination/'metadata-source.json', metadata_source)
+    acquire_us(destination, as_of, key, count=len(sessions), transport=transport, sleep=sleep, clock=clock)
+    save_private_json(destination/'daily-sync-quality.json', {
+        'schema': 'daily-source-quality-v1', 'as_of': as_of.isoformat(),
+        'universe_as_of': as_of.isoformat(), 'metadata_as_of': metadata_source['as_of'],
+        'adjusted_history_refreshed': bool(refresh_adjusted_history),
+        'full_market_verified': False,
+        'limitations': ['prior_dated_identity_metadata_explicitly_retained',
+                       'historical_corrections_require_periodic_upstream_reconciliation']}, replace=True)
+    return destination
+
+
+def _index_validator(payload, start, end):
+    if not isinstance(payload, dict) or payload.get('symbol') != 'IX0001' or not isinstance(payload.get('data'), list):
+        raise ValueError('Invalid Taiwan daily calendar source')
+    previous = None
+    for row in payload['data']:
+        day = date.fromisoformat(row['date'])
+        if not start <= day <= end or previous is not None and day <= previous:
+            raise ValueError('Invalid Taiwan index date sequence')
+        if type(row.get('close')) not in (int, float) or row['close'] <= 0:
+            raise ValueError('Invalid Taiwan index close')
+        previous = day
+    return len(payload['data'])
+
+
+def _fingerprint_plan(plan):
+    body = {key: value for key, value in plan.items() if key != 'plan_sha256'}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+
+
+def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
+                      sleep=time.sleep, clock=time.time):
+    """Extend the declared Taiwan list using benchmark-established session dates."""
+    old_source = Path(sources['tw_source_dir'])
+    old_prices = Path(sources['tw_prices_dir'])
+    old = strict_json(load_private(old_source/'plan.json'))
+    if date.fromisoformat(old['as_of']) >= candidate:
+        return dict(sources)
+    destination = _private_directory(destination)
+    # Pending/holiday responses remain immutable evidence; later retries must be
+    # able to observe a newly published daily close.
+    index_cache = _private_directory(destination/'index'/str(int(clock())))
+    client = RawClient(index_cache, key, transport, sleep, clock, provider='Fugle')
+    start = date.fromisoformat(old['calendar'][0]); parts = []; rows = []
+    while start <= candidate:
+        end = min(start + timedelta(days=299), candidate)
+        url = 'https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/IX0001?' + urlencode({
+            'from': start.isoformat(), 'to': end.isoformat(), 'timeframe': 'D',
+            'adjusted': 'false', 'sort': 'asc', 'fields': 'open,high,low,close,volume,change'})
+        name = 'index-' + str(len(parts)) + '.json'
+        payload = cache_response(client, name, url, lambda p, s=start, e=end: _index_validator(p, s, e))
+        parts.append(payload); rows.extend(payload['data'])
+        start = end + timedelta(days=1)
+    calendar = [row['date'] for row in rows]
+    if not calendar or calendar != sorted(set(calendar)) or not set(old['calendar']) <= set(calendar):
+        raise ValueError('Refreshed Taiwan index does not cover the prior calendar')
+    as_of = calendar[-1]
+    if as_of <= old['as_of']:
+        return dict(sources)  # holiday or provider has not published a new close yet
+    src = _private_directory(destination/'source')
+    prices = _private_directory(destination/'prices')
+    plan = {**old, 'as_of': as_of, 'calendar': calendar,
+            'universe_evidence_as_of': old.get('universe_evidence_as_of', old['as_of']),
+            'capital_actions_evidence_as_of': old.get('capital_actions_evidence_as_of', old['as_of'])}
+    plan['plan_sha256'] = _fingerprint_plan(plan)
+    for name in ('stock-info.json', 'twse-companies.json', 'tpex-companies.json'):
+        if (old_source/name).exists():
+            _copy_private(old_source/name, src/name)
+    save_private_json(src/'plan.json', plan, replace=True)
+    manifest = {'full_market_verified': False, 'records': []}
+    for index, payload in enumerate(parts):
+        label = ('taiex-first', 'taiex-second')[index] if index < 2 else f'taiex-part-{index:04d}'
+        save_private_json(src/(label+'.json'), payload, replace=True)
+        raw = load_private(src/(label+'.json'))
+        manifest['records'].append({'request': label, 'sha256': hashlib.sha256(raw).hexdigest(),
+                                    'provider': 'Fugle', 'rows': len(payload['data'])})
+    save_private_json(src/'manifest.json', manifest, replace=True)
+    old_by_url = {request['url']: request for request in tw_requests(old, 'prices')}
+    for request in tw_requests(plan, 'prices'):
+        previous = old_by_url.get(request['url'])
+        if previous is not None:
+            for suffix in ('.json', '.absence.json'):
+                old_path = (old_prices/previous['file']).with_suffix(suffix)
+                if old_path.exists():
+                    _copy_private(old_path, (prices/request['file']).with_suffix(suffix))
+    if not (prices/'identity.json').exists():
+        save_private_json(prices/'identity.json', {'schema': 'tw-raw-collection-v1', 'mode': 'prices',
+                                                  'plan_sha256': plan['plan_sha256']})
+    collect_tw(prices, plan, 'prices', key, transport=transport, sleep=sleep, clock=clock)
+    updated = {**sources, 'tw_source_dir': str(src), 'tw_prices_dir': str(prices)}
+    supplement = build_supplement_plan(plan)
+    if supplement is not None:
+        save_private_json(src/'history-supplement-plan.json', supplement, replace=True)
+        supplemental = _private_directory(destination/'supplement')
+        # Transfer histories use their explicit plan, never venue-admission-as-IPO.
+        if not (supplemental/'identity.json').exists():
+            save_private_json(supplemental/'identity.json', {'schema': 'tw-raw-collection-v1', 'mode': 'prices',
+                                                            'plan_sha256': supplement['plan_sha256']})
+        collect_tw(supplemental, supplement, 'prices', key, transport=transport, sleep=sleep, clock=clock)
+        updated['tw_supplement_dir'] = str(supplemental)
+    else:
+        updated.pop('tw_supplement_dir', None)
+    save_private_json(destination/'daily-sync-quality.json', {
+        'schema': 'daily-source-quality-v1', 'as_of': as_of,
+        'universe_as_of': plan['universe_evidence_as_of'],
+        'capital_actions_evidence_as_of': plan['capital_actions_evidence_as_of'],
+        'full_market_verified': False, 'limitations': [
+            'declared_universe_retained_pending_current_exchange_reconciliation',
+            'corporate_action_files_must_cover_new_sessions_before_full_market_certification']}, replace=True)
+    return updated
+
+
+def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep, clock=time.time):
+    """Advance private raw sources, saving the new paths only after both steps finish."""
+    now = now or datetime.now().astimezone()
+    keys_path = config.get('market_data_credentials')
+    if not keys_path:
+        raise ValueError('Daily market-data credentials are not configured')
+    keys = strict_json(load_private(keys_path))
+    if not isinstance(keys, dict):
+        raise ValueError('Invalid market-data configuration')
+    state = _private_directory(config['state_dir'])
+    root = _private_directory(config.get('sync_root', state/'sources'))
+    pointer = state/'current-sources.json'
+    sources = (strict_json(load_private(pointer))['sources'] if pointer.exists() else dict(config['sources']))
+    us_date = latest_closed_us_session(now)
+    us_name = 'US-' + us_date.isoformat()
+    if config.get('refresh_adjusted_history', False):
+        us_name += '-reconcile-' + now.strftime('%Y%m%dT%H%M%S%f')
+    previous_us = Path(sources['us_dir'])
+    with _source_lock(previous_us):
+        try:
+            us_path = refresh_us_source(previous_us, root/us_name, us_date,
+                                       keys['MASSIVE_API_KEY'], transport=transport, sleep=sleep, clock=clock,
+                                       refresh_adjusted_history=config.get('refresh_adjusted_history', False))
+        finally:
+            rate = root/us_name/'rate.json'
+            if rate.exists():
+                save_private_json(previous_us/'rate.json', strict_json(load_private(rate)), replace=True)
+    sources['us_dir'] = str(us_path)
+    with _source_lock(sources['tw_prices_dir']):
+        sources = refresh_tw_source(sources, root/('TW-'+taiwan_candidate_date(now).isoformat()),
+                                    taiwan_candidate_date(now), keys['FUGLE_API_KEY'],
+                                    transport=transport, sleep=sleep, clock=clock)
+    save_private_json(pointer, {'schema': 'daily-current-sources-v1', 'sources': sources,
+                               'refreshed_at': now.isoformat()}, replace=True)
+    return sources

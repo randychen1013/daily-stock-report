@@ -120,6 +120,29 @@ def test_pre_calendar_known_listing_is_retained_without_invented_observation_dat
     assert stock.listed_on == date(1980, 12, 12) and stock.history_start == SESSIONS[0]
 
 
+def test_source_backed_market_cap_retains_its_original_metadata_date(raw):
+    record=detail(raw,'OLD',list_date='1980-12-12',market_cap=123456789)
+    prior=CachedSource(record.payload,{**record.provenance,
+        'request_url':record.provenance['request_url'].replace('2026-11-12','2026-11-11')})
+    plan=build_us_source_plan(*raw)
+    result=build_us_verification_payload(plan,raw[-1],{'OLD':prior},metadata_as_of=date(2026,11,11))
+    metadata=result['metadata']['US']['OLD']
+    assert metadata['market_cap']==123456789
+    assert metadata['market_cap_as_of']=='2026-11-11'
+    assert result['quality']['rows']['OLD']['metadata_as_of']=='2026-11-11'
+    assert result['snapshot'].markets[0].as_of==AS_OF
+
+
+def test_future_metadata_evidence_date_is_rejected(raw):
+    with pytest.raises(ValueError):
+        build_us_verification_payload(build_us_source_plan(*raw),raw[-1],{},metadata_as_of=date(2026,11,13))
+
+
+def test_identity_conflict_does_not_supply_market_cap(raw):
+    result=build(raw,{'OLD':detail(raw,'OLD',market_cap=123456,share_class_figi='OTHER')})
+    assert 'market_cap' not in result['metadata']['US']['OLD']
+
+
 @pytest.mark.parametrize('fields,reason', [
     ({'type': 'ETF'}, 'metadata_type_conflict'),
     ({'share_class_figi': 'DIFFERENT'}, 'metadata_identifier_conflict'),
