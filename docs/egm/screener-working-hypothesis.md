@@ -6,16 +6,16 @@
 
 ## Confirmed request
 
-Build on the current stock list so the user can browse stocks quickly, compare each stock with the market in vertically stacked panes, browse by sector, and apply different filters including technical conditions. Use EGM to confirm the details before proceeding.
+Build on the current stock list so the user can browse stocks quickly, compare two independently selected instruments in vertically stacked panes, switch to a single pane, browse by sector, and apply different filters including technical conditions. Comparing a stock with the market is one supported use case. Use EGM to confirm the details before proceeding.
 
-Earlier confirmed requirements remain in force: the stock chart is above the selected market chart, with synchronized dates and visible time ranges; TW and US are separate markets; fine sector classifications may overlap. The verification list uses TAIEX for TW and QQQ for US. The wider product also calls for a selectable chart benchmark; which choices belong in this increment remains to be clarified.
+The current request expands the earlier stock-above-market layout: both comparison panes can select their own instruments. The earlier requirement for synchronized dates and visible time ranges remains in force. TW and US remain separate screening markets; fine sector classifications may overlap. The verification list uses TAIEX for TW and QQQ for US. Available chart instruments and cross-market comparison remain to be clarified; chart selection does not itself change the verification benchmarks.
 
 ### Browsing workflow confirmed on 2026-11-15
 
 - The interaction should feel like quickly moving through the symbols in a TradingView list: changing the selected stock updates the chart for continued browsing. This is a requested interaction reference, not a requirement to reproduce every TradingView feature.
 - Each sector has its own stock list that the user can browse.
 - A separate page provides statistics. The exact measures, breakdowns, and interactions remain open; the earlier confirmed sector-strength measures are available as a starting point for discussion.
-- The user wants to switch the upper/lower comparison view to compare relative strength. The meaning of switching still needs clarification: do not infer a new layout toggle, arbitrary symbol selection, or a new screening formula from this wording alone.
+- Both the upper and lower panes can independently change instruments, allowing two different instruments to be compared. The user can also display just one pane. These behaviors were explicitly clarified after the initial request to switch the comparison view.
 
 ## Current code baseline
 
@@ -47,12 +47,13 @@ These are source-level findings, not fixes completed in this phase. They must no
 - Generate sector lists from the existing multi-membership classifications and daily source. Whether the user also needs editable personal lists is unconfirmed.
 - Start the statistics discussion with the already confirmed sector strength score, average PR, strong-stock share, and coverage counts. A dedicated page is confirmed; its precise contents are not.
 - Keep chart browsing choices separate from saved daily screening rules unless the user explicitly wants them linked.
+- In two-pane mode, selection from a list should update a clearly selected pane. Which pane receives list navigation, and how the second selection is retained in one-pane mode, are design choices still to specify.
 - Keep unknown or missing values visible and avoid treating them as numeric zero or a known failed condition.
 
 ## Open clarification sequence
 
-1. The user described rapid traversal of symbols, a list per sector, a separate statistics page, and switchable upper/lower comparisons. Next clarify what the comparison view should show before and after a switch.
-2. Resolve remaining details about statistics, filter parameters and combinations, the list source, chart periods and benchmark choices, sector selection, device use, and any saved views. Reuse already confirmed answers instead of asking again.
+1. Rapid symbol traversal, one list per sector, a separate statistics page, independently selectable upper/lower instruments, and single-pane display are confirmed. Next clarify what the statistics page should help the user see or decide.
+2. Resolve remaining details about filter parameters and combinations, the list source, chart instruments and periods, sector selection, device use, and any saved views. Carry active-pane navigation and mode-switch behavior into the design. Reuse already confirmed answers instead of asking again.
 3. Update this hypothesis and present a short, anchored summary for the user's explicit readiness confirmation.
 4. After readiness confirmation, run fresh-context EGM Goldfish reviews, write a separate screener concept brief, and resolve material objections before implementation.
 
@@ -60,6 +61,6 @@ Do not overwrite [the earlier whole-product concept brief](concepts_brief.md) or
 
 ## Phase verification and resources
 
-This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 6% of the short window and 32% of the weekly window used. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
+This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 8% of the short window and 33% of the weekly window used. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
 
 Continue requirements discovery on `docs/project-discovery`. Once details and the EGM review are accepted, plan a bounded implementation increment with behavior checks, visual verification, and a focused Git commit.
