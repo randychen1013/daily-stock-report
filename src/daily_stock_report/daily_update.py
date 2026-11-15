@@ -159,7 +159,9 @@ def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=No
             save_private_json(status_path, status, replace=True)
         checkpoint()
         try:
-            sources = dict(config['sources'])
+            pointer = state / 'current-sources.json'
+            sources = (dict(strict_json(load_private(pointer))['sources'])
+                       if not refresh and pointer.is_file() else dict(config['sources']))
             if refresh:
                 if syncer is None:
                     from .market_data.daily_sync import refresh_daily_sources

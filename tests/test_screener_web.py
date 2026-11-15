@@ -80,6 +80,13 @@ def test_screener_requires_login_and_works_in_demo_mode(client):
     data = resp.json()
     assert data["market"] == "US"
     assert data["stock_count"] > 0
+    assert {s["level"] for s in data["sectors"]} == {"major", "middle", "small"}
+    assert "close_above_sma50" in data["stocks"][0]
+    assert "indicators" in data["stocks"][0]
+    for level in ("major", "middle", "small"):
+        stats = client.get("/sectors/", {"market": "US", "level": level})
+        assert stats.status_code == 200
+        assert stats.context["sectors"]
 
 
 @pytest.mark.django_db
@@ -168,8 +175,9 @@ def test_responsive_workspace_exposes_independent_panes_and_filters(client):
     response = client.get('/screener/')
     body = response.content.decode()
     for identifier in ('mobile-show-chart','mobile-show-list','mobile-show-filters',
-                       'sector-major','sector-middle','sector-select',
+                       'sector-major','sector-middle','sector-select','kind-filters',
                        'upper-symbol','lower-symbol','mode-single','mode-dual',
+                       'scale-linear','scale-log','toggle-volume',
                        'filter-controls-panel','swing-first','swing-second'):
         assert f'id="{identifier}"' in body
     assert 'RS 創 3M 新高' not in body
@@ -219,3 +227,55 @@ def test_either_comparison_pane_can_use_a_stock_symbol(client, tmp_path, setting
         assert data['stock']['symbol'] == upper
         assert data['benchmark']['symbol'] == lower
         assert data['sessions']
+
+
+@pytest.mark.django_db
+def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, tmp_path, settings):
+    from fractions import Fraction
+    from daily_stock_report.web_bundle import ExtraInstrument
+
+    sessions = _sessions(date(2025, 4, 1), 320)
+    tw_m = _sample_market("TW", "IX0001", ["2330", "2344", "3017", "2303", "2454"], sessions)
+    us_m = _sample_market("US", "QQQ", ["AVGO", "MU"], sessions)
+    snapshot = Snapshot("4", "daily-tw-etf-web-test", False, "split-adjusted-price-v1", "ibd-custom-rs-v1", sessions[-1].closed_at, (tw_m, us_m))
+    export = build_verification_export(snapshot)
+    sample_prs = sample_rankings(export)
+    tw_tax = SectorTaxonomy("TW", "tw-v2", "test", {s: ("tw_foundry",) for s in ("2330", "2344", "3017", "2303", "2454")}, {"tw_foundry": "晶圓製造與代工"})
+    us_tax = SectorTaxonomy("US", "us-v3", "test", {"AVGO": ("us_ai_compute",), "MU": ("us_memory_storage",)}, {"us_ai_compute": "AI運算與邏輯晶片", "us_memory_storage": "記憶體與儲存晶片"})
+    summaries = (
+        rank_market_sectors(export.markets[0], tw_tax, sample_prs=sample_prs["TW"], min_members=1),
+        rank_market_sectors(export.markets[1], us_tax, sample_prs=sample_prs["US"], min_members=1),
+    )
+    out_dir = tmp_path / "20261114"
+    export_web_bundle(
+        out_dir / WEB_BUNDLE_FILENAME,
+        snapshot=snapshot,
+        export=export,
+        metadata={"TW": {"2330": {"name": "台積電", "venue": "TSE"}}, "US": {"AVGO": {"name": "Broadcom", "venue": "XNAS"}}},
+        taxonomies={"TW": tw_tax, "US": us_tax},
+        summaries=summaries,
+        sample_prs=sample_prs,
+        extra_instruments_by_market={
+            "TW": [
+                ExtraInstrument("0050", "etf", "元大台灣50", "TWSE", None, {s.date: Fraction(100 + i) for i, s in enumerate(sessions)}, ("tw_etf_listed",), {"tw_etf_listed": "上市 ETF"}),
+                ExtraInstrument("7924", "emerging", "TLC-KY", "ESB", sessions[-60].date, {s.date: Fraction(200 + i) for i, s in enumerate(sessions[-60:])}, ("tw_foundry",), {"tw_foundry": "晶圓製造與代工"}),
+            ],
+            "US": [
+                ExtraInstrument("SPY", "etf", "SPDR S&P 500 ETF Trust", "ARCX", None, {s.date: Fraction(500 + i) for i, s in enumerate(sessions)}, ("us_etf_arca",), {"us_etf_arca": "NYSE Arca ETF"}),
+            ],
+        },
+        is_full_market_complete=False,
+    )
+
+    user = get_user_model().objects.create_user("etf-viewer")
+    client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+
+    tw_data = client.get("/screener/data/?market=TW").json()
+    by_tw = {r["symbol"]: r for r in tw_data["stocks"]}
+    assert by_tw["0050"]["kind"] == "etf" and by_tw["0050"]["eff_pr"] is None
+    assert by_tw["7924"]["kind"] == "emerging" and by_tw["7924"]["exchange"] == "興櫃"
+    assert client.get("/charts/TW/data/", {"symbol": "7924", "benchmark": "0050"}).status_code == 200
+    assert client.get("/charts/US/data/", {"symbol": "SPY", "benchmark": "QQQ"}).status_code == 200

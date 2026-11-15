@@ -2,6 +2,7 @@
 
 import base64
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from fractions import Fraction
 import json
@@ -14,14 +15,37 @@ import tempfile
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .market_data.importer import DataSourceError
-from .models import Filters, Instrument, Market, Session, Snapshot
+from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
 from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member
-from .verification import VerificationExport, VerificationMarket, VerificationSecurity
+from .verification import (
+    MovingAverageColumns,
+    RsLineHistory,
+    VerificationExport,
+    VerificationMarket,
+    VerificationSecurity,
+    moving_average_columns,
+    rs_line_history,
+)
 from .technical_indicators import INDICATOR_VERSION, compute_daily_indicators
 from .sector_hierarchy import HIERARCHY_VERSION, enrich_hierarchy, sector_path
 
 WEB_BUNDLE_VERSION = "web-bundle-v2"
 WEB_BUNDLE_FILENAME = "daily-web-bundle.sqlite3"
+
+
+@dataclass(frozen=True)
+class ExtraInstrument:
+    """Non-stock browseable security (ETF or emerging stock) excluded from formal stock PR."""
+
+    symbol: str
+    kind: str
+    name: str
+    exchange: str
+    listed_on: date | None
+    closes: Mapping[date, Fraction]
+    sector_ids: tuple[str, ...]
+    sector_names: Mapping[str, str]
+    market_cap: float | int | None = None
 
 
 class BundleSourceChangedError(ValueError):
@@ -33,9 +57,13 @@ _VENUE_LABELS = {
     "TPEx": "上櫃",
     "OTC": "上櫃",
     "TIB": "上市（創新板）",
+    "ESB": "興櫃",
+    "emerging": "興櫃",
     "XNAS": "Nasdaq",
     "XNYS": "NYSE",
     "XASE": "NYSE American",
+    "ARCX": "NYSE Arca",
+    "BATS": "Cboe BZX",
 }
 
 
@@ -89,18 +117,20 @@ def extract_tw_raw_ohlcv(
         pdir = Path(directory)
         if pdir.is_symlink() or not pdir.is_dir():
             continue
-        for path in sorted(pdir.glob("prices-*.json")):
+        for path in sorted((*pdir.glob("prices-*.json"), *pdir.glob("taiex-*.json"))):
             if path.name.endswith(".absence.json") or path.is_symlink():
                 continue
             outer = json.loads(path.read_text(encoding="utf-8"))
-            sym = _symbol_from_tw_record(path, str(outer.get("request_url") or ""))
-            if not sym:
-                continue
             payload = (
                 json.loads(base64.b64decode(outer["raw_base64"]).decode("utf-8"))
                 if isinstance(outer.get("raw_base64"), str)
                 else outer
             )
+            sym = _symbol_from_tw_record(path, str(outer.get("request_url") or ""))
+            if path.name.startswith("taiex-") or sym == "TAIEX" or (isinstance(payload, dict) and payload.get("symbol") == "IX0001"):
+                sym = "IX0001"
+            if not sym:
+                continue
             rows = payload.get("data") if isinstance(payload, dict) else None
             if not isinstance(rows, list):
                 continue
@@ -112,8 +142,8 @@ def extract_tw_raw_ohlcv(
                 if not isinstance(day, str):
                     continue
                 o = _valid_positive_float(item.get("open"))
-                h = _valid_positive_float(item.get("high"))
-                low_v = _valid_positive_float(item.get("low"))
+                h = _valid_positive_float(item.get("high", item.get("max")))
+                low_v = _valid_positive_float(item.get("low", item.get("min")))
                 c = _valid_positive_float(item.get("close"))
                 if o is None or h is None or low_v is None or c is None:
                     continue
@@ -166,13 +196,11 @@ def _round_price(value: float) -> str:
     return formatted or "0"
 
 
-def _build_symbol_candles_json(
-    market: Market,
-    symbol: str,
+def _build_prices_candles_json(
+    prices: Mapping[date, Fraction],
     allowed_sessions: set[date],
     raw_symbol_map: Mapping[str, tuple[float, float, float, float, float | None]],
 ) -> str:
-    prices = market.prices(symbol) or {}
     bars: list[list[object]] = []
     for day in sorted(prices):
         if day not in allowed_sessions:
@@ -201,6 +229,172 @@ def _build_symbol_candles_json(
         exact_low = str(prices[day] * Fraction(str(raw[2])) / Fraction(str(raw[3]))) if source_ohlcv else None
         bars.append([day_iso, _round_price(o), _round_price(high_clamped), _round_price(low_clamped), _round_price(adj_close), vol, source_ohlcv, exact_low, source_volume])
     return json.dumps(bars, ensure_ascii=False, separators=(",", ":"))
+
+
+def _build_symbol_candles_json(
+    market: Market,
+    symbol: str,
+    allowed_sessions: set[date],
+    raw_symbol_map: Mapping[str, tuple[float, float, float, float, float | None]],
+) -> str:
+    return _build_prices_candles_json(market.prices(symbol) or {}, allowed_sessions, raw_symbol_map)
+
+
+def _extra_ma_and_rs(
+    sm: Market,
+    sessions_slice: Sequence[Session],
+    benchmark_sym: str | None,
+    benchmark_prices: Mapping[date, Fraction] | None,
+    extra: ExtraInstrument,
+) -> tuple[MovingAverageColumns, RsLineHistory]:
+    session_dates = [s.date for s in sessions_slice]
+    session_set = set(session_dates)
+    session_close_map = {s.date: s.closed_at for s in sessions_slice}
+    valid_days = [d for d in session_dates if d in extra.closes and extra.closes[d] > 0]
+    first_session = session_dates[0]
+    if extra.listed_on is not None and extra.listed_on >= first_session:
+        snapped_listed = next((d for d in session_dates if d >= extra.listed_on), None)
+        effective_listed = snapped_listed
+        history_start = snapped_listed
+    else:
+        effective_listed = extra.listed_on
+        history_start = valid_days[0] if valid_days else None
+
+    inst_kind = "etf" if extra.kind == "etf" else "common_stock"
+    universe: list[Instrument] = [
+        Instrument(extra.symbol, inst_kind, effective_listed, history_start=history_start)
+    ]
+    series: list[PriceSeries] = [
+        PriceSeries(
+            extra.symbol,
+            sm.price_basis,
+            tuple(Bar(d, extra.closes[d], session_close_map[d]) for d in valid_days),
+        )
+    ]
+    bench_ok = bool(benchmark_sym and benchmark_prices)
+    if bench_ok and benchmark_sym != extra.symbol:
+        bench_days = [d for d in session_dates if d in benchmark_prices and benchmark_prices[d] > 0]
+        universe.append(
+            Instrument(benchmark_sym, "index", None, history_start=bench_days[0] if bench_days else None)
+        )
+        series.append(
+            PriceSeries(
+                benchmark_sym,
+                sm.price_basis,
+                tuple(Bar(d, benchmark_prices[d], session_close_map[d]) for d in bench_days),
+            )
+        )
+    elif bench_ok and benchmark_sym == extra.symbol:
+        bench_ok = False
+
+    temp_market = Market(
+        market=sm.market,
+        as_of=sm.as_of,
+        calendar_id=sm.calendar_id,
+        calendar_version=sm.calendar_version,
+        universe_id=sm.universe_id,
+        universe_version=sm.universe_version,
+        sessions=tuple(sessions_slice),
+        universe=tuple(universe),
+        series=tuple(series),
+        benchmark=benchmark_sym if bench_ok else None,
+        filters=sm.filters,
+        cutoff=sm.cutoff,
+        price_basis=sm.price_basis,
+        rule_version=sm.rule_version,
+    )
+    return moving_average_columns(temp_market, extra.symbol), rs_line_history(temp_market, extra.symbol)
+
+
+def _build_web_stock_record(
+    *,
+    m_code: str,
+    sym: str,
+    kind: str,
+    name: str,
+    exchange: str,
+    listed_on: date | None,
+    close_val: Fraction | None,
+    ma: MovingAverageColumns,
+    rs_line: RsLineHistory,
+    pr: int | None,
+    sample_pr: int | None,
+    sec_ids: Sequence[str],
+    sec_names_map: Mapping[str, str],
+    sessions_dates: Sequence[date],
+    stock_prices: Mapping[date, Fraction],
+    raw_symbol_map: Mapping[str, tuple[float, float, float, float, float | None]],
+    benchmark_prices: Mapping[date, Fraction] | None,
+    as_of: date,
+    info: Mapping[str, object],
+) -> tuple[tuple[object, ...], tuple[str, str, str, str]]:
+    indicators = compute_daily_indicators(
+        sessions_dates,
+        stock_prices,
+        raw_symbol_map,
+        benchmark_prices=benchmark_prices,
+        market_cap=info.get("market_cap"),
+    )
+    # Verification or authoritative history bounds own MA and RS eligibility;
+    # display rounding must never redefine a flag.
+    for period in (50, 150, 200):
+        average = getattr(ma, f"sma{period}")
+        indicators[f"price_above_sma{period}"] = None if close_val is None or average is None else close_val > average
+        indicators[f"distance_sma{period}"] = round(float((close_val / average - 1) * 100), 10) if close_val is not None and average else None
+    for left, right in ((50, 150), (50, 200), (150, 200)):
+        indicators[f"sma{left}_above_sma{right}"] = getattr(ma, f"above_{left}_{right}")
+    alignment = [indicators["price_above_sma50"], indicators["sma50_above_sma150"], indicators["sma150_above_sma200"]]
+    indicators["aligned"] = False if False in alignment else True if all(v is True for v in alignment) else None
+    indicators["rs_historical_high"] = rs_line.ever_new_high
+    indicators["rs_high_date"] = rs_line.latest_confirmed_date.isoformat() if rs_line.latest_confirmed_date else None
+    indicators["price_date"] = as_of.isoformat()
+    indicators["market_cap_as_of"] = info.get("market_cap_as_of") if indicators.get("market_cap") is not None else None
+    indicators["market_cap_is_current"] = None if indicators.get("market_cap") is None or not indicators["market_cap_as_of"] else indicators["market_cap_as_of"] == as_of.isoformat()
+    for key in ("market_cap_source", "market_cap_basis", "market_cap_currency", "issued_shares"):
+        indicators[key] = info.get(key) if indicators.get("market_cap") is not None else None
+    indicators["turnover_convention"] = "raw-close-times-volume-estimate"
+
+    sec_ids_list = [sid for sid in sec_ids if sid in sec_names_map]
+    sec_names_list = [sec_names_map[sid] for sid in sec_ids_list]
+    detail_row = (
+        m_code,
+        sym,
+        json.dumps(indicators, ensure_ascii=False, separators=(",", ":")),
+        json.dumps([sector_path(m_code, sid, sec_names_map[sid]) for sid in sec_ids_list], ensure_ascii=False, separators=(",", ":")),
+    )
+    aligned = (
+        close_val is not None
+        and ma.sma50 is not None
+        and ma.above_50_150 is True
+        and ma.above_150_200 is True
+        and close_val > ma.sma50
+    )
+    eff_pr = pr if pr is not None else sample_pr
+    rs_high = rs_line.ever_new_high is True
+    strong_match = bool(aligned and rs_high and eff_pr is not None and eff_pr > 80)
+    stock_row = (
+        m_code,
+        sym,
+        kind,
+        name,
+        exchange,
+        listed_on.isoformat() if listed_on else None,
+        round(float(close_val), 4) if close_val is not None else None,
+        round(float(ma.sma50), 4) if ma.sma50 is not None else None,
+        round(float(ma.sma150), 4) if ma.sma150 is not None else None,
+        round(float(ma.sma200), 4) if ma.sma200 is not None else None,
+        1 if aligned else 0,
+        pr,
+        sample_pr,
+        eff_pr,
+        1 if rs_high else 0,
+        rs_line.latest_confirmed_date.isoformat() if rs_line.latest_confirmed_date else None,
+        1 if strong_match else 0,
+        0,
+        json.dumps(sec_ids_list, ensure_ascii=False),
+        json.dumps(sec_names_list, ensure_ascii=False),
+    )
+    return stock_row, detail_row
 
 
 def _compute_all_sector_rows(
@@ -262,6 +456,7 @@ def export_web_bundle(
     summaries: Sequence[MarketSectorSummary],
     sample_prs: Mapping[str, Mapping[str, int]],
     raw_ohlcv_by_market: Mapping[str, Mapping[str, Mapping[str, tuple[float, float, float, float, float | None]]]] | None = None,
+    extra_instruments_by_market: Mapping[str, Sequence[ExtraInstrument]] | None = None,
     is_full_market_complete: bool = False,
 ) -> Path:
     """Write fast read-only SQLite bundle atomically with 0600 permissions."""
@@ -367,12 +562,25 @@ def export_web_bundle(
                 meta_rows.append((f"sessions_{m_code}", json.dumps([s.date.isoformat() for s in sessions_slice])))
                 meta_rows.append((f"session_closes_{m_code}", json.dumps({s.date.isoformat(): s.closed_at.isoformat() for s in sessions_slice})))
 
+                extras = list((extra_instruments_by_market or {}).get(m_code, ()))
+                extras_by_sym = {extra.symbol: extra for extra in extras}
                 summary = summary_by_mkt.get(m_code)
                 if summary is not None:
                     meta_rows.append((f"coverage_notes_{m_code}", json.dumps(list(summary.coverage_notes), ensure_ascii=False)))
                     meta_rows.append((f"classified_count_{m_code}", str(summary.classified_securities)))
                     meta_rows.append((f"eligible_count_{m_code}", str(summary.eligible_securities)))
                     sector_rows = _compute_all_sector_rows(vm, tax, spr, summary)
+                    existing_sids = {row[1] for row in sector_rows}
+                    extra_sector_counts: dict[str, tuple[str, int]] = {}
+                    for extra in extras:
+                        for sid in extra.sector_ids:
+                            if sid in existing_sids:
+                                continue
+                            sec_name = extra.sector_names.get(sid, sid)
+                            prev_name, prev_cnt = extra_sector_counts.get(sid, (sec_name, 0))
+                            extra_sector_counts[sid] = (prev_name, prev_cnt + 1)
+                    for sid, (sec_name, member_cnt) in sorted(extra_sector_counts.items()):
+                        sector_rows.append((m_code, sid, sec_name, 9999, member_cnt, 0, 0, 0.0, 0.0))
                     conn.executemany(
                         "INSERT INTO sectors VALUES (?,?,?,?,?,?,?,?,?)",
                         sector_rows,
@@ -381,16 +589,23 @@ def export_web_bundle(
                 stock_rows: list[tuple[object, ...]] = []
                 candle_rows: list[tuple[str, str, str]] = []
                 detail_rows: list[tuple[str, str, str, str]] = []
+                seen_candle_syms: set[str] = set()
+                seen_stock_syms: set[str] = set()
                 row_by_sym = {r.symbol: r for r in vm.rows}
                 benchmark_prices = sm.prices(vm.benchmark) if vm.benchmark else None
+                sessions_dates = [s.date for s in sessions_slice]
 
                 for inst in sm.universe:
                     sym = inst.symbol
                     is_bench = 1 if sym == vm.benchmark else 0
-                    candle_rows.append(
-                        (m_code, sym, _build_symbol_candles_json(sm, sym, session_dates, m_raw.get(sym, {})))
-                    )
+                    if sym not in seen_candle_syms:
+                        candle_rows.append(
+                            (m_code, sym, _build_symbol_candles_json(sm, sym, session_dates, m_raw.get(sym, {})))
+                        )
+                        seen_candle_syms.add(sym)
                     if is_bench:
+                        if sym in extras_by_sym:
+                            continue
                         bench_prices = sm.prices(sym) or {}
                         bench_close = float(bench_prices[vm.as_of]) if vm.as_of in bench_prices else None
                         stock_rows.append(
@@ -401,75 +616,74 @@ def export_web_bundle(
                                 None, None, None, 0, None, None, None, 0, None, 0, 1, "[]", "[]",
                             )
                         )
+                        seen_stock_syms.add(sym)
                         continue
                     vrow = row_by_sym.get(sym)
                     if vrow is None:
                         continue
                     info = m_meta.get(sym) or {}
-                    name = str(info.get("name") or "")
                     venue_raw = str(info.get("venue") or "")
-                    exchange = _VENUE_LABELS.get(venue_raw, venue_raw)
-                    sec_ids = list(tax.resolve_sectors(sym))
-                    sec_names = [tax.sector_names[sid] for sid in sec_ids if sid in tax.sector_names]
-                    indicators = compute_daily_indicators(
-                        [s.date for s in sessions_slice], sm.prices(sym) or {}, m_raw.get(sym, {}),
+                    stock_row, detail_row = _build_web_stock_record(
+                        m_code=m_code,
+                        sym=sym,
+                        kind=inst.kind,
+                        name=str(info.get("name") or ""),
+                        exchange=_VENUE_LABELS.get(venue_raw, venue_raw),
+                        listed_on=inst.listed_on,
+                        close_val=vrow.close,
+                        ma=vrow.moving_averages,
+                        rs_line=vrow.rs_line,
+                        pr=vrow.pr,
+                        sample_pr=spr.get(sym),
+                        sec_ids=list(tax.resolve_sectors(sym)),
+                        sec_names_map=tax.sector_names,
+                        sessions_dates=sessions_dates,
+                        stock_prices=sm.prices(sym) or {},
+                        raw_symbol_map=m_raw.get(sym, {}),
                         benchmark_prices=benchmark_prices,
-                        market_cap=info.get("market_cap"),
+                        as_of=vm.as_of,
+                        info=info,
                     )
-                    # Verification owns listing/coverage eligibility and exact MA
-                    # boundaries; display rounding must never redefine a flag.
-                    for period in (50, 150, 200):
-                        average = getattr(vrow.moving_averages, f"sma{period}")
-                        indicators[f"price_above_sma{period}"] = None if vrow.close is None or average is None else vrow.close > average
-                        indicators[f"distance_sma{period}"] = round(float((vrow.close / average - 1) * 100), 10) if vrow.close is not None and average else None
-                    for left, right in ((50, 150), (50, 200), (150, 200)):
-                        indicators[f"sma{left}_above_sma{right}"] = getattr(vrow.moving_averages, f"above_{left}_{right}")
-                    alignment = [indicators["price_above_sma50"], indicators["sma50_above_sma150"], indicators["sma150_above_sma200"]]
-                    indicators["aligned"] = False if False in alignment else True if all(v is True for v in alignment) else None
-                    indicators["rs_historical_high"] = vrow.rs_line.ever_new_high
-                    indicators["rs_high_date"] = vrow.rs_line.latest_confirmed_date.isoformat() if vrow.rs_line.latest_confirmed_date else None
-                    indicators["price_date"] = vm.as_of.isoformat()
-                    indicators["market_cap_as_of"] = info.get("market_cap_as_of") if indicators.get("market_cap") is not None else None
-                    indicators["market_cap_is_current"] = None if indicators.get("market_cap") is None or not indicators["market_cap_as_of"] else indicators["market_cap_as_of"] == vm.as_of.isoformat()
-                    for key in ("market_cap_source", "market_cap_basis", "market_cap_currency", "issued_shares"):
-                        indicators[key] = info.get(key) if indicators.get("market_cap") is not None else None
-                    indicators["turnover_convention"] = "raw-close-times-volume-estimate"
-                    detail_rows.append((m_code, sym, json.dumps(indicators, ensure_ascii=False, separators=(",", ":")), json.dumps([sector_path(m_code, sid, tax.sector_names[sid]) for sid in sec_ids], ensure_ascii=False, separators=(",", ":"))))
-                    ma = vrow.moving_averages
-                    aligned = (
-                        vrow.close is not None
-                        and ma.sma50 is not None
-                        and ma.above_50_150 is True
-                        and ma.above_150_200 is True
-                        and vrow.close > ma.sma50
-                    )
-                    eff_pr = vrow.pr if vrow.pr is not None else spr.get(sym)
-                    rs_high = vrow.rs_line.ever_new_high is True
-                    strong_match = bool(aligned and rs_high and eff_pr is not None and eff_pr > 80)
-                    stock_rows.append(
-                        (
-                            m_code,
-                            sym,
-                            inst.kind,
-                            name,
-                            exchange,
-                            inst.listed_on.isoformat() if inst.listed_on else None,
-                            round(float(vrow.close), 4) if vrow.close is not None else None,
-                            round(float(ma.sma50), 4) if ma.sma50 is not None else None,
-                            round(float(ma.sma150), 4) if ma.sma150 is not None else None,
-                            round(float(ma.sma200), 4) if ma.sma200 is not None else None,
-                            1 if aligned else 0,
-                            vrow.pr,
-                            spr.get(sym),
-                            eff_pr,
-                            1 if rs_high else 0,
-                            vrow.rs_line.latest_confirmed_date.isoformat() if vrow.rs_line.latest_confirmed_date else None,
-                            1 if strong_match else 0,
-                            0,
-                            json.dumps(sec_ids, ensure_ascii=False),
-                            json.dumps(sec_names, ensure_ascii=False),
+                    stock_rows.append(stock_row)
+                    detail_rows.append(detail_row)
+                    seen_stock_syms.add(sym)
+
+                for extra in extras:
+                    sym = extra.symbol
+                    if sym in seen_stock_syms:
+                        continue
+                    if sym not in seen_candle_syms:
+                        candle_rows.append(
+                            (m_code, sym, _build_prices_candles_json(extra.closes, session_dates, m_raw.get(sym, {})))
                         )
+                        seen_candle_syms.add(sym)
+                    ma, rs_line = _extra_ma_and_rs(sm, sessions_slice, vm.benchmark, benchmark_prices, extra)
+                    close_val = extra.closes.get(vm.as_of)
+                    info = {"market_cap": extra.market_cap} if extra.market_cap is not None else {}
+                    stock_row, detail_row = _build_web_stock_record(
+                        m_code=m_code,
+                        sym=sym,
+                        kind=extra.kind,
+                        name=extra.name,
+                        exchange=_VENUE_LABELS.get(extra.exchange, extra.exchange),
+                        listed_on=extra.listed_on,
+                        close_val=close_val,
+                        ma=ma,
+                        rs_line=rs_line,
+                        pr=None,
+                        sample_pr=None,
+                        sec_ids=extra.sector_ids,
+                        sec_names_map=extra.sector_names,
+                        sessions_dates=sessions_dates,
+                        stock_prices=extra.closes,
+                        raw_symbol_map=m_raw.get(sym, {}),
+                        benchmark_prices=benchmark_prices,
+                        as_of=vm.as_of,
+                        info=info,
                     )
+                    stock_rows.append(stock_row)
+                    detail_rows.append(detail_row)
+                    seen_stock_syms.add(sym)
                 conn.executemany(
                     "INSERT INTO stocks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     stock_rows,
@@ -569,7 +783,7 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
             for row in sector_rows
         ]
         stock_rows = conn.execute(
-            "SELECT symbol, name, exchange, close, sma50, sma150, sma200, aligned, pr, sample_pr, eff_pr, "
+            "SELECT kind, symbol, name, exchange, close, sma50, sma150, sma200, aligned, pr, sample_pr, eff_pr, "
             "rs_new_high, rs_high_date, strong_match, sector_ids_json, sector_names_json "
             "FROM stocks WHERE market = ? AND is_benchmark = 0 "
             "ORDER BY strong_match DESC, eff_pr DESC, symbol ASC",
@@ -577,22 +791,23 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
         ).fetchall()
         stocks = [
             {
-                "symbol": row[0],
-                "name": row[1],
-                "exchange": row[2],
-                "close": row[3],
-                "sma50": row[4],
-                "sma150": row[5],
-                "sma200": row[6],
-                "aligned": bool(row[7]),
-                "pr": row[8],
-                "sample_pr": row[9],
-                "eff_pr": row[10],
-                "rs_new_high": bool(row[11]),
-                "rs_high_date": row[12],
-                "strong_match": bool(row[13]),
-                "sector_ids": json.loads(row[14]),
-                "sector_names": json.loads(row[15]),
+                "kind": row[0],
+                "symbol": row[1],
+                "name": row[2],
+                "exchange": row[3],
+                "close": row[4],
+                "sma50": row[5],
+                "sma150": row[6],
+                "sma200": row[7],
+                "aligned": bool(row[8]),
+                "pr": row[9],
+                "sample_pr": row[10],
+                "eff_pr": row[11],
+                "rs_new_high": bool(row[12]),
+                "rs_high_date": row[13],
+                "strong_match": bool(row[14]),
+                "sector_ids": json.loads(row[15]),
+                "sector_names": json.loads(row[16]),
             }
             for row in stock_rows
         ]
@@ -806,7 +1021,22 @@ def load_bundle_swing_comparison(
         model = Market(market, date.fromisoformat(meta[f"as_of_{market}"]), "bundle-calendar", "1", "bundle-universe", "1", sessions, tuple(instruments), (), benchmark, Filters(None, ">", False, None), cutoff, meta["price_basis"], "ibd-custom-rs-v1")
         result = compare_swing_lows(model, lows, benchmark, first, second, left=left, right=right, radius=radius)
         result["source_id"] = meta["snapshot_id"]
-        result["matches"] = {row["symbol"]: row["matches"] for row in result["securities"]}
+        b_state = result["benchmark_state"]
+        matches = {}
+        for row in result["securities"]:
+            state = row["state"]
+            if b_state == "pass":
+                if state == "pass":
+                    matches[row["symbol"]] = True
+                elif state == "fail" or (state == "excluded" and "insufficient_listing_history" not in row.get("reason_codes", ())):
+                    matches[row["symbol"]] = False
+                else:
+                    matches[row["symbol"]] = None
+            elif b_state in ("not_swing_low", "benchmark_not_lower") and state in ("pass", "fail", "excluded"):
+                matches[row["symbol"]] = False
+            else:
+                matches[row["symbol"]] = None
+        result["matches"] = matches
         return result
     finally:
         conn.close()

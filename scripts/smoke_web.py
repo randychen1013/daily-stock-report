@@ -192,9 +192,21 @@ def main():
     assert len(chart_data["sessions"]) == 253
     assert request(friend, "/charts/US/data/?symbol=US_S3")[0] == 200
     assert "/login/" in request(session(), "/charts/US/data/")[1]
-    for module in ("chart.mjs", "chart-model.mjs"):
+    for module in ("chart.mjs", "chart-model.mjs", "chart-renderer.mjs", "screener.mjs"):
         with owner.open(base + "/static/webapp/" + module, timeout=15) as asset:
             assert asset.status == 200 and "javascript" in asset.headers["Content-Type"]
+    for client in (owner, friend):
+        code, _, screener_html = request(client, "/screener/?market=TW")
+        assert code == 200 and "screener-app" in screener_html and "upper-symbol" in screener_html
+        code, _, screener_json = request(client, "/screener/data/?market=TW")
+        screener_payload = json.loads(screener_json)
+        assert code == 200 and screener_payload["market"] == "TW" and screener_payload["stock_count"] > 0
+        assert {s["level"] for s in screener_payload["sectors"]} == {"major", "middle", "small"}
+        for level in ("major", "middle", "small"):
+            code, _, stats_html = request(client, f"/sectors/?market=TW&level={level}")
+            assert code == 200 and "強勢族群觀察" in stats_html
+    for protected in ("/screener/", "/screener/data/", "/screener/lows/", "/sectors/"):
+        assert "/login/" in request(session(), protected)[1]
     for client in (owner, friend):
         code, _, line_page = request(client, '/connections/line/')
         assert code == 200 and '我的 LINE 連結' in line_page and 'LINE 尚未設定' in line_page
@@ -230,7 +242,8 @@ def main():
                              "api_run_reuse", "api_foreign_run_403", "api_build_metadata",
                              "private_line_page", "line_form_csrf", "line_channel_disabled",
                              "anonymous_line_redirect", "line_callback_disabled_503",
-                             "private_line_api_v1", "line_api_csrf", "line_api_disabled_409"])
+                             "private_line_api_v1", "line_api_csrf", "line_api_disabled_409",
+                             "screener_and_sectors_pages"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

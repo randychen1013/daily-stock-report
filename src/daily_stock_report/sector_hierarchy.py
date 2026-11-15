@@ -5,25 +5,30 @@ the exchange supplied this three-level taxonomy. Unmatched leaves remain visible
 under an unclassified branch rather than receiving an invented industry label.
 """
 
+from fractions import Fraction
 import re
 
 HIERARCHY_VERSION = "sector-navigation-v1"
 
 _RULES = (
-    (r"memory|foundry|semi|power_semi|ai_compute|記憶體|半導體|晶圓|封裝|IC設計|功率元件", "technology", "科技", "semiconductors", "半導體"),
-    (r"thermal|servers|optical_net|comms|electronic|pcb|passive|connector|display|網通|散熱|電子|電腦|光電|電路板|伺服器|連接器", "technology", "科技", "hardware", "電子與硬體"),
+    (r"^tw_etf_listed\b|上市\s*ETF", "etf", "ETF / 指數型基金", "tw_etf_listed", "台股上市 ETF"),
+    (r"^tw_etf_otc\b|上櫃\s*ETF", "etf", "ETF / 指數型基金", "tw_etf_otc", "台股上櫃 ETF"),
+    (r"^(?:tw|us)_etf(?:_|\b)|\betf\b|指數股票型基金", "etf", "ETF / 指數型基金", "etf_funds", "指數與主題 ETF"),
+    (r"memory|foundry|semi|power_semi|pmic|osat|ai_compute|記憶體|半導體|晶圓|封裝|封測|導線架|IC設計|功率元件|電源管理IC", "technology", "科技", "semiconductors", "半導體"),
+    (r"fintech_ecom|finance|bank|fintech|bdc|spac|crypto|金融|銀行|證券|信貸|加密|空白支票", "financials", "金融", "finance", "金融與資本市場"),
+    (r"insurance|保險", "financials", "金融", "insurance", "保險"),
+    (r"ev_auto|auto_ev|aerospace|def|robot|industrial|precision|航太|軍工|工業|機械|汽車|車用|電動車|自動化|精密", "industrials", "工業", "manufacturing", "製造與工業設備"),
+    (r"business_services|商業服務|企業顧問", "industrials", "工業", "business_services", "商業與專業服務"),
+    (r"thermal|servers|optical_net|comms|electronic|pcb|passive|connector|display|xr_wearables|網通|散熱|電子|電腦|光電|電路板|伺服器|連接器|穿戴|感測", "technology", "科技", "hardware", "電子與硬體"),
     (r"software|saas|cyber|ai_cloud|軟體|資安|雲端|數據", "technology", "科技", "software", "軟體與數位服務"),
     (r"telecom|電信", "communication", "通訊服務", "telecom", "電信通訊"),
     (r"bio|pharma|生技|製藥|新藥", "healthcare", "醫療保健", "biopharma", "生技製藥"),
     (r"medtech|healthcare|醫療|醫保|生命科學", "healthcare", "醫療保健", "medical", "醫療設備與服務"),
-    (r"insurance|保險", "financials", "金融", "insurance", "保險"),
-    (r"finance|bank|fintech|bdc|spac|crypto|金融|銀行|證券|信貸|加密|空白支票", "financials", "金融", "finance", "金融與資本市場"),
     (r"reit|real_estate|不動產|建材|營造|construction", "real_estate", "不動產與建設", "property", "不動產與建築"),
     (r"clean_energy|green|solar|綠能|太陽能|儲能", "energy", "能源與公用事業", "clean_energy", "綠能與儲能"),
-    (r"oil_gas|utilities|power_infra|天然氣|石油|電力|公用|油電", "energy", "能源與公用事業", "power_energy", "能源與電力"),
+    (r"oil_gas|utilities|power_infra|grid|天然氣|石油|電力|電網|重電|公用|油電", "energy", "能源與公用事業", "power_energy", "能源與電力"),
     (r"steel|metal|mining|chem|plastic|paper|金屬|礦業|鋼鐵|化工|塑化|造紙|材料", "materials", "原物料", "materials", "金屬與材料"),
     (r"shipping|logistic|航運|物流|倉儲", "industrials", "工業", "transport", "運輸物流"),
-    (r"aerospace|def|robot|industrial|precision|auto|ev_|航太|軍工|工業|機械|汽車|車用|電動車|自動化|精密", "industrials", "工業", "manufacturing", "製造與工業設備"),
     (r"food|beverage|agri|食品|飲料|農業|農林", "consumer", "民生與消費", "staples", "民生消費"),
     (r"retail|apparel|media|education|hospitality|textile|cultural|ecom|零售|服飾|紡織|百貨|文創|休閒|教育|觀光|娛樂", "consumer", "民生與消費", "discretionary", "消費與服務"),
 )
@@ -69,15 +74,21 @@ def enrich_hierarchy(market: str, stocks: list[dict], leaf_sectors: list[dict]) 
                 memberships.setdefault(node_id, {})[stock["symbol"]] = stock
                 all_ids.add(node_id)
         stock["sector_ids"] = sorted(all_ids)
+    exact_keys = {}
     for node_id, node in nodes.items():
         rows = list(memberships[node_id].values())
         eligible = [r for r in rows if r.get("eff_pr") is not None]
         strong = [r for r in eligible if r["eff_pr"] > 80 and r.get("aligned") is True]
-        average = sum(r["eff_pr"] for r in eligible) / len(eligible) if eligible else None
-        ratio = len(strong) / len(eligible) if eligible else None
-        node.update(member_count=len(rows), active_count=len(eligible), eligible_count=len(eligible), strong_count=len(strong), screened_strong_count=sum(bool(r.get("strong_match")) for r in rows), avg_pr=round(average, 1) if average is not None else None, strong_ratio=round(ratio, 6) if ratio is not None else None, composite_score=round(0.5 * (ratio * 100) + 0.5 * average, 1) if eligible else None, rank=None, partial_coverage=len(eligible) != len(rows))
+        avg_frac = Fraction(sum(int(r["eff_pr"]) for r in eligible), len(eligible)) if eligible else None
+        ratio_frac = Fraction(len(strong), len(eligible)) if eligible else None
+        comp_frac = (Fraction(1, 2) * (ratio_frac * 100) + Fraction(1, 2) * avg_frac) if eligible else None
+        exact_keys[node_id] = (comp_frac, ratio_frac, avg_frac)
+        node.update(member_count=len(rows), active_count=len(eligible), eligible_count=len(eligible), strong_count=len(strong), screened_strong_count=sum(bool(r.get("strong_match")) for r in rows), avg_pr=round(float(avg_frac), 1) if avg_frac is not None else None, strong_ratio=round(float(ratio_frac), 6) if ratio_frac is not None else None, composite_score=round(float(comp_frac), 1) if comp_frac is not None else None, rank=None, partial_coverage=len(eligible) != len(rows))
     for level in ("major", "middle", "small"):
-        ranked = sorted((node for node in nodes.values() if node["level"] == level and node["active_count"] >= 5), key=lambda n: (-n["composite_score"], -n["avg_pr"], n["sector_id"]))
+        ranked = sorted(
+            (node for node in nodes.values() if node["level"] == level and node["active_count"] >= 5 and "unclassified" not in node["sector_id"]),
+            key=lambda n: (-exact_keys[n["sector_id"]][0], -exact_keys[n["sector_id"]][1], -exact_keys[n["sector_id"]][2], -n["active_count"], n["name"], n["sector_id"]),
+        )
         for rank, node in enumerate(ranked, 1):
             node["rank"] = rank
     for stock in stocks:

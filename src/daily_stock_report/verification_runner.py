@@ -12,6 +12,12 @@ from pathlib import Path
 import tempfile
 
 from .market_data.acquisition_io import load_private, save_private_json, strict_json
+from .market_data.extras import (
+    load_tw_extras,
+    load_us_etf_extras,
+    resolve_tw_extras_dir,
+    resolve_us_etf_metadata_dirs,
+)
 from .market_data.sector_taxonomy import build_tw_sector_taxonomy, build_us_sector_taxonomy
 from .market_data.tw_verification_snapshot import load_tw_verification_snapshot
 from .market_data.us_verification_snapshot import load_us_verification_snapshot
@@ -19,6 +25,7 @@ from .models import Market, Snapshot
 from .market_cap import tw_market_cap_metadata
 from .notifications.gmail_delivery import load_delivery_credentials, send_gmail_report
 from .notifications.gmail_oauth import GMAIL_OAUTH_AUTH_MODE, GmailOAuthCredentials, validate_email_addr
+from .sector_hierarchy import HIERARCHY_VERSION
 from .sectors import (
     MarketSectorSummary,
     SectorTaxonomy,
@@ -26,6 +33,7 @@ from .sectors import (
     rank_market_sectors,
     sector_summary_to_dict,
 )
+from .technical_indicators import INDICATOR_VERSION
 from .verification import VerificationExport, VerificationMarket, VerificationSecurity, build_verification_export
 from .verification_mvp import sample_rankings
 from .web_bundle import (
@@ -240,7 +248,9 @@ def run_daily_verification(
     tw_prices_dir: str | Path,
     tw_supplement_dir: str | Path | None = None,
     tw_events_dir: str | Path | None = None,
+    tw_extras_dir: str | Path | None = None,
     us_dir: str | Path,
+    us_etf_dir: str | Path | None = None,
     output_dir: str | Path,
     gmail_credentials: str | Path | None = None,
     recipient_email: str | None = None,
@@ -251,7 +261,9 @@ def run_daily_verification(
     tw_prices = Path(tw_prices_dir)
     tw_supp = Path(tw_supplement_dir) if tw_supplement_dir is not None else None
     tw_events = Path(tw_events_dir) if tw_events_dir is not None else None
+    tw_extras = resolve_tw_extras_dir(tw_src, tw_extras_dir)
     us_path = Path(us_dir)
+    us_etf_dirs = resolve_us_etf_metadata_dirs(us_path, us_etf_dir)
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True, mode=0o700)
 
@@ -279,7 +291,7 @@ def run_daily_verification(
     twse_companies = _load_optional_company_rows(tw_src / "twse-companies.json")
     tpex_companies = _load_optional_company_rows(tw_src / "tpex-companies.json")
     raw_ohlcv = {
-        "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp),
+        "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp, tw_src, tw_extras),
         "US": extract_us_raw_ohlcv(us_path),
     }
     for symbol, values in tw_market_cap_metadata(twse_companies, tpex_companies,
@@ -307,9 +319,14 @@ def run_daily_verification(
     taxonomies = {"TW": tw_tax, "US": us_tax}
     source_quality = _daily_source_quality(tw_src, us_path)
 
+    ohlcv_digest = hashlib.sha256(
+        json.dumps(raw_ohlcv, sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode()
+    ).hexdigest()
     identity_data = {'source': combined_snapshot.snapshot_id, 'metadata': metadata,
                      'taxonomies': {code: asdict(taxonomy) for code, taxonomy in taxonomies.items()},
-                     'daily_source_quality': source_quality, 'daily_generation_version': '2'}
+                     'daily_source_quality': source_quality, 'raw_ohlcv_sha256': ohlcv_digest,
+                     'indicator_version': INDICATOR_VERSION, 'hierarchy_version': HIERARCHY_VERSION,
+                     'daily_generation_version': '2'}
     result_digest = hashlib.sha256(json.dumps(identity_data, sort_keys=True, ensure_ascii=True,
                                               separators=(',', ':')).encode()).hexdigest()[:20]
     content_id = combined_snapshot.snapshot_id.rsplit('-', 1)[0] + '-' + result_digest
@@ -377,6 +394,27 @@ def run_daily_verification(
     summary_path = out_path / "daily-summary.json"
     save_private_json(summary_path, summary_payload, replace=True)
 
+    snap_by_market = {m.market: m for m in combined_snapshot.markets}
+    tw_sessions = [s.date for s in snap_by_market["TW"].sessions[-1000:]]
+    us_sessions = [s.date for s in snap_by_market["US"].sessions[-1000:]]
+    extra_instruments = {
+        "TW": load_tw_extras(
+            tw_src,
+            tw_extras,
+            tw_sessions,
+            raw_ohlcv["TW"],
+            existing_symbols={r.symbol for r in tw_market.rows},
+            events_dir=tw_events,
+        ),
+        "US": load_us_etf_extras(
+            us_path,
+            us_sessions,
+            raw_ohlcv["US"],
+            existing_symbols={r.symbol for r in us_market.rows},
+            extra_metadata_dirs=us_etf_dirs,
+        ),
+    }
+
     web_bundle_path = export_web_bundle(
         out_path / WEB_BUNDLE_FILENAME,
         snapshot=combined_snapshot,
@@ -386,6 +424,7 @@ def run_daily_verification(
         summaries=summaries,
         sample_prs=sample_prs,
         raw_ohlcv_by_market=raw_ohlcv,
+        extra_instruments_by_market=extra_instruments,
         is_full_market_complete=is_full_complete,
     )
 
@@ -478,7 +517,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--tw-prices-dir", required=True, type=Path)
     parser.add_argument("--tw-supplement-dir", type=Path)
     parser.add_argument("--tw-events-dir", type=Path)
+    parser.add_argument("--tw-extras-dir", type=Path)
     parser.add_argument("--us-dir", required=True, type=Path)
+    parser.add_argument("--us-etf-dir", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--gmail-credentials", type=Path)
     parser.add_argument("--recipient")
@@ -504,7 +545,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             tw_prices_dir=args.tw_prices_dir,
             tw_supplement_dir=args.tw_supplement_dir,
             tw_events_dir=args.tw_events_dir,
+            tw_extras_dir=args.tw_extras_dir,
             us_dir=args.us_dir,
+            us_etf_dir=args.us_etf_dir,
             output_dir=args.output_dir,
             gmail_credentials=args.gmail_credentials,
             recipient_email=args.recipient,

@@ -1,0 +1,686 @@
+"""Private caching and loading for non-stock browseable securities (ETFs and TW emerging stocks).
+
+These instruments are presented in the screener and chart workspace without altering
+formal equity PR rankings or equity sector-strength denominators.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence, Set as AbstractSet
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from fractions import Fraction
+import fcntl
+import json
+import os
+from pathlib import Path
+import time
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+from ..web_bundle import ExtraInstrument
+from .acquisition_io import (
+    ProviderHTTPError,
+    RawClient,
+    cache_response,
+    load_private,
+    save_private_json,
+    strict_json,
+)
+from .sector_taxonomy import TW_EXCHANGE_INDUSTRIES, build_tw_sector_taxonomy
+from .us_verification_fetch import ORIGIN, TICKER_PATH
+
+US_ETF_EXCHANGES: dict[str, tuple[str, str]] = {
+    "XNAS": ("us_etf_nasdaq", "Nasdaq ETF"),
+    "XNYS": ("us_etf_nyse", "NYSE ETF"),
+    "ARCX": ("us_etf_arca", "NYSE Arca ETF"),
+    "BATS": ("us_etf_bats", "Cboe BZX ETF"),
+    "XASE": ("us_etf_amex", "NYSE American ETF"),
+}
+
+DEFAULT_PRIORITY_TW_ETFS: tuple[str, ...] = (
+    "0050", "0056", "00878", "00919", "006208", "00713", "00929", "00940",
+    "00631L", "00632R", "00679B", "00687B", "00830", "00757", "00881", "00891",
+    "00900", "0051", "0052", "00662", "00733", "00935", "00939",
+)
+DEFAULT_PRIORITY_EMERGING: tuple[str, ...] = ("7924",)
+
+_TW_INDUSTRY_NAME_TO_CODE = {
+    **{name: code for code, name in TW_EXCHANGE_INDUSTRIES.items()},
+    "其他": "20",
+    "其他產業": "20",
+    "農業科技": "33",
+    "貿易百貨": "18",
+    "金融業": "17",
+    "觀光事業": "16",
+}
+
+
+def _private_dir(path: str | Path) -> Path:
+    target = Path(path)
+    if target.is_symlink():
+        raise ValueError("Private cache directory must not be a symlink")
+    target.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if target.stat().st_uid != os.getuid() or target.stat().st_mode & 0o077:
+        raise ValueError("Private cache directory must remain user-private")
+    return target
+
+
+@contextmanager
+def _extras_lock(directory: Path):
+    fd = os.open(directory / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError("Extras acquisition is already running") from None
+        yield
+
+
+def _decode_cached_payload(path: Path) -> dict | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    record = strict_json(load_private(path))
+    if not isinstance(record, dict):
+        return None
+    if isinstance(record.get("raw_base64"), str):
+        import base64
+
+        payload = strict_json(base64.b64decode(record["raw_base64"]))
+        return payload if isinstance(payload, dict) else None
+    return record
+
+
+def _next_us_etf_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    try:
+        if not isinstance(value, str) or any(ord(c) < 33 for c in value):
+            raise ValueError
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc not in ("api.massive.com", "api.polygon.io")
+            or parsed.path != TICKER_PATH
+            or parsed.fragment
+        ):
+            raise ValueError
+        pairs = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=True)
+        allowed = {"cursor", "limit", "market", "active", "type", "date", "sort", "order", "locale"}
+        params = dict(pairs)
+        if (
+            len(params) != len(pairs)
+            or set(params) - allowed
+            or not params.get("cursor")
+            or any(not val for _, val in pairs)
+        ):
+            raise ValueError
+        return ORIGIN + TICKER_PATH + "?" + urlencode(pairs)
+    except (TypeError, ValueError):
+        raise ValueError("Invalid US ETF pagination URL") from None
+
+
+def _validate_us_etf_page(payload: object) -> None:
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        raise ValueError("Invalid US ETF reference response")
+    _next_us_etf_url(payload.get("next_url"))
+
+
+def fetch_us_etf_metadata(
+    destination: str | Path,
+    key: str,
+    *,
+    as_of: str | None = None,
+    transport=None,
+    sleep=time.sleep,
+    clock=time.time,
+) -> list[Path]:
+    """Fetch paginated active US ETF reference records across all US exchanges."""
+    dest = _private_dir(destination)
+    params: dict[str, str] = {
+        "type": "ETF",
+        "market": "stocks",
+        "locale": "us",
+        "active": "true",
+        "limit": "1000",
+        "sort": "ticker",
+        "order": "asc",
+    }
+    if as_of:
+        params["date"] = as_of
+    next_url: str | None = ORIGIN + TICKER_PATH + "?" + urlencode(params)
+    pages: list[Path] = []
+    with _extras_lock(dest):
+        client = RawClient(dest, key, transport, sleep, clock, provider="Massive")
+        while next_url is not None:
+            filename = f"tickers-etf-{len(pages):03d}.json"
+            payload = cache_response(client, filename, next_url, _validate_us_etf_page)
+            pages.append(dest / filename)
+            next_url = _next_us_etf_url(payload.get("next_url"))
+        save_private_json(
+            dest / "etf-manifest.json",
+            {
+                "schema": "us-etf-metadata-v1",
+                "as_of": as_of,
+                "pages": len(pages),
+                "completed": True,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            },
+            replace=True,
+        )
+    return pages
+
+
+def _candidate_us_metadata_dirs(us_dir: Path, extra_metadata_dirs: Sequence[str | Path]) -> list[Path]:
+    dirs: list[Path] = []
+    for candidate in (*extra_metadata_dirs, us_dir):
+        cpath = Path(candidate)
+        if cpath.is_dir() and not cpath.is_symlink() and cpath not in dirs:
+            dirs.append(cpath)
+    meta_ptr = us_dir / "metadata-source.json"
+    if meta_ptr.is_file() and not meta_ptr.is_symlink():
+        ptr = strict_json(load_private(meta_ptr))
+        if isinstance(ptr, dict) and isinstance(ptr.get("directory"), str):
+            pdir = Path(ptr["directory"])
+            if pdir.is_dir() and not pdir.is_symlink() and pdir not in dirs:
+                dirs.append(pdir)
+    return dirs
+
+
+def load_us_etf_extras(
+    us_dir: str | Path,
+    sessions: Sequence[date],
+    raw_ohlcv_us: Mapping[str, Mapping[str, tuple[float, float, float, float, float | None]]],
+    *,
+    existing_symbols: AbstractSet[str] = frozenset(),
+    extra_metadata_dirs: Sequence[str | Path] = (),
+) -> list[ExtraInstrument]:
+    """Load US ETF metadata paired with cached grouped daily OHLCV closes."""
+    if not sessions:
+        return []
+    session_isos = {d: d.isoformat() for d in sessions}
+    first_session = sessions[0]
+    etf_records: dict[str, dict] = {}
+    for mdir in _candidate_us_metadata_dirs(Path(us_dir), extra_metadata_dirs):
+        for pattern in ("tickers-etf-*.json", "tickers-*.json"):
+            for path in sorted(mdir.glob(pattern)):
+                payload = _decode_cached_payload(path)
+                results = payload.get("results") if isinstance(payload, dict) else None
+                if not isinstance(results, list):
+                    continue
+                for row in results:
+                    if not isinstance(row, dict) or row.get("type") != "ETF" or row.get("active") is False:
+                        continue
+                    sym = str(row.get("ticker") or "").strip()
+                    if sym and sym not in etf_records:
+                        etf_records[sym] = row
+
+    extras: list[ExtraInstrument] = []
+    for sym in sorted(etf_records):
+        if sym in existing_symbols:
+            continue
+        sym_raw = raw_ohlcv_us.get(sym)
+        if not sym_raw:
+            continue
+        closes: dict[date, Fraction] = {}
+        for day, iso in session_isos.items():
+            bar = sym_raw.get(iso)
+            if bar is not None:
+                closes[day] = Fraction(str(bar[3]))
+        if not closes:
+            continue
+        first_bar = min(closes)
+        listed_on = first_bar if first_bar > first_session else None
+        row = etf_records[sym]
+        ex_code = str(row.get("primary_exchange") or "")
+        sec_id, sec_name = US_ETF_EXCHANGES.get(ex_code, ("us_etf_other", "其他美股 ETF"))
+        extras.append(
+            ExtraInstrument(
+                symbol=sym,
+                kind="etf",
+                name=str(row.get("name") or sym),
+                exchange=ex_code,
+                listed_on=listed_on,
+                closes=closes,
+                sector_ids=(sec_id,),
+                sector_names={sec_id: sec_name},
+            )
+        )
+    return extras
+
+
+def _latest_stock_info_by_symbol(tw_source_dir: Path) -> tuple[str, dict[str, dict]]:
+    plan_path = tw_source_dir / "plan.json"
+    plan = strict_json(load_private(plan_path)) if plan_path.is_file() else {}
+    as_of = str(plan.get("as_of") or "")
+    info_path = tw_source_dir / "stock-info.json"
+    if not info_path.is_file() or info_path.is_symlink():
+        return as_of, {}
+    raw = strict_json(load_private(info_path))
+    rows = raw.get("data") if isinstance(raw, dict) else None
+    if not isinstance(rows, list):
+        return as_of, {}
+    latest: dict[str, dict] = {}
+    max_date = ""
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        sym = str(row.get("stock_id") or "").strip()
+        day = str(row.get("date") or "")
+        if not sym or not day:
+            continue
+        if day > max_date:
+            max_date = day
+        prev = latest.get(sym)
+        if prev is None or day >= str(prev.get("date") or ""):
+            latest[sym] = row
+    active_day = as_of if as_of and any(str(r.get("date") or "") == as_of for r in latest.values()) else max_date
+    return active_day, {sym: row for sym, row in latest.items() if str(row.get("date") or "") == active_day}
+
+
+def _load_esb_company_index(events_dir: Path | None) -> dict[str, dict]:
+    if events_dir is None or events_dir.is_symlink() or not events_dir.is_dir():
+        return {}
+    esb_file = events_dir / "tpex_esb_companies.json"
+    if not esb_file.is_file() or esb_file.is_symlink():
+        return {}
+    rows = strict_json(esb_file.read_bytes())
+    if not isinstance(rows, list):
+        return {}
+    out: dict[str, dict] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("SecuritiesCompanyCode") or "").strip()
+        if code:
+            out[code] = row
+    return out
+
+
+def _parse_yyyymmdd(value: object) -> date | None:
+    text = str(value or "").strip()
+    if len(text) == 8 and text.isdigit():
+        try:
+            return date(int(text[:4]), int(text[4:6]), int(text[6:8]))
+        except ValueError:
+            return None
+    return None
+
+
+def _tw_etf_priority_key(sym: str, row: Mapping[str, object]) -> tuple[int, int, str]:
+    if sym in DEFAULT_PRIORITY_TW_ETFS:
+        return (0, DEFAULT_PRIORITY_TW_ETFS.index(sym), sym)
+    is_bond = 1 if sym.endswith(("B", "R", "L", "U")) else 0
+    is_otc = 1 if row.get("type") == "tpex" else 0
+    return (1 + is_bond * 2 + is_otc, 0, sym)
+
+
+def discover_tw_extra_targets(
+    tw_source_dir: str | Path,
+    *,
+    events_dir: str | Path | None = None,
+    include_etfs: bool = True,
+    include_emerging: bool = True,
+    emerging_symbols: Sequence[str] | None = DEFAULT_PRIORITY_EMERGING,
+) -> dict[str, dict]:
+    """Return ordered metadata targets keyed by symbol for TW ETFs and ESB stocks."""
+    src_dir = Path(tw_source_dir)
+    ev_dir = Path(events_dir) if events_dir is not None else None
+    _, active_rows = _latest_stock_info_by_symbol(src_dir)
+    esb_index = _load_esb_company_index(ev_dir)
+    allowed_emerging = set(emerging_symbols) if emerging_symbols is not None else None
+
+    targets: dict[str, dict] = {}
+    if include_emerging:
+        emerging_candidates: list[tuple[int, str, dict]] = []
+        for sym, row in active_rows.items():
+            if row.get("type") != "emerging":
+                continue
+            if allowed_emerging is not None and sym not in allowed_emerging:
+                continue
+            prio = (
+                DEFAULT_PRIORITY_EMERGING.index(sym)
+                if sym in DEFAULT_PRIORITY_EMERGING
+                else len(DEFAULT_PRIORITY_EMERGING)
+            )
+            esb_row = esb_index.get(sym) or {}
+            emerging_candidates.append(
+                (
+                    prio,
+                    sym,
+                    {
+                        "symbol": sym,
+                        "kind": "emerging",
+                        "name": str(row.get("stock_name") or esb_row.get("CompanyAbbreviation") or sym),
+                        "exchange": "ESB",
+                        "industry_category": str(row.get("industry_category") or ""),
+                        "industry_code": str(esb_row.get("SecuritiesIndustryCode") or "").strip(),
+                        "listed_on": _parse_yyyymmdd(esb_row.get("DateOfListing")),
+                        "esb_row": esb_row,
+                    },
+                )
+            )
+        emerging_candidates.sort(key=lambda item: (item[0], item[1]))
+        for _, sym, record in emerging_candidates:
+            targets[sym] = record
+
+    if include_etfs:
+        etf_candidates: list[tuple[tuple[int, int, str], dict]] = []
+        for sym, row in active_rows.items():
+            cat = str(row.get("industry_category") or "")
+            if row.get("type") not in ("twse", "tpex") or cat not in ("ETF", "上櫃ETF"):
+                continue
+            venue = "TPEx" if row.get("type") == "tpex" else "TWSE"
+            etf_candidates.append(
+                (
+                    _tw_etf_priority_key(sym, row),
+                    {
+                        "symbol": sym,
+                        "kind": "etf",
+                        "name": str(row.get("stock_name") or sym),
+                        "exchange": venue,
+                        "industry_category": cat,
+                        "industry_code": "",
+                        "listed_on": None,
+                        "esb_row": {},
+                    },
+                )
+            )
+        etf_candidates.sort(key=lambda item: item[0])
+        for _, record in etf_candidates:
+            targets[record["symbol"]] = record
+    return targets
+
+
+def _date_chunks(start: date, end: date, *, max_span_days: int) -> list[tuple[date, date]]:
+    chunks: list[tuple[date, date]] = []
+    cur = start
+    while cur <= end:
+        chunk_end = min(end, cur + timedelta(days=max_span_days))
+        chunks.append((cur, chunk_end))
+        cur = chunk_end + timedelta(days=1)
+    return chunks
+
+
+def _validate_fugle_candles(payload: object, expected_symbol: str, start: date, end: date) -> None:
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise ValueError("Invalid Fugle candle payload")
+    sym = payload.get("symbol")
+    if sym is not None and sym != expected_symbol:
+        raise ValueError("Mismatched Fugle symbol")
+    prev: date | None = None
+    for bar in payload["data"]:
+        if not isinstance(bar, dict):
+            raise ValueError("Invalid Fugle bar")
+        day = date.fromisoformat(str(bar["date"]))
+        if not start <= day <= end or (prev is not None and day <= prev):
+            raise ValueError("Invalid Fugle bar date ordering")
+        prev = day
+
+
+def _fugle_candles_url(symbol: str, start: date, end: date) -> str:
+    return f"https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/{symbol}?" + urlencode(
+        {
+            "from": start.isoformat(),
+            "to": end.isoformat(),
+            "timeframe": "D",
+            "adjusted": "false",
+            "sort": "asc",
+            "fields": "open,high,low,close,volume,change",
+        }
+    )
+
+
+def fetch_tw_extras(
+    destination: str | Path,
+    tw_source_dir: str | Path,
+    key: str,
+    *,
+    events_dir: str | Path | None = None,
+    include_taiex: bool = True,
+    include_etfs: bool = True,
+    include_emerging: bool = True,
+    emerging_symbols: Sequence[str] | None = DEFAULT_PRIORITY_EMERGING,
+    max_requests: int | None = None,
+    transport=None,
+    sleep=time.sleep,
+    clock=time.time,
+) -> dict[str, object]:
+    """Fetch resumable TW extra OHLCV/volume caches (IX0001 OHLCV, ETFs, priority ESB)."""
+    src_dir = Path(tw_source_dir)
+    plan = strict_json(load_private(src_dir / "plan.json"))
+    cal = plan["calendar"]
+    start_date = date.fromisoformat(cal[0])
+    end_date = date.fromisoformat(plan["as_of"])
+
+    requests_list: list[tuple[str, str, str, date, date]] = []
+    if include_taiex:
+        for idx, (c_start, c_end) in enumerate(_date_chunks(start_date, end_date, max_span_days=299)):
+            label = ("taiex-first.json", "taiex-second.json")[idx] if idx < 2 else f"taiex-part-{idx:04d}.json"
+            requests_list.append((label, "IX0001", _fugle_candles_url("IX0001", c_start, c_end), c_start, c_end))
+
+    targets = discover_tw_extra_targets(
+        src_dir,
+        events_dir=events_dir,
+        include_etfs=include_etfs,
+        include_emerging=include_emerging,
+        emerging_symbols=emerging_symbols,
+    )
+    candle_chunks = _date_chunks(start_date, end_date, max_span_days=364)
+    for sym, _info in targets.items():
+        for idx, (c_start, c_end) in enumerate(candle_chunks):
+            fname = f"prices-{sym}-{idx:02d}.json"
+            requests_list.append((fname, sym, _fugle_candles_url(sym, c_start, c_end), c_start, c_end))
+
+    dest = _private_dir(destination)
+    completed = 0
+    absent = 0
+    new_requests = 0
+    status_name = "complete"
+    with _extras_lock(dest):
+        client = RawClient(dest, key, transport, sleep, clock, provider="Fugle")
+        for fname, sym, url, c_start, c_end in requests_list:
+            path = dest / fname
+            abs_path = path.with_suffix(".absence.json")
+            if abs_path.exists():
+                proof = strict_json(load_private(abs_path))
+                if proof.get("request_url") != url or proof.get("http_status") != 404:
+                    raise ValueError(f"Conflicting absence evidence for {fname}")
+                absent += 1
+                completed += 1
+                continue
+            existing = path.exists()
+            if not existing and max_requests is not None and new_requests >= max_requests:
+                status_name = "checkpoint_incomplete"
+                break
+            try:
+                cache_response(
+                    client,
+                    fname,
+                    url,
+                    lambda payload, s=sym, a=c_start, b=c_end: _validate_fugle_candles(payload, s, a, b),
+                )
+            except ProviderHTTPError as exc:
+                if exc.status_code != 404:
+                    raise
+                save_private_json(
+                    abs_path,
+                    {
+                        "request_url": url,
+                        "http_status": 404,
+                        "observed_at": datetime.fromtimestamp(clock(), timezone.utc).isoformat(),
+                    },
+                )
+                absent += 1
+            if not existing:
+                new_requests += 1
+            completed += 1
+        manifest = {
+            "schema": "tw-extras-manifest-v1",
+            "as_of": plan["as_of"],
+            "status": status_name,
+            "requested_requests": len(requests_list),
+            "completed_requests": completed,
+            "absent_requests": absent,
+            "target_symbols": len(targets),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        save_private_json(dest / "extras-manifest.json", manifest, replace=True)
+    return manifest
+
+
+def load_tw_extras(
+    tw_source_dir: str | Path,
+    tw_extras_dir: str | Path | None,
+    sessions: Sequence[date],
+    raw_ohlcv_tw: Mapping[str, Mapping[str, tuple[float, float, float, float, float | None]]],
+    *,
+    existing_symbols: AbstractSet[str] = frozenset(),
+    events_dir: str | Path | None = None,
+    emerging_symbols: Sequence[str] | None = None,
+) -> list[ExtraInstrument]:
+    """Build ExtraInstrument records for cached TW ETFs and TW emerging-board stocks."""
+    if not sessions or tw_extras_dir is None:
+        return []
+    ex_dir = Path(tw_extras_dir)
+    if ex_dir.is_symlink() or not ex_dir.is_dir():
+        return []
+
+    src_dir = Path(tw_source_dir)
+    ev_dir = Path(events_dir) if events_dir is not None else None
+    targets = discover_tw_extra_targets(
+        src_dir,
+        events_dir=ev_dir,
+        include_etfs=True,
+        include_emerging=True,
+        emerging_symbols=emerging_symbols,
+    )
+    esb_symbols = [
+        sym for sym, info in targets.items() if info["kind"] == "emerging" and sym not in existing_symbols
+    ]
+    esb_companies = [info["esb_row"] for sym in esb_symbols if (info := targets[sym]).get("esb_row")]
+    esb_tax = (
+        build_tw_sector_taxonomy(
+            universe_symbols=esb_symbols,
+            ic_pages_dir=(ev_dir / "ic_pages") if ev_dir is not None else (src_dir / "__missing_ic_pages__"),
+            tpex_companies=esb_companies,
+        )
+        if esb_symbols
+        else None
+    )
+
+    session_isos = {d: d.isoformat() for d in sessions}
+    first_session = sessions[0]
+    extras: list[ExtraInstrument] = []
+    for sym, info in targets.items():
+        if sym in existing_symbols:
+            continue
+        sym_raw = raw_ohlcv_tw.get(sym)
+        if not sym_raw:
+            continue
+        closes: dict[date, Fraction] = {}
+        for day, iso in session_isos.items():
+            bar = sym_raw.get(iso)
+            if bar is not None:
+                closes[day] = Fraction(str(bar[3]))
+        if not closes:
+            continue
+        first_bar = min(closes)
+        listed_on: date | None = info["listed_on"]
+        if listed_on is None and first_bar > first_session:
+            listed_on = first_bar
+
+        if info["kind"] == "etf":
+            sid = "tw_etf_otc" if info["exchange"] == "TPEx" else "tw_etf_listed"
+            sname = "上櫃 ETF" if info["exchange"] == "TPEx" else "上市 ETF"
+            sec_ids = (sid,)
+            sec_names = {sid: sname}
+        else:
+            sec_ids = esb_tax.resolve_sectors(sym) if esb_tax is not None else ()
+            sec_names = {sid: esb_tax.sector_names[sid] for sid in sec_ids if sid in esb_tax.sector_names} if esb_tax else {}
+            if not sec_ids:
+                ind_code = _TW_INDUSTRY_NAME_TO_CODE.get(info["industry_category"], "")
+                if ind_code in TW_EXCHANGE_INDUSTRIES:
+                    sid = f"tw_exchange_{ind_code}"
+                    sec_ids = (sid,)
+                    sec_names = {sid: TW_EXCHANGE_INDUSTRIES[ind_code]}
+
+        extras.append(
+            ExtraInstrument(
+                symbol=sym,
+                kind=info["kind"],
+                name=info["name"],
+                exchange=info["exchange"],
+                listed_on=listed_on,
+                closes=closes,
+                sector_ids=sec_ids,
+                sector_names=sec_names,
+            )
+        )
+    return extras
+
+
+def copy_matching_tw_extras(
+    old_extras_dir: str | Path,
+    new_extras_dir: str | Path,
+    tw_source_dir: str | Path,
+    *,
+    events_dir: str | Path | None = None,
+) -> int:
+    """Copy cached TW extras files whose exact chunk request_url matches the updated plan."""
+    old_dir = Path(old_extras_dir)
+    if old_dir.is_symlink() or not old_dir.is_dir():
+        return 0
+    plan = strict_json(load_private(Path(tw_source_dir) / "plan.json"))
+    cal = plan["calendar"]
+    chunks = _date_chunks(date.fromisoformat(cal[0]), date.fromisoformat(plan["as_of"]), max_span_days=364)
+    expected_urls: dict[str, str] = {}
+    targets = discover_tw_extra_targets(tw_source_dir, events_dir=events_dir)
+    for sym in targets:
+        for idx, (c_start, c_end) in enumerate(chunks):
+            url = _fugle_candles_url(sym, c_start, c_end)
+            expected_urls[f"prices-{sym}-{idx:02d}.json"] = url
+            expected_urls[f"prices-{sym}-{idx:02d}.absence.json"] = url
+    new_dir = _private_dir(new_extras_dir)
+    copied = 0
+    for fname, url in expected_urls.items():
+        src = old_dir / fname
+        if not src.is_file() or src.is_symlink():
+            continue
+        rec = strict_json(load_private(src))
+        if isinstance(rec, dict) and rec.get("request_url") == url:
+            dest = new_dir / fname
+            if not dest.exists():
+                fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(load_private(src))
+                copied += 1
+    return copied
+
+
+def resolve_tw_extras_dir(tw_source_dir: str | Path, explicit: str | Path | None = None) -> Path | None:
+    """Resolve explicit or companion private TW extras directory if present."""
+    candidates: list[Path] = []
+    if explicit is not None:
+        candidates.append(Path(explicit))
+    src = Path(tw_source_dir)
+    if src.name.startswith("tw-verification-source-"):
+        candidates.append(src.parent / src.name.replace("tw-verification-source-", "tw-extras-", 1))
+    candidates.append(src.parent / "extras")
+    for path in candidates:
+        if not path.is_symlink() and path.is_dir():
+            return path
+    return None
+
+
+def resolve_us_etf_metadata_dirs(us_dir: str | Path, explicit: str | Path | None = None) -> list[Path]:
+    """Resolve explicit or companion private US ETF metadata directories if present."""
+    candidates: list[Path] = []
+    if explicit is not None:
+        candidates.append(Path(explicit))
+    u = Path(us_dir)
+    candidates.extend([u.parent / "us-etf-metadata", u.parent.parent / "us-etf-metadata"])
+    out: list[Path] = []
+    for path in candidates:
+        if not path.is_symlink() and path.is_dir() and path not in out:
+            out.append(path)
+    return out

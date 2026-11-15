@@ -212,8 +212,18 @@ def test_extract_tw_and_us_raw_ohlcv(tmp_path):
         json.dumps({"request_url": "https://api.finmindtrade.com/api/v4/data?data_id=2330", "raw_base64": base64.b64encode(raw_tw).decode("ascii")}),
         encoding="utf-8",
     )
+    taiex_payload = {
+        "data": [
+            {"date": "2026-11-12", "open": 23000.0, "max": 23150.0, "min": 22950.0, "close": 23100.0, "Trading_Volume": 5000000},
+        ]
+    }
+    (tw_dir / "taiex-20261112.json").write_text(
+        json.dumps({"request_url": "https://api.finmindtrade.com/api/v4/data?data_id=TAIEX", "raw_base64": base64.b64encode(json.dumps(taiex_payload).encode("utf-8")).decode("ascii")}),
+        encoding="utf-8",
+    )
     tw_ohlcv = extract_tw_raw_ohlcv(tw_dir)
     assert tw_ohlcv["2330"]["2026-11-12"] == (100.0, 105.0, 99.0, 104.0, 5000.0)
+    assert tw_ohlcv["IX0001"]["2026-11-12"] == (23000.0, 23150.0, 22950.0, 23100.0, 5000000.0)
     assert "2026-11-13" not in tw_ohlcv["2330"]  # zero open excluded safely
 
     us_dir = tmp_path / "us_dir"
@@ -250,3 +260,159 @@ def test_bundle_swing_comparison_uses_actual_low_evidence_only(tmp_path, source_
         load_bundle_swing_comparison(path, "TW", "B", days[2], days[5], left=1, right=1, radius=0, expected_source_id="old")
     with pytest.raises(ValueError):
         load_bundle_swing_comparison(path, "TW", "B", days[2], days[5], left=0, right=1, radius=0)
+
+
+def test_bundle_swing_comparison_evaluates_complete_stocks_when_other_stock_incomplete(tmp_path):
+    from datetime import timedelta
+
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(9)]
+    path = tmp_path / WEB_BUNDLE_FILENAME
+    cutoff = datetime(2026, 1, 10, tzinfo=timezone.utc).isoformat()
+    with sqlite3.connect(path) as conn:
+        conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY,value TEXT); CREATE TABLE stocks(market TEXT,symbol TEXT,kind TEXT,listed_on TEXT); CREATE TABLE candles(market TEXT,symbol TEXT,series_json TEXT);")
+        conn.executemany("INSERT INTO meta VALUES (?,?)", [("snapshot_id", "swing-partial"), ("cutoff", cutoff), ("price_basis", "split-adjusted-price-v1"), ("as_of_TW", days[-1].isoformat()), ("sessions_TW", json.dumps([d.isoformat() for d in days]))])
+        for sym, kind, lows, has_ohlcv in (
+            ("B", "index", [12, 11, 10, 12, 11, 8, 10, 12, 13], True),
+            ("A", "common_stock", [4, 3, 2, 4, 5, 3, 5, 6, 7], True),
+            ("INCOMPLETE", "common_stock", [4, 3, 2, 4, 5, 3, 5, 6, 7], False),
+        ):
+            conn.execute("INSERT INTO stocks VALUES (?,?,?,?)", ("TW", sym, kind, None))
+            bars = [[day.isoformat(), str(low), str(low + 1), str(low), str(low), 100, has_ohlcv, str(low)] for day, low in zip(days, lows)]
+            conn.execute("INSERT INTO candles VALUES (?,?,?)", ("TW", sym, json.dumps(bars)))
+    result = load_bundle_swing_comparison(path, "TW", "B", days[2], days[5], left=1, right=1, radius=0, expected_source_id="swing-partial")
+    assert result["status"] == "incomplete"
+    assert result["matches"]["A"] is True
+    assert result["matches"]["INCOMPLETE"] is None
+
+
+def test_export_web_bundle_with_etf_and_emerging_preserves_pr_and_sector_ranks(tmp_path):
+    from daily_stock_report.web_bundle import ExtraInstrument
+
+    sessions = _sessions(date(2025, 4, 1), 320)
+    tw_m = _sample_market("TW", "IX0001", ["2330", "2344", "3017", "2303", "2454"], sessions)
+    us_m = _sample_market("US", "QQQ", ["AVGO", "MU"], sessions)
+    snapshot = Snapshot("4", "daily-extra-test", False, "split-adjusted-price-v1", "ibd-custom-rs-v1", sessions[-1].closed_at, (tw_m, us_m))
+    export = build_verification_export(snapshot)
+    sample_prs = sample_rankings(export)
+
+    tw_tax = SectorTaxonomy(
+        market="TW",
+        version="v2",
+        source="test",
+        symbol_sectors={s: ("tw_foundry",) for s in ("2330", "2344", "3017", "2303", "2454")},
+        sector_names={"tw_foundry": "晶圓製造與代工"},
+    )
+    us_tax = SectorTaxonomy(
+        market="US",
+        version="v3",
+        source="test",
+        symbol_sectors={"AVGO": ("us_ai_compute",), "MU": ("us_memory_storage",)},
+        sector_names={"us_ai_compute": "AI運算與邏輯晶片", "us_memory_storage": "記憶體與儲存晶片"},
+    )
+    summaries = (
+        rank_market_sectors(export.markets[0], tw_tax, sample_prs=sample_prs["TW"], min_members=1),
+        rank_market_sectors(export.markets[1], us_tax, sample_prs=sample_prs["US"], min_members=1),
+    )
+
+    etf_0050_closes = {s.date: Fraction(100 + i) for i, s in enumerate(sessions)}
+    emg_7924_start = sessions[-80].date
+    emg_7924_closes = {s.date: Fraction(300 + idx) for idx, s in enumerate(sessions[-80:])}
+    qqq_closes = {s.date: Fraction(1000 + i) for i, s in enumerate(sessions)}
+    spy_closes = {s.date: Fraction(500 + i) for i, s in enumerate(sessions)}
+
+    extras = {
+        "TW": [
+            ExtraInstrument(
+                symbol="0050",
+                kind="etf",
+                name="元大台灣50",
+                exchange="TWSE",
+                listed_on=None,
+                closes=etf_0050_closes,
+                sector_ids=("tw_etf_listed",),
+                sector_names={"tw_etf_listed": "上市 ETF"},
+            ),
+            ExtraInstrument(
+                symbol="7924",
+                kind="emerging",
+                name="TLC-KY",
+                exchange="ESB",
+                listed_on=emg_7924_start,
+                closes=emg_7924_closes,
+                sector_ids=("tw_foundry",),
+                sector_names={"tw_foundry": "晶圓製造與代工"},
+            ),
+        ],
+        "US": [
+            ExtraInstrument(
+                symbol="QQQ",
+                kind="etf",
+                name="Invesco QQQ Trust",
+                exchange="XNAS",
+                listed_on=None,
+                closes=qqq_closes,
+                sector_ids=("us_etf_nasdaq",),
+                sector_names={"us_etf_nasdaq": "Nasdaq ETF"},
+            ),
+            ExtraInstrument(
+                symbol="SPY",
+                kind="etf",
+                name="SPDR S&P 500 ETF Trust",
+                exchange="ARCX",
+                listed_on=None,
+                closes=spy_closes,
+                sector_ids=("us_etf_arca",),
+                sector_names={"us_etf_arca": "NYSE Arca ETF"},
+            ),
+        ],
+    }
+
+    last_iso = sessions[-1].date.isoformat()
+    raw_ohlcv = {
+        "TW": {
+            "IX0001": {last_iso: (2300.0, 2320.0, 2290.0, 2310.0, 5000000.0)},
+            "7924": {s.date.isoformat(): (300.0 + idx, 305.0 + idx, 299.0 + idx, 300.0 + idx, 128000.0) for idx, s in enumerate(sessions[-80:])},
+        },
+        "US": {
+            "SPY": {s.date.isoformat(): (500.0 + i, 502.0 + i, 499.0 + i, 500.0 + i, 4000000.0) for i, s in enumerate(sessions)},
+        },
+    }
+
+    bundle_path = tmp_path / "20261114" / WEB_BUNDLE_FILENAME
+    export_web_bundle(
+        bundle_path,
+        snapshot=snapshot,
+        export=export,
+        metadata={"TW": {"2330": {"name": "台積電", "venue": "TSE"}}, "US": {"AVGO": {"name": "Broadcom", "venue": "XNAS"}}},
+        taxonomies={"TW": tw_tax, "US": us_tax},
+        summaries=summaries,
+        sample_prs=sample_prs,
+        raw_ohlcv_by_market=raw_ohlcv,
+        extra_instruments_by_market=extras,
+        is_full_market_complete=False,
+    )
+
+    tw_overview = load_screener_overview(bundle_path, "TW")
+    by_sym_tw = {r["symbol"]: r for r in tw_overview["stocks"]}
+    assert by_sym_tw["0050"]["kind"] == "etf"
+    assert by_sym_tw["0050"]["pr"] is None and by_sym_tw["0050"]["sample_pr"] is None and by_sym_tw["0050"]["eff_pr"] is None
+    assert by_sym_tw["0050"]["sma50"] is not None and by_sym_tw["0050"]["sma200"] is not None
+    assert by_sym_tw["7924"]["kind"] == "emerging"
+    assert by_sym_tw["7924"]["exchange"] == "興櫃"
+    assert by_sym_tw["7924"]["sma50"] is not None
+    assert by_sym_tw["7924"]["sma150"] is None and by_sym_tw["7924"]["sma200"] is None
+    assert by_sym_tw["7924"]["eff_pr"] is None
+    foundry_tw = next(s for s in tw_overview["sectors"] if s["sector_id"] == "tw_foundry")
+    assert foundry_tw["member_count"] == 6
+    assert foundry_tw["active_count"] == 5
+
+    us_overview = load_screener_overview(bundle_path, "US")
+    by_sym_us = {r["symbol"]: r for r in us_overview["stocks"]}
+    assert "QQQ" in by_sym_us and by_sym_us["QQQ"]["kind"] == "etf"
+    assert by_sym_us["SPY"]["kind"] == "etf" and by_sym_us["SPY"]["exchange"] == "NYSE Arca"
+
+    tw_chart = load_bundle_chart_payload(bundle_path, "TW", symbol="7924", benchmark="IX0001")
+    assert tw_chart["stock"]["symbol"] == "7924" and len(tw_chart["stock"]["candles"]) == 80
+    assert tw_chart["benchmark"]["candles"][-1]["volume"] == 5000000
+    us_chart = load_bundle_chart_payload(bundle_path, "US", symbol="SPY", benchmark="QQQ")
+    assert us_chart["stock"]["candles"][-1]["volume"] == 4000000

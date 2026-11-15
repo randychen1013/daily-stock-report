@@ -10,6 +10,8 @@ from daily_stock_report.candles import demo_candles
 from daily_stock_report.demo import demo_snapshot
 from daily_stock_report.market_data import DataSourceError, build_research_candle_input, build_research_snapshot
 from daily_stock_report.models import Snapshot
+from daily_stock_report.sector_hierarchy import enrich_hierarchy
+from daily_stock_report.technical_indicators import compute_daily_indicators
 from daily_stock_report.verification import build_verification_export
 from daily_stock_report.verification_mvp import sample_rankings
 from daily_stock_report.web_bundle import (
@@ -89,29 +91,42 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
     if v_mkt is None:
         raise ChartSelectionError("Select a market available in the current source.")
 
-    sample_sector_id = "sample_universe"
+    sample_sector_id = f"{market.lower()}_sample_universe"
     sample_sector_name = "示範觀察族群" if source.snapshot.is_demo else "研究樣本觀察族群"
+    session_dates = [s.date for s in m_obj.sessions[-1000:]]
+    benchmark_prices = m_obj.prices(v_mkt.benchmark) if v_mkt.benchmark else None
     stocks = []
     pr_values = []
     strong_in_sector = 0
     for row in v_mkt.rows:
         ma = row.moving_averages
-        aligned = bool(
-            row.close is not None
-            and ma.sma50 is not None
-            and ma.above_50_150 is True
-            and ma.above_150_200 is True
-            and row.close > ma.sma50
+        indicators = compute_daily_indicators(
+            session_dates,
+            m_obj.prices(row.symbol) or {},
+            {},
+            benchmark_prices=benchmark_prices,
         )
+        for period in (50, 150, 200):
+            average = getattr(ma, f"sma{period}")
+            indicators[f"price_above_sma{period}"] = None if row.close is None or average is None else row.close > average
+            indicators[f"distance_sma{period}"] = round(float((row.close / average - 1) * 100), 10) if row.close is not None and average else None
+        for left, right in ((50, 150), (50, 200), (150, 200)):
+            indicators[f"sma{left}_above_sma{right}"] = getattr(ma, f"above_{left}_{right}")
+        alignment = [indicators["price_above_sma50"], indicators["sma50_above_sma150"], indicators["sma150_above_sma200"]]
+        aligned = False if False in alignment else True if all(v is True for v in alignment) else None
+        indicators["aligned"] = aligned
+        indicators["rs_historical_high"] = row.rs_line.ever_new_high
         eff_pr = row.pr if row.pr is not None else spr.get(row.symbol)
         if eff_pr is not None:
             pr_values.append(eff_pr)
-        rs_high = row.rs_line.ever_new_high is True
-        strong_match = bool(aligned and rs_high and eff_pr is not None and eff_pr > 80)
-        if aligned and eff_pr is not None and eff_pr > 80:
+        rs_high = row.rs_line.ever_new_high
+        strength = [aligned, rs_high, None if eff_pr is None else eff_pr > 80]
+        strong_match = False if False in strength else True if all(v is True for v in strength) else None
+        if aligned is True and eff_pr is not None and eff_pr > 80:
             strong_in_sector += 1
         stocks.append(
             {
+                "kind": m_obj.instrument(row.symbol).kind,
                 "symbol": row.symbol,
                 "name": row.symbol,
                 "exchange": m_obj.market,
@@ -119,6 +134,9 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
                 "sma50": round(float(ma.sma50), 4) if ma.sma50 is not None else None,
                 "sma150": round(float(ma.sma150), 4) if ma.sma150 is not None else None,
                 "sma200": round(float(ma.sma200), 4) if ma.sma200 is not None else None,
+                "close_above_sma50": indicators["price_above_sma50"],
+                "close_above_sma150": indicators["price_above_sma150"],
+                "close_above_sma200": indicators["price_above_sma200"],
                 "aligned": aligned,
                 "pr": row.pr,
                 "sample_pr": spr.get(row.symbol),
@@ -130,11 +148,12 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
                     else None
                 ),
                 "strong_match": strong_match,
+                "indicators": indicators,
                 "sector_ids": [sample_sector_id],
                 "sector_names": [sample_sector_name],
             }
         )
-    stocks.sort(key=lambda item: (not item["strong_match"], -(item["eff_pr"] or -1), item["symbol"]))
+    stocks.sort(key=lambda item: (item["strong_match"] is not True, -(item["eff_pr"] or -1), item["symbol"]))
     active_count = len(pr_values)
     avg_pr = round(sum(pr_values) / active_count, 1) if active_count else 0.0
     comp = round(0.5 * ((strong_in_sector / active_count) * 100 if active_count else 0.0) + 0.5 * avg_pr, 1)
@@ -145,11 +164,12 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
             "rank": 1,
             "member_count": len(stocks),
             "active_count": active_count,
-            "strong_count": sum(1 for item in stocks if item["strong_match"]),
+            "strong_count": sum(1 for item in stocks if item["strong_match"] is True),
             "avg_pr": avg_pr,
             "composite_score": comp,
         }
     ] if stocks else []
+    sector_nodes = enrich_hierarchy(market, stocks, sectors)
     return {
         "market": market,
         "source_id": source.snapshot.snapshot_id,
@@ -163,12 +183,15 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
         "benchmark": v_mkt.benchmark or "",
         "ranking_status": v_mkt.ranking_status,
         "stock_count": len(stocks),
-        "strong_count": sum(1 for item in stocks if item["strong_match"]),
-        "rs_high_count": sum(1 for item in stocks if item["rs_new_high"]),
-        "aligned_count": sum(1 for item in stocks if item["aligned"]),
+        "strong_count": sum(1 for item in stocks if item["strong_match"] is True),
+        "rs_high_count": sum(1 for item in stocks if item["rs_new_high"] is True),
+        "aligned_count": sum(1 for item in stocks if item["aligned"] is True),
         "classified_count": len(stocks),
         "coverage_notes": list(source.warnings),
-        "sectors": sectors,
+        "sector_nodes": sector_nodes,
+        "sectors": sector_nodes,
+        "leaf_sectors": sectors,
+        "instruments": [{"symbol": item.symbol, "name": item.symbol, "kind": item.kind} for item in m_obj.universe],
         "stocks": stocks,
     }
 
