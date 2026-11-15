@@ -14,7 +14,7 @@ The current request expands the earlier stock-above-market layout: both comparis
 
 - The interaction should feel like quickly moving through the symbols in a TradingView list: changing the selected stock updates the chart for continued browsing. This is a requested interaction reference, not a requirement to reproduce every TradingView feature.
 - Each sector has its own stock list that the user can browse.
-- A separate page provides statistics. The exact measures, breakdowns, and interactions remain open; the earlier confirmed sector-strength measures are available as a starting point for discussion.
+- A separate statistics page should recommend sectors that are currently strong, helping the user choose which sectors to browse first. The user explicitly confirmed this purpose. The presentation, recency policy, and details of the recommendations still need design.
 - Both the upper and lower panes can independently change instruments, allowing two different instruments to be compared. The user can also display just one pane. These behaviors were explicitly clarified after the initial request to switch the comparison view.
 
 ## Current code baseline
@@ -45,15 +45,16 @@ These are source-level findings, not fixes completed in this phase. They must no
 - Extend the existing application and daily-list pipeline rather than duplicate them.
 - Treat the current daily list as the starting browsing universe; confirm whether the user instead means a specific delivered report, selected results, or a personal list.
 - Generate sector lists from the existing multi-membership classifications and daily source. Whether the user also needs editable personal lists is unconfirmed.
-- Start the statistics discussion with the already confirmed sector strength score, average PR, strong-stock share, and coverage counts. A dedicated page is confirmed; its precise contents are not.
+- Base the statistics-page proposal on the existing per-market sector strength definition: equal weighting of average PR and strong-stock share times 100, where strong means PR > 80 and close > SMA50 > SMA150 > SMA200. Start with the top five groups having at least five eligible members, matching earlier confirmed report rules. Applying this presentation to the website is a design proposal; the new request does not change the formula.
+- Each recommended group should explain its rank, show the underlying average PR and strong-stock share, display the market data date and coverage, and provide access to that group's list. Use the latest completed daily snapshot as the proposed basis. Partial or sample rankings must remain distinguishable from complete-market rankings; stale or insufficient data must not be presented as a current full-market recommendation.
 - Keep chart browsing choices separate from saved daily screening rules unless the user explicitly wants them linked.
 - In two-pane mode, selection from a list should update a clearly selected pane. Which pane receives list navigation, and how the second selection is retained in one-pane mode, are design choices still to specify.
 - Keep unknown or missing values visible and avoid treating them as numeric zero or a known failed condition.
 
 ## Open clarification sequence
 
-1. Rapid symbol traversal, one list per sector, a separate statistics page, independently selectable upper/lower instruments, and single-pane display are confirmed. Next clarify what the statistics page should help the user see or decide.
-2. Resolve remaining details about filter parameters and combinations, the list source, chart instruments and periods, sector selection, device use, and any saved views. Carry active-pane navigation and mode-switch behavior into the design. Reuse already confirmed answers instead of asking again.
+1. Rapid symbol traversal, one list per sector, a statistics page recommending currently strong sectors, independently selectable upper/lower instruments, and single-pane display are confirmed. Next clarify which technical filtering conditions the user needs to adjust in the first version.
+2. Resolve any material remaining boundary questions and make routine interaction choices explicit in the proposal. Carry filter combinations, source dates, available chart instruments, active-pane navigation, and mode-switch behavior into the design. Reuse already confirmed answers instead of asking again.
 3. Update this hypothesis and present a short, anchored summary for the user's explicit readiness confirmation.
 4. After readiness confirmation, run fresh-context EGM Goldfish reviews, write a separate screener concept brief, and resolve material objections before implementation.
 
@@ -61,6 +62,6 @@ Do not overwrite [the earlier whole-product concept brief](concepts_brief.md) or
 
 ## Phase verification and resources
 
-This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 8% of the short window and 33% of the weekly window used. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
+This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 11% of the short window and 33% of the weekly window used. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
 
 Continue requirements discovery on `docs/project-discovery`. Once details and the EGM review are accepted, plan a bounded implementation increment with behavior checks, visual verification, and a focused Git commit.
