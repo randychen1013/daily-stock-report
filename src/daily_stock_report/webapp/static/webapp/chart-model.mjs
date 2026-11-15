@@ -102,7 +102,31 @@ export function computeRSLine(stockSeries, benchmarkSeries) {
   }));
 }
 
-export function filterScreenerStocks(stocks, { mode = 'strong', sectorId = '', query = '' } = {}) {
+export function screenerValue(row, key) {
+  if (Object.hasOwn(row, key)) return row[key];
+  return row.indicators?.[key] ?? null;
+}
+
+export function matchesScreenerCondition(row, { key, op, value }) {
+  const actual = screenerValue(row, key);
+  const known = actual !== null && actual !== undefined;
+  if (op === 'unknown') return !known;
+  if (op === 'known') return known;
+  if (op === 'true') return actual === true;
+  if (op === 'false') return actual === false;
+  if (!known) return false;
+  if (op === 'eq') return actual === value;
+  if (typeof actual !== 'number' || !Number.isFinite(actual)) return false;
+  if (value === '' || value === null || value === undefined || !Number.isFinite(Number(value))) return false;
+  const target = Number(value);
+  if (op === 'gte') return actual >= target;
+  if (op === 'lte') return actual <= target;
+  if (op === 'gt') return actual > target;
+  if (op === 'lt') return actual < target;
+  return false;
+}
+
+export function filterScreenerStocks(stocks, { mode = 'strong', sectorId = '', query = '', filters = [] } = {}) {
   if (!Array.isArray(stocks)) return [];
   const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
   return stocks.filter(row => {
@@ -110,6 +134,7 @@ export function filterScreenerStocks(stocks, { mode = 'strong', sectorId = '', q
     if (mode === 'rs_high' && !row.rs_new_high) return false;
     if (mode === 'aligned' && !row.aligned) return false;
     if (sectorId && (!Array.isArray(row.sector_ids) || !row.sector_ids.includes(sectorId))) return false;
+    if (!filters.every(condition => matchesScreenerCondition(row, condition))) return false;
     if (q) {
       const hay = `${row.symbol || ''} ${row.name || ''} ${(row.sector_names || []).join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;

@@ -4,6 +4,7 @@ import { makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice } from '.
 const DEFAULT_MARGIN = { left: 68, right: 18, top: 12, bottom: 28 };
 
 function canvasGeometry(canvas) {
+  if (!canvas) return {width:0,height:0,plotWidth:1,plotHeight:1};
   const box = canvas.getBoundingClientRect();
   return {
     width: box.width,
@@ -32,7 +33,7 @@ function prepareContext(canvas, onError) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, g.width, g.height);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#111c28';
   ctx.fillRect(0, 0, g.width, g.height);
   ctx.font = '11px system-ui, -apple-system, sans-serif';
   return { ctx, g };
@@ -44,12 +45,12 @@ function drawGridAndYLabels(ctx, g, low, high, fmt = formatPrice) {
   for (let tick = 0; tick <= 4; tick++) {
     const val = low + ((high - low) * tick) / 4;
     const py = yOf(val);
-    ctx.strokeStyle = '#e5ece7';
+    ctx.strokeStyle = '#263746';
     ctx.beginPath();
     ctx.moveTo(DEFAULT_MARGIN.left, py);
     ctx.lineTo(g.width - DEFAULT_MARGIN.right, py);
     ctx.stroke();
-    ctx.fillStyle = '#60756a';
+    ctx.fillStyle = '#8fa5b8';
     ctx.textAlign = 'right';
     ctx.fillText(fmt(val), DEFAULT_MARGIN.left - 8, py + 4);
   }
@@ -57,7 +58,7 @@ function drawGridAndYLabels(ctx, g, low, high, fmt = formatPrice) {
 }
 
 function drawXLabelsAndCrosshair(ctx, g, frame, view, xOf, hover) {
-  ctx.fillStyle = '#60756a';
+  ctx.fillStyle = '#8fa5b8';
   const count = view.count;
   for (const offset of new Set([0, Math.floor((count - 1) / 2), count - 1])) {
     if (!frame[offset]) continue;
@@ -66,7 +67,7 @@ function drawXLabelsAndCrosshair(ctx, g, frame, view, xOf, hover) {
     ctx.fillText(frame[offset].date, px, g.height - 8);
   }
   if (hover !== null && hover >= view.first && hover < view.first + view.count) {
-    ctx.strokeStyle = '#6e887c';
+    ctx.strokeStyle = '#adc4d8';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
@@ -175,7 +176,7 @@ export function createSyncChartController({
       }
     }
     if (allPrices.length === 0) {
-      ctx.fillStyle = '#637b6f';
+      ctx.fillStyle = '#a3b5c4';
       ctx.textAlign = 'center';
       ctx.fillText('此範圍沒有可繪製行情', g.width / 2, g.height / 2);
       return;
@@ -204,7 +205,7 @@ export function createSyncChartController({
     const hasRs = mode !== 'benchmark' && rsVals.length > 0;
 
     if (!hasBench && !hasRs) {
-      ctx.fillStyle = '#637b6f';
+      ctx.fillStyle = '#a3b5c4';
       ctx.textAlign = 'center';
       ctx.fillText('此範圍沒有可繪製副圖資料', g.width / 2, g.height / 2);
       return;
@@ -241,7 +242,7 @@ export function createSyncChartController({
     if (!state || !view) return;
     const frame = visibleEntries(state.sessions, state.stock, state.benchmark, view);
     drawStockPane(frame);
-    drawSubPane(frame);
+    if (state.showSubPane !== false) drawSubPane(frame);
     const activeIndex = hover !== null && hover >= view.first && hover < view.first + view.count ? hover : view.first + view.count - 1;
     if (onDrawFrame) {
       onDrawFrame({
@@ -332,18 +333,29 @@ export function createSyncChartController({
   }
 
   return {
-    setSeries({ sessions, stock, benchmark, overlays = [], rsLine = null, subMode = 'benchmark', hasGaps = false, preserveBars = null }) {
+    setSeries({ sessions, stock, benchmark, overlays = [], rsLine = null, subMode = 'benchmark', hasGaps = false, preserveBars = null, showSubPane = true }) {
       const targetBars = preserveBars ?? (view ? view.count : defaultBars);
-      state = { sessions, stock, benchmark, overlays, rsLine, subMode, hasGaps };
+      state = { sessions, stock, benchmark, overlays, rsLine, subMode, hasGaps, showSubPane };
       view = makeViewport(sessions.length, Math.min(sessions.length, Math.max(10, targetBars)));
       hover = null;
       drag = null;
       schedule();
     },
-    updateOptions({ overlays, subMode }) {
+    clear(message = '選擇標的以查看走勢') {
+      state = null; view = null; hover = null; drag = null;
+      for (const canvas of canvases) {
+        const surface = prepareContext(canvas, onError);
+        if (!surface) continue;
+        surface.ctx.fillStyle = '#a3b5c4';
+        surface.ctx.textAlign = 'center';
+        surface.ctx.fillText(message, surface.g.width / 2, surface.g.height / 2);
+      }
+    },
+    updateOptions({ overlays, subMode, showSubPane }) {
       if (!state) return;
       if (overlays !== undefined) state = { ...state, overlays };
       if (subMode !== undefined) state = { ...state, subMode };
+      if (showSubPane !== undefined) state = { ...state, showSubPane };
       schedule();
     },
     setBars(bars) {

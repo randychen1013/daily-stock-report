@@ -1,7 +1,10 @@
 """Session-protected, read-only quick screener views for TW + US markets and fine sectors."""
 
+from datetime import date
 from urllib.parse import urlencode
+import re
 
+from django.conf import settings
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -9,7 +12,9 @@ from django.views.decorators.http import require_GET
 
 from daily_stock_report.market_data import DataSourceError
 
-from .chart_source import ChartSelectionError, load_screener_overview_for_web
+from .chart_source import ChartSelectionError, bundle_mode_enabled, load_screener_overview_for_web
+from daily_stock_report.web_bundle import (BundleSourceChangedError, load_bundle_swing_comparison, resolve_bundle_path)
+from daily_stock_report.swings import SwingConfigurationError
 
 
 @require_GET
@@ -53,3 +58,77 @@ def screener_data(request):
     except ChartSelectionError:
         return JsonResponse({"error": "invalid_selection", "message": "請選擇目前市場。"}, status=400)
     return JsonResponse(overview, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def sector_statistics(request):
+    """Rank sector strength at each hierarchy level using the shared daily result."""
+    market = (request.GET.get("market") or "TW").upper()
+    level = request.GET.get("level") or "small"
+    if market not in ("TW", "US") or level not in ("major", "middle", "small"):
+        raise Http404
+    try:
+        overview = load_screener_overview_for_web(market)
+    except DataSourceError:
+        return render(request, "webapp/chart_error.html", status=503)
+    except ChartSelectionError:
+        return render(request, "webapp/chart_error.html", status=400)
+    rows = []
+    for original in overview.get("sectors", []):
+        if original.get("level", "small") != level:
+            continue
+        row = dict(original)
+        active = row.get("active_count", 0)
+        ratio = row.get("strong_ratio")
+        if ratio is None and active:
+            ratio = row.get("strong_count", 0) / active
+        row["strong_percent"] = None if ratio is None else ratio * 100
+        row["eligible"] = active >= 5
+        rows.append(row)
+    rows.sort(key=lambda row: (not row["eligible"], row.get("rank") or 999999, -(row.get("composite_score") or 0), row.get("sector_id", "")))
+    leaders = [row for row in rows if row["eligible"]][:5]
+    return render(request, "webapp/sector_statistics.html", {
+        "market": market, "level": level, "overview": overview,
+        "leaders": leaders, "sectors": rows,
+    })
+
+
+@require_GET
+def screener_lows(request):
+    """Explicit, bounded low-date comparison; never changes saved strategies."""
+    fields = ("market", "benchmark", "first", "second", "left", "right", "radius", "source_id")
+    if any(len(request.GET.getlist(key)) > 1 for key in fields):
+        return JsonResponse({"error": "invalid_selection", "message": "每個參數只能提供一次。"}, status=400)
+    market = (request.GET.get("market") or "TW").upper()
+    if market not in ("TW", "US"):
+        return JsonResponse({"error": "invalid_selection", "message": "請選擇台股或美股市場。"}, status=400)
+    if not bundle_mode_enabled():
+        return JsonResponse({"error": "data_unavailable", "message": "此比較需要已產生的每日行情快照。"}, status=503)
+    try:
+        first, second = request.GET.get("first", ""), request.GET.get("second", "")
+        if not all(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) for value in (first, second)):
+            raise ValueError("dates")
+        first_day, second_day = date.fromisoformat(first), date.fromisoformat(second)
+        values = {}
+        for name, minimum in (("left", 1), ("right", 1), ("radius", 0)):
+            raw = request.GET.get(name, "")
+            if not re.fullmatch(r"[0-9]{1,2}", raw):
+                raise ValueError("window")
+            values[name] = int(raw)
+            if not minimum <= values[name] <= 20:
+                raise ValueError("window")
+        benchmark = request.GET.get("benchmark", "")
+        source_id = request.GET.get("source_id")
+        if not benchmark or len(benchmark) > 80 or (source_id is not None and len(source_id) > 200):
+            raise ValueError("symbol")
+        result = load_bundle_swing_comparison(
+            resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR), market, benchmark,
+            first_day, second_day, expected_source_id=source_id, **values,
+        )
+    except BundleSourceChangedError:
+        return JsonResponse({"error": "source_changed", "message": "結果版本已更新，請重新整理資料。"}, status=409)
+    except (ValueError, SwingConfigurationError):
+        return JsonResponse({"error": "invalid_selection", "message": "請確認基準、先後日期及低點參數；左右根數 1–20，配對範圍 0–20。"}, status=400)
+    except DataSourceError:
+        return JsonResponse({"error": "data_unavailable", "message": "目前低點行情尚未就緒。"}, status=503)
+    return JsonResponse(result, json_dumps_params={"ensure_ascii": False})

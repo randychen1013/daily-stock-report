@@ -1,136 +1,32 @@
 {% extends 'webapp/base.html' %}
 {% load static %}
-{% block title %}快速看盤 · {% if market == 'TW' %}台股{% else %}美股{% endif %} | Daily Stock Report{% endblock %}
+{% block title %}每日看盤 · {% if market == 'TW' %}台股{% else %}美股{% endif %} | Daily Stock Report{% endblock %}
 {% block main_class %}wide-main{% endblock %}
 {% block content %}
-<div id="screener-app"
-     data-market="{{ market }}"
-     data-overview-url="{{ overview_url }}"
-     data-chart-base-url="{{ chart_base_url }}"
-     data-initial-symbol="{{ initial_symbol }}"
-     data-initial-sector="{{ initial_sector }}">
-
-  <section class="card screener-top-card">
-    <div class="heading screener-header">
-      <div>
-        <p class="eyebrow">{{ overview.source_name }} · 行情日 {{ overview.as_of }} · {{ overview.price_basis }}</p>
-        <h1>{% if market == 'TW' %}台股快速看盤（族群分類 + 走勢）{% else %}美股快速看盤（族群分類 + 走勢）{% endif %}</h1>
-      </div>
-      <div class="market-tabs" role="navigation" aria-label="切換市場">
-        <a class="tab-btn {% if market == 'TW' %}active{% endif %}" href="{% url 'screener' %}?market=TW">台股 TW</a>
-        <a class="tab-btn {% if market == 'US' %}active{% endif %}" href="{% url 'screener' %}?market=US">美股 US</a>
-      </div>
-    </div>
-
-    <div class="kpi-strip">
-      <div class="kpi-item"><span>納入標的</span><strong>{{ overview.stock_count }}</strong></div>
-      <div class="kpi-item"><span>強勢精選</span><strong>{{ overview.strong_count }}</strong></div>
-      <div class="kpi-item"><span>RS 創 3M 新高</span><strong>{{ overview.rs_high_count }}</strong></div>
-      <div class="kpi-item"><span>多頭均線排列</span><strong>{{ overview.aligned_count }}</strong></div>
-      <div class="kpi-item"><span>細粒度族群</span><strong>{{ overview.sectors|length }}</strong></div>
-      <div class="kpi-item"><span>比較基準</span><strong>{{ overview.benchmark }}</strong></div>
-    </div>
-
-    {% if overview.coverage_notes %}
-    <div class="notice screener-notes">
-      {% for note in overview.coverage_notes %}<span>{{ note }}</span>{% if not forloop.last %} · {% endif %}{% endfor %}
-    </div>
-    {% endif %}
-
-    <div class="sector-bar">
-      <div class="sector-bar-head">
-        <h2>族群分類</h2>
-        <select id="sector-select" aria-label="選擇細粒度族群">
-          <option value="">全部族群（{{ overview.stock_count }} 檔）</option>
-        </select>
-      </div>
-      <div id="sector-pills" class="sector-pills" role="group" aria-label="熱門細粒度族群"></div>
-    </div>
+<div id="screener-app" class="market-workspace" data-market="{{ market }}" data-overview-url="{{ overview_url }}" data-chart-base-url="{{ chart_base_url }}" data-low-url="{% url 'screener-lows' %}" data-initial-symbol="{{ initial_symbol }}" data-initial-sector="{{ initial_sector }}">
+  <header class="workspace-heading">
+    <div><p class="workspace-eyebrow">DAILY MARKET WORKSPACE</p><h1>每日看盤<span class="live-dot" aria-hidden="true"></span></h1><p class="workspace-description">瀏覽族群，逐檔對照，看清相對強弱。</p></div>
+    <div class="workspace-links"><a href="{% url 'sector-statistics' %}?market={{ market }}" class="statistics-link">族群強弱統計 ↗</a><nav class="market-tabs" aria-label="切換市場"><a class="tab-btn {% if market == 'TW' %}active{% endif %}" href="{% url 'screener' %}?market=TW">台股 TW</a><a class="tab-btn {% if market == 'US' %}active{% endif %}" href="{% url 'screener' %}?market=US">美股 US</a></nav></div>
+  </header>
+  <section class="workspace-summary" aria-label="每日資料概況">
+    <div><span>行情日期</span><strong id="market-as-of">{{ overview.as_of }}</strong></div><div><span>納入標的</span><strong id="market-stock-count">{{ overview.stock_count }}</strong></div><div><span>多頭排列</span><strong id="market-aligned-count">{{ overview.aligned_count }}</strong></div><div><span>RS 近 63 日曾創年高</span><strong id="market-rs-count">{{ overview.rs_high_count }}</strong></div><div class="summary-status"><span>更新狀態</span><strong id="daily-update-state">{% if overview.is_full_market_complete %}完整結果{% else %}部分資料・樣本排名{% endif %}</strong></div>
   </section>
-
+  <div id="source-notice" class="workspace-notice" role="status"><span class="notice-icon" aria-hidden="true">ⓘ</span><span id="source-note-text">{% if not overview.is_full_market_complete %}部分行情或正式 PR 尚未齊備；樣本 PR 與全市場排名分開標示。{% endif %} 收盤資料，非盤中報價。{% for note in overview.coverage_notes %} {{ note }}{% endfor %}</span><button type="button" id="refresh-data" class="quiet">重新整理資料 ↻</button></div>
+  <div class="mobile-workspace-tabs" role="group" aria-label="手機看盤工作區"><button type="button" id="mobile-show-chart" class="active" aria-pressed="true">走勢圖</button><button type="button" id="mobile-show-list" aria-pressed="false">標的清單 <span id="mobile-stock-count"></span></button><button type="button" id="mobile-show-filters" aria-expanded="false">篩選條件</button></div>
   <div class="screener-grid">
-    <aside class="card screener-sidebar">
-      <div class="preset-row" id="filter-presets" role="group" aria-label="快速篩選">
-        <button type="button" class="pill-btn active" data-mode="strong">強勢精選</button>
-        <button type="button" class="pill-btn" data-mode="rs_high">RS創高</button>
-        <button type="button" class="pill-btn" data-mode="aligned">均線多頭</button>
-        <button type="button" class="pill-btn" data-mode="all">全部</button>
-      </div>
-
-      <div class="filter-controls">
-        <input id="stock-search" type="search" placeholder="搜尋代碼或公司名稱…" autocomplete="off" aria-label="搜尋代碼或名稱">
-        <select id="stock-sort" aria-label="排序方式">
-          <option value="strong_pr">強勢 / PR 高→低</option>
-          <option value="pr_desc">PR 高→低</option>
-          <option value="symbol_asc">代碼 A→Z</option>
-        </select>
-      </div>
-
-      <div class="list-nav-bar">
-        <span id="filtered-count" class="muted">載入中…</span>
-        <div class="nav-btns">
-          <button id="prev-stock" type="button" class="quiet" title="上一檔 (K / ↑)">◀ 上一檔</button>
-          <button id="next-stock" type="button" class="quiet" title="下一檔 (J / ↓)">下一檔 ▶</button>
-        </div>
-      </div>
-
-      <div id="stock-list" class="stock-list" role="listbox" aria-label="篩選股票清單"></div>
-      <div id="list-more-wrap" class="list-more-wrap" hidden>
-        <button id="show-more-stocks" type="button" class="quiet">顯示更多標的…</button>
-      </div>
+    <aside class="screener-sidebar" aria-label="族群與標的清單">
+      <div class="sidebar-section"><div class="sidebar-heading"><h2>族群分類</h2><button type="button" class="text-action" id="clear-sector">全部族群</button></div><div class="sector-hierarchy"><label>大類<select id="sector-major" aria-label="選擇族群大類"><option value="">所有大類</option></select></label><label>中類<select id="sector-middle" aria-label="選擇族群中類"><option value="">所有中類</option></select></label><label>小類<select id="sector-select" aria-label="選擇細粒度族群"><option value="">所有小類</option></select></label></div><div id="sector-pills" class="sector-pills" aria-label="強勢族群快速入口"></div></div>
+      <div class="sidebar-section list-section"><div class="sidebar-heading"><h2 id="list-heading">全部標的</h2><span id="filtered-count" class="muted">載入中</span></div><div class="preset-row" id="filter-presets" role="group" aria-label="快速篩選"><button type="button" class="pill-btn active" data-mode="all">全部</button><button type="button" class="pill-btn" data-mode="strong">強勢精選</button><button type="button" class="pill-btn" data-mode="rs_high">RS 創年高</button><button type="button" class="pill-btn" data-mode="aligned">均線多頭</button></div><div class="filter-controls"><input id="stock-search" type="search" placeholder="搜尋代碼、名稱或族群" autocomplete="off" aria-label="搜尋代碼、名稱或族群"><select id="stock-sort" aria-label="排序方式"><option value="strong_pr">強勢 / PR ↓</option><option value="pr_desc">PR 高→低</option><option value="symbol_asc">代碼 A→Z</option></select></div><div class="list-nav-bar"><span id="active-pane-hint">清單切換上方標的</span><div class="nav-btns"><button id="prev-stock" type="button" class="quiet" aria-label="上一檔標的">↑</button><button id="next-stock" type="button" class="quiet" aria-label="下一檔標的">↓</button></div></div><div id="stock-list" class="stock-list" role="listbox" aria-label="篩選股票清單" tabindex="0"></div><div id="list-more-wrap" class="list-more-wrap" hidden><button id="show-more-stocks" type="button" class="quiet">載入更多標的</button></div></div>
     </aside>
-
-    <section class="card screener-chart-col">
-      <div id="active-stock-header" class="active-stock-header">
-        <div class="active-title-row">
-          <div>
-            <h2 id="active-stock-title">載入走勢中…</h2>
-            <p id="active-stock-subtitle" class="muted"></p>
-          </div>
-          <a id="tv-link" class="button quiet-link" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView 備查 ↗</a>
-        </div>
-        <div id="active-metrics" class="active-metrics"></div>
-        <div id="active-sectors" class="active-sectors"></div>
-      </div>
-
-      <div class="chart-toolbar screener-toolbar">
-        <div class="tool-group" id="range-buttons" role="group" aria-label="時間範圍">
-          <button type="button" class="quiet range-btn" data-bars="63">3M (63日)</button>
-          <button type="button" class="quiet range-btn active" data-bars="126">6M (126日)</button>
-          <button type="button" class="quiet range-btn" data-bars="252">1Y (252日)</button>
-          <button type="button" class="quiet range-btn" data-bars="1000">全部</button>
-        </div>
-        <div class="tool-group sma-toggles" role="group" aria-label="均線開關">
-          <label class="sma-pill sma50"><input id="toggle-sma50" type="checkbox" checked> SMA50</label>
-          <label class="sma-pill sma150"><input id="toggle-sma150" type="checkbox" checked> SMA150</label>
-          <label class="sma-pill sma200"><input id="toggle-sma200" type="checkbox" checked> SMA200</label>
-        </div>
-        <div class="tool-group">
-          <select id="subpane-mode" aria-label="副圖顯示">
-            <option value="rs_and_bench">RS Line + 大盤</option>
-            <option value="rs">僅 RS Line 相對強度</option>
-            <option value="benchmark">僅大盤基準 K線</option>
-          </select>
-          <button id="screener-zoom-in" type="button" class="quiet">放大</button>
-          <button id="screener-zoom-out" type="button" class="quiet">縮小</button>
-          <button id="screener-reset" type="button" class="quiet">重置</button>
-        </div>
-      </div>
-      <p id="screener-chart-status" class="muted chart-status-line" role="status">讀取中…</p>
-
-      <div class="chart-pane">
-        <h3>K線與均線 <small id="screener-stock-quote"></small></h3>
-        <canvas id="screener-stock-canvas" tabindex="0" aria-label="個股K線與SMA50/150/200均線；方向鍵切換或平移，加減號縮放。">需要支援Canvas的瀏覽器。</canvas>
-      </div>
-      <div class="chart-pane">
-        <h3 id="screener-sub-title">大盤基準與 RS 相對強度線 <small id="screener-sub-quote"></small></h3>
-        <canvas id="screener-sub-canvas" tabindex="0" aria-label="RS Line相對強度與比較基準K線；與上方時間軸同步。">需要支援Canvas的瀏覽器。</canvas>
-      </div>
-      <p class="muted chart-legend-note">紅K：收 ≥ 開 · 綠K：收 &lt; 開 · 橘線 SMA50 · 藍線 SMA150 · 紫線 SMA200 · RS Line = 個股還原收盤 ÷ 大盤基準（向上代表跑贏大盤）。拖曳平移、滾輪縮放，清單焦點外可使用 ↑/↓ 或 J/K 鍵快速換股。</p>
+    <section class="screener-chart-col" aria-label="標的圖表比較">
+      <div class="chart-workspace-toolbar"><div class="pane-mode-control" role="group" aria-label="圖表視窗數量"><button type="button" id="mode-single" aria-pressed="false">單視窗</button><button type="button" id="mode-dual" class="active" aria-pressed="true">上下比較</button></div><div class="tool-group" id="range-buttons" aria-label="時間範圍"><button type="button" class="quiet range-btn" data-bars="63">3M</button><button type="button" class="quiet range-btn active" data-bars="126">6M</button><button type="button" class="quiet range-btn" data-bars="252">1Y</button><button type="button" class="quiet range-btn" data-bars="1000">全部</button></div><div class="tool-group sma-toggles" aria-label="圖表均線顯示"><label class="sma-pill sma50"><input id="toggle-sma50" type="checkbox" checked>50</label><label class="sma-pill sma150"><input id="toggle-sma150" type="checkbox" checked>150</label><label class="sma-pill sma200"><input id="toggle-sma200" type="checkbox" checked>200</label></div><button type="button" id="toggle-filters" class="filter-toggle" aria-expanded="false" aria-controls="filter-controls-panel">篩選條件 <span id="filter-count">0</span></button></div>
+      <section id="filter-controls-panel" class="advanced-filters" hidden aria-label="進階篩選條件"><div class="sidebar-heading"><div><h2>條件篩選</h2><p class="muted">啟用的條件需全部符合；缺資料不當成零或不符合。</p></div><button type="button" class="quiet" id="clear-filters">清除條件</button></div><div id="filter-fields" class="advanced-filter-grid"></div><details class="swing-filters"><summary>自選兩個低點比較</summary><p>比較標的第二個低點墊高、基準第二個低點降低。低點需等待後續交易日確認。</p><div class="swing-inputs"><label>基準<input id="swing-benchmark" type="text" list="instrument-options" value="{{ overview.benchmark }}"></label><label>第一個日期<input id="swing-first" type="date"></label><label>第二個日期<input id="swing-second" type="date"></label><label>左側根數<input id="swing-left" type="number" min="1" max="20" value="2"></label><label>右側根數<input id="swing-right" type="number" min="1" max="20" value="2"></label><label>配對 ± 交易日<input id="swing-radius" type="number" min="0" max="20" value="3"></label></div><button id="apply-swing" class="quiet" type="button">計算並篩選低點條件</button><button id="clear-swing" class="quiet" type="button">取消低點條件</button><p id="swing-status" role="status" class="muted">尚未啟用。參數可調整，計算前請確認。</p></details><p id="filter-summary" class="filter-summary" role="status"></p></section>
+      <datalist id="instrument-options"></datalist>
+      <div id="upper-pane" class="instrument-pane active-pane"><header class="instrument-header"><div class="instrument-select"><button id="activate-upper" class="pane-label active" type="button" aria-pressed="true">上方標的</button><label class="sr-only" for="upper-symbol">更換上方標的</label><input id="upper-symbol" type="text" list="instrument-options" autocomplete="off" aria-label="更換上方標的"><span id="upper-name" class="instrument-name"></span></div><a id="tv-link" class="chart-external" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView ↗</a></header><div class="instrument-quote"><h2 id="active-stock-title">載入標的</h2><span id="active-stock-subtitle"></span></div><div id="active-metrics" class="active-metrics"></div><div id="active-sectors" class="active-sectors"></div><div class="chart-pane"><p id="screener-stock-quote" class="candle-quote"></p><canvas id="screener-stock-canvas" tabindex="0" aria-label="上方標的日K線；左右方向鍵平移，加減鍵縮放">需要支援 Canvas 的瀏覽器。</canvas></div></div>
+      <div id="lower-pane" class="instrument-pane"><header class="instrument-header"><div class="instrument-select"><button id="activate-lower" class="pane-label" type="button" aria-pressed="false">下方標的</button><label class="sr-only" for="lower-symbol">更換下方標的</label><input id="lower-symbol" type="text" list="instrument-options" autocomplete="off" aria-label="更換下方標的"><span id="lower-name" class="instrument-name"></span></div><select id="subpane-mode" aria-label="下方圖表顯示方式"><option value="benchmark">標的 K 線</option><option value="rs">上方 ÷ 下方 RS 線</option><option value="rs_and_bench">K 線 + RS（獨立刻度）</option></select></header><h3 id="screener-sub-title" class="lower-title">比較標的</h3><div class="chart-pane"><p id="screener-sub-quote" class="candle-quote"></p><canvas id="screener-sub-canvas" tabindex="0" aria-label="下方標的日K線，與上方時間軸同步">需要支援 Canvas 的瀏覽器。</canvas></div></div>
+      <div class="chart-bottom-bar"><p id="screener-chart-status" role="status">讀取中…</p><div class="tool-group"><button id="screener-zoom-in" type="button" class="quiet" aria-label="放大圖表">＋</button><button id="screener-zoom-out" type="button" class="quiet" aria-label="縮小圖表">−</button><button id="screener-reset" type="button" class="quiet">重置</button></div></div><p class="chart-legend-note">紅漲綠跌・SMA 50 / 150 / 200・收盤資料。點選視窗後用清單或 ↑ ↓ / J K 換股；拖曳平移、滾輪縮放。</p>
     </section>
   </div>
 </div>
 {% endblock %}
-{% block scripts %}
-<script type="module" src="{% static 'webapp/screener.mjs' %}"></script>
-{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'webapp/screener.mjs' %}"></script>{% endblock %}

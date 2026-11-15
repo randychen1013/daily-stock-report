@@ -137,3 +137,85 @@ def test_production_settings_never_enable_verification_daily(tmp_path):
     result = inspect_settings("daily_stock_report.webapp.settings.production", values)
     assert result.returncode == 0, result.stderr
     assert '"source": "demo"' in result.stdout
+
+
+@pytest.mark.django_db
+def test_statistics_are_private_and_support_every_hierarchy_level(client, tmp_path, settings):
+    assert client.get('/sectors/').status_code == 302
+    _write_test_bundle(tmp_path)
+    user = get_user_model().objects.create_user('statistics-viewer')
+    client.force_login(user, backend='django.contrib.auth.backends.ModelBackend')
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = 'verification-daily'
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+    for level in ('major', 'middle', 'small'):
+        response = client.get('/sectors/', {'market':'TW','level':level})
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert '強勢族群觀察' in body
+        assert '樣本' in body
+        assert '綜合分數' in body
+        assert response.context['level'] == level
+        assert all(s['level'] == level for s in response.context['sectors'])
+    assert client.get('/sectors/?level=invalid').status_code == 404
+    assert client.post('/sectors/').status_code == 405
+
+
+@pytest.mark.django_db
+def test_responsive_workspace_exposes_independent_panes_and_filters(client):
+    user = get_user_model().objects.create_user('workspace-viewer')
+    client.force_login(user, backend='django.contrib.auth.backends.ModelBackend')
+    response = client.get('/screener/')
+    body = response.content.decode()
+    for identifier in ('mobile-show-chart','mobile-show-list','mobile-show-filters',
+                       'sector-major','sector-middle','sector-select',
+                       'upper-symbol','lower-symbol','mode-single','mode-dual',
+                       'filter-controls-panel','swing-first','swing-second'):
+        assert f'id="{identifier}"' in body
+    assert 'RS 創 3M 新高' not in body
+    assert '收盤資料，非盤中報價' in body
+
+
+@pytest.mark.django_db
+def test_low_comparison_rejects_bad_parameters_and_returns_unknown_for_synthetic_ohlc(client, tmp_path, settings):
+    assert client.get('/screener/lows/').status_code == 302
+    _write_test_bundle(tmp_path)
+    user = get_user_model().objects.create_user('low-viewer')
+    client.force_login(user, backend='django.contrib.auth.backends.ModelBackend')
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = 'verification-daily'
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+    chart = client.get('/charts/TW/data/', {'symbol':'2330','benchmark':'IX0001'}).json()
+    valid = {'market':'TW','benchmark':'IX0001','first':chart['sessions'][-40],
+             'second':chart['sessions'][-10],'left':'2','right':'2','radius':'3',
+             'source_id':chart['source_id']}
+    response = client.get('/screener/lows/', valid)
+    assert response.status_code == 200, response.content
+    result = response.json()
+    assert result['source_id'] == chart['source_id']
+    assert result['matches']
+    assert all(value is None for value in result['matches'].values())
+    assert result['status'] == 'incomplete'
+    assert client.get('/screener/lows/', {**valid, 'left':'0'}).status_code == 400
+    assert client.get('/screener/lows/', {**valid, 'right':'21'}).status_code == 400
+    assert client.get('/screener/lows/', {**valid, 'first':'20260101'}).status_code == 400
+    assert client.get('/screener/lows/', {**valid, 'source_id':'old'}).status_code == 409
+    assert client.get('/screener/lows/?market=TW&market=US').status_code == 400
+    assert client.post('/screener/lows/', valid).status_code == 405
+
+
+@pytest.mark.django_db
+def test_either_comparison_pane_can_use_a_stock_symbol(client, tmp_path, settings):
+    _write_test_bundle(tmp_path)
+    user = get_user_model().objects.create_user('stock-pair-viewer')
+    client.force_login(user, backend='django.contrib.auth.backends.ModelBackend')
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = 'verification-daily'
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+    for upper, lower in (('2330','2344'), ('2344','2330')):
+        response = client.get('/charts/TW/data/', {'symbol':upper, 'benchmark':lower})
+        assert response.status_code == 200
+        data = response.json()
+        assert data['stock']['symbol'] == upper
+        assert data['benchmark']['symbol'] == lower
+        assert data['sessions']
