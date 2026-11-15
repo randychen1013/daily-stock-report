@@ -2,15 +2,15 @@
 
 - **Author:** Codex (requirements editor)
 - **Date:** 2026-11-15 (Asia/Taipei)
-- **Status:** Options for user selection during EGM clarification. This catalog does not approve every option for the first version or claim that controls have been implemented.
+- **Status:** The user selected all listed filter families on 2026-11-15 and added hierarchical sector selection and three independent current-price/MA flags. All families are required scope; implementation and the current-price definition remain pending EGM clarification and design.
 
 ## Options supported by existing fields or calculation modules
 
 | ID | Filter | Examples of the control | Current support and remaining work |
 | --- | --- | --- | --- |
-| F01 | Market and sector | TW or US; choose a fine sector | Present in the quick screener. Separate sector lists and retained browsing state still need design. |
+| F01 | Market and hierarchical sector | TW or US; choose a major, middle, or small/fine sector | Flat fine-sector selection exists. Add explicit major/middle/small hierarchy, paths and lists at each level, preserving multiple applicable memberships. Separate lists and retained browsing state still need design. |
 | F02 | Relative-strength PR | PR > 80, PR >= 85, or a user-entered threshold | Formal and sample PR fields exist. Adjustable thresholds are not exposed in the quick screener. Keep the two ranking scopes distinct. |
-| F03 | Close versus a moving average | Close above SMA50, SMA150, or SMA200 independently | Close and these SMA values are in the bundle. Add separate controls; missing values remain unknown. |
+| F03 | Current price versus each moving average | Three separate flags: P > SMA50, P > SMA150, and P > SMA200 | Explicitly requested again by the user. Daily close and SMA values exist; what P means and how often it updates are unresolved. Display/filter each result independently, distinguish equal/below from above, and preserve unknown values. Do not assume real-time prices are available. |
 | F04 | Independent moving-average comparisons | SMA50 > SMA150; SMA50 > SMA200; SMA150 > SMA200 | Verification calculates these comparisons; the bundle has the needed SMA values. Add independent controls. |
 | F05 | Full moving-average alignment | Close > SMA50 > SMA150 > SMA200 | Existing quick-screener preset. This does not claim to implement the full Minervini trend template. |
 | F06 | Historical RS-line high | A new 252-session stock/benchmark ratio high occurred within the last 63 sessions | Calculation and bundle flag/date exist. Correct the current three-month-high wording and retain unknown status before exposing detailed filters. Filtering by how recently the event occurred is an additional control proposal. |
@@ -21,7 +21,7 @@
 
 These options reuse [verification fields](../../src/daily_stock_report/verification.py), [the current bundle](../../src/daily_stock_report/web_bundle.py), [the filter model](../../src/daily_stock_report/webapp/static/webapp/chart-model.mjs), and [the combined low-point preview](../../src/daily_stock_report/preview.py). Existing calculations do not guarantee complete current market coverage.
 
-## Additional candidates requiring new calculation or data integration
+## Confirmed filters requiring new calculation or data integration
 
 | ID | Filter | Possible parameter | Work needed before calling it available |
 | --- | --- | --- | --- |
@@ -30,14 +30,22 @@ These options reuse [verification fields](../../src/daily_stock_report/verificat
 | F13 | Volume expansion | Current volume versus the previous 20-session average | Validate volume coverage and corporate-action units; define the comparison window and threshold. |
 | F14 | Liquidity | Minimum average daily turnover or the previously requested six-month turnover total | Obtain or calculate consistent turnover values, currency and window; handle missing volume/amount data. |
 | F15 | Market capitalization | Minimum or range within each market | Integrate dated capitalization or verified share-count data; define currencies and share classes. This is an earlier product requirement, not a completed bundle feature. |
-| F16 | Additional technical signals | Moving-average slope/crosses, RSI, MACD, or ATR | Select each signal, formula, periods, and data requirements; implement and verify it. These are optional future capabilities. |
+| F16 | Additional technical signals | Moving-average slope/crosses, RSI, MACD, and ATR | All listed signal families are included in the user's selection. Specify each formula, periods, and data requirements; implement and verify them. They are not yet available in the screener. |
 
-## Proposed first-version behavior
+## Confirmed scope and behavior to design
 
+- All F01–F16 filter families are required, including the fields and additional indicators previously shown as expansion options. Supporting all conditions does not mean automatically enabling them all at once. The user must be able to choose conditions and their supported parameters.
 - Let users enable conditions independently and adjust supported thresholds. Follow the existing all-enabled-conditions-must-pass rule unless a different combination is explicitly selected and designed.
 - Calculate market PR before applying sector or other viewing filters. Viewing a sector must not silently re-rank its members as though it were the full market.
 - Show the resulting count, selected conditions, each market's actual data date, and insufficient-data status.
 - Keep temporary browsing filters separate from confirmed daily notification settings. Changing a browsing filter does not itself save a strategy or change tomorrow's notifications.
-- Reuse F01–F08 as the first-version proposal. Discuss F09–F10 separately because their calculation cores exist but the current daily website pipeline does not use them. F11–F16 remain optional expansion candidates.
+- Use bounded implementation increments for existing-field filters, core integration, additional indicators and data acquisition, and hierarchy navigation. Such increments do not remove F09–F16 from the accepted scope. Source availability, formula choices and validation must be made explicit before a filter is presented as usable.
 
-The user requested this list of options; the selected first-version set and controls still await confirmation. This is a software feature catalog, not a claim about investment performance.
+## Added hierarchy and price-comparison requirements
+
+- Sector selection has major, middle, and small/fine levels, with a visible path and a stock list at each level. These levels describe the classification hierarchy, not market capitalization. Illustrative labels such as technology / semiconductors / memory are examples, not an approved taxonomy mapping.
+- A stock can belong to multiple applicable classification paths. Parent totals must count a stock once within that parent, even when it belongs to multiple child groups. Preserve stable identifiers, source/version evidence, and explicit unclassified or missing-level states; do not invent a fine classification to fill a blank.
+- Each of P > SMA50, P > SMA150, and P > SMA200 has an independently displayed result and filter control. Equality does not mean above; missing price or required history is unknown. Compare values on the same declared price basis before display rounding. These comparisons do not require the three averages to be in bullish order and do not mean that a crossover occurred today.
+- Clarify the price timestamp/update cadence and how the daily SMA values align with it before finalizing these predicates. Existing daily-report formulas remain unchanged until an explicit design is accepted.
+
+The filter families and hierarchy are confirmed requirements. Price timing, detailed formulas/parameters for new signals, and implementation readiness remain open. This catalog does not claim investment performance or completed delivery.

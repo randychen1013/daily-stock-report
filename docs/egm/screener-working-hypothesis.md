@@ -17,6 +17,9 @@ The current request expands the earlier stock-above-market layout: both comparis
 - A separate statistics page should recommend sectors that are currently strong, helping the user choose which sectors to browse first. The user explicitly confirmed this purpose. The presentation, recency policy, and details of the recommendations still need design.
 - Both the upper and lower panes can independently change instruments, allowing two different instruments to be compared. The user can also display just one pane. These behaviors were explicitly clarified after the initial request to switch the comparison view.
 - Daily processing must update the website as well as Notion, LINE, and Gmail, so the user can view the new results on the site. This is an explicit delivery requirement, not an optional export.
+- All filter families in [the catalog](screener-filter-catalog.md) are required, including the previously listed expansion indicators and data-dependent filters. Implementation increments may sequence the work but must not silently drop these conditions. Providing all controls does not automatically enable every condition.
+- Sector classification must offer major, middle, and small/fine levels, with browsing lists at each level. Preserve the earlier multiple-membership requirement. This is a classification hierarchy, not a company-size filter.
+- Show and filter three separate comparisons: current price above SMA50, above SMA150, and above SMA200. This is independent of the full moving-average order. The meaning/update cadence of current price remains to be clarified.
 
 ### Daily website update specification supplement
 
@@ -28,7 +31,7 @@ The following acceptance draft makes the newly confirmed daily-update requiremen
 4. Publish a consistent version of the website data. A change of snapshot must not mix yesterday's list with today's chart or statistics. Corrections for the same market date must also be identifiable as a new data version.
 5. Verify a successful daily update through the served website, and verify failures, partial results, repeated runs, and same-date corrections. The existing member access rules continue to apply.
 
-Details of deployment, update scheduling, version publication, and how an already-open page discovers a new result will be designed after EGM clarification. Automatic in-page refresh and intraday quotes were not separately requested.
+Details of deployment, update scheduling, version publication, and how an already-open page discovers a new result will be designed after EGM clarification. The later request for current-price/MA comparisons creates an open price-timing question; it does not yet establish an intraday quote source or refresh schedule.
 
 ## Current code baseline
 
@@ -40,6 +43,7 @@ This is a source inventory against `main` at `64e7cff`, not a runtime or visual 
 - The current source is a daily SQLite bundle or a configured fallback snapshot, rather than an explicitly chosen saved report or watchlist. See [source selection](../../src/daily_stock_report/webapp/chart_source.py) and [bundle](../../src/daily_stock_report/web_bundle.py).
 - Sector summaries already contain average PR, strong-stock proportion, composite score, member counts, and coverage metadata. The screener exposes some of these values, while the workbook and report provide broader summaries. There is currently no separate statistics web route. See [sector summaries](../../src/daily_stock_report/sectors.py) and [routes](../../src/daily_stock_report/webapp/urls.py).
 - Current sector selection filters a shared list and shares the selected stock, search, preset, and sort state across sectors; it does not retain a separate browsing position for each sector. The older chart page has stock/benchmark selectors, while the quick screener fixes the compared symbol to the bundle benchmark.
+- Taxonomy and bundle membership are currently flat, without parent/child levels. The bundle's close is the market's dated daily close and has no per-stock live-quote timestamp. SMA visibility toggles do not filter stocks. New independent price/MA flags must be computed before display rounding, using a consistent price basis; the existing four-decimal bundle values are not sufficient to guarantee exact boundary comparisons.
 
 Existing behavior is evidence of what can be reused; it does not confirm that this behavior satisfies the new request.
 
@@ -65,7 +69,7 @@ These are source-level findings, not fixes completed in this phase. They must no
 
 - Extend the existing application and daily-list pipeline rather than duplicate them.
 - Treat the current daily list as the starting browsing universe; confirm whether the user instead means a specific delivered report, selected results, or a personal list.
-- Generate sector lists from the existing multi-membership classifications and daily source. Whether the user also needs editable personal lists is unconfirmed.
+- Build major/middle/small classification paths using source-backed mappings, preserving multi-membership and avoiding duplicate stock counts within parent groups. The current flat taxonomy is a starting point, not proof of a completed hierarchy. Whether the user also needs editable personal lists is unconfirmed.
 - Base the statistics-page proposal on the existing per-market sector strength definition: equal weighting of average PR and strong-stock share times 100, where strong means PR > 80 and close > SMA50 > SMA150 > SMA200. Start with the top five groups having at least five eligible members, matching earlier confirmed report rules. Applying this presentation to the website is a design proposal; the new request does not change the formula.
 - Each recommended group should explain its rank, show the underlying average PR and strong-stock share, display the market data date and coverage, and provide access to that group's list. Use the latest completed daily snapshot as the proposed basis. Partial or sample rankings must remain distinguishable from complete-market rankings; stale or insufficient data must not be presented as a current full-market recommendation.
 - Keep chart browsing choices separate from saved daily screening rules unless the user explicitly wants them linked.
@@ -74,7 +78,7 @@ These are source-level findings, not fixes completed in this phase. They must no
 
 ## Open clarification sequence
 
-1. Rapid symbol traversal, one list per sector, a statistics page recommending currently strong sectors, independently selectable upper/lower instruments, single-pane display, and daily website updates alongside the three notifications are confirmed. The user requested available filter options; [the catalog](screener-filter-catalog.md) separates reusable fields, core-only low-point capability, and optional new indicators. Next confirm the first-version filter scope.
+1. Rapid symbol traversal, hierarchical sector lists, a statistics page recommending currently strong sectors, independently selectable upper/lower instruments, single-pane display, daily website updates, and all catalog filter families are confirmed. Next clarify the timestamp/update cadence meant by current price for the three MA comparisons.
 2. Resolve any material remaining boundary questions and make routine interaction choices explicit in the proposal. Carry filter combinations, source dates, available chart instruments, active-pane navigation, and mode-switch behavior into the design. Reuse already confirmed answers instead of asking again.
 3. Update this hypothesis and present a short, anchored summary for the user's explicit readiness confirmation.
 4. After readiness confirmation, run fresh-context EGM Goldfish reviews, write a separate screener concept brief, and resolve material objections before implementation.
@@ -83,6 +87,6 @@ Do not overwrite [the earlier whole-product concept brief](concepts_brief.md) or
 
 ## Phase verification and resources
 
-This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check for this clarification update reports ordinary usage allowed, with 1% of the short window and 34% of the weekly window used. The bounded work includes the filter catalog, daily website acceptance supplement, document checks, and Git record. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
+This phase changes documentation only. Review content and run `git diff --check`; application tests are not part of this documentation check. The latest usage check reports ordinary usage allowed, with 9% of the short window and 35% of the weekly window used. The accepted scope has expanded to all filter families, additional market data, and hierarchical classification. This bounded unit records that scope, checks source constraints, verifies the documents, and commits the requirements; it does not attempt the entire implementation before clarification/review. This is a point-in-time reading, not an exact remaining token budget or a guarantee for a later phase. No reset or purchase was used.
 
 Continue requirements discovery on `docs/project-discovery`. Once details and the EGM review are accepted, plan a bounded implementation increment with behavior checks, visual verification, and a focused Git commit.
