@@ -237,3 +237,90 @@ def test_runner_cli_invokes_gmail_delivery_when_requested(tmp_path, monkeypatch,
     out_json = json.loads(capsys.readouterr().out)
     assert "delivery_receipt_path" in out_json
     assert "secret" not in json.dumps(out_json)
+
+
+def test_runner_cli_end_to_end_delivers_via_gmail_oauth2(tmp_path, monkeypatch, capsys):
+    from daily_stock_report.market_data.acquisition_io import save_private_json
+    from daily_stock_report.notifications.gmail_oauth import GMAIL_API_SEND_URL, GMAIL_SEND_SCOPE, GOOGLE_TOKEN_URI
+
+    tw_symbols = [f"23{i:02d}" for i in range(1, 6)]
+    us_symbols = [f"US{i}" for i in range(1, 6)]
+    sessions = _make_sessions(2025, 7, 1, 260, 5)
+    tw_market = _make_market("TW", "IX0001", tw_symbols, sessions)
+    us_market = _make_market("US", "QQQ", us_symbols, sessions, drop_last_for="US5")
+
+    tw_snap = Snapshot("4", "tw-snap-oa", False, "split-adjusted-price-v1", "ibd-custom-rs-v1", sessions[-1].closed_at, (tw_market,))
+    us_snap = Snapshot("4", "us-snap-oa", False, "split-adjusted-price-v1", "ibd-custom-rs-v1", sessions[-1].closed_at, (us_market,))
+
+    tw_source = tmp_path / "tw-source"
+    tw_prices = tmp_path / "tw-prices"
+    tw_prices.mkdir()
+    tw_events = tmp_path / "tw-events"
+    us_dir = tmp_path / "us-dir"
+    out_dir = tmp_path / "outputs"
+
+    _write_tw_taxonomy_fixtures(tw_source, tw_events, tw_symbols)
+    _write_us_details_fixtures(us_dir, us_market.as_of, us_symbols)
+
+    creds = tmp_path / "gmail-oauth.json"
+    save_private_json(
+        creds,
+        {
+            "auth_mode": "gmail_api_oauth2",
+            "sender_email": "me@gmail.com",
+            "recipient_email": "me@gmail.com",
+            "client_id": "123.apps.googleusercontent.com",
+            "client_secret": "top-secret-client",
+            "refresh_token": "1//top-secret-refresh",
+            "token_uri": GOOGLE_TOKEN_URI,
+            "scope": GMAIL_SEND_SCOPE,
+        },
+    )
+
+    monkeypatch.setattr(
+        "daily_stock_report.verification_runner.load_tw_verification_snapshot",
+        lambda *args, **kwargs: {"snapshot": tw_snap, "metadata": {"TW": {}}, "quality": {}},
+    )
+    monkeypatch.setattr(
+        "daily_stock_report.verification_runner.load_us_verification_snapshot",
+        lambda *args, **kwargs: {"snapshot": us_snap, "metadata": {"US": {}}, "quality": {}},
+    )
+
+    sent_urls: list[str] = []
+
+    def _mock_transport(url, method, headers, body_bytes):
+        sent_urls.append(url)
+        if url == GOOGLE_TOKEN_URI:
+            return 200, json.dumps(
+                {"access_token": "ya29.runner-tok", "scope": GMAIL_SEND_SCOPE, "token_type": "Bearer"}
+            ).encode("utf-8")
+        assert url == GMAIL_API_SEND_URL
+        assert headers["Authorization"] == "Bearer ya29.runner-tok"
+        return 200, json.dumps({"id": "msg-runner-1"}).encode("utf-8")
+
+    monkeypatch.setattr("daily_stock_report.notifications.gmail_oauth._default_https_transport", _mock_transport)
+
+    code = runner_main(
+        [
+            "--tw-source-dir", str(tw_source),
+            "--tw-prices-dir", str(tw_prices),
+            "--tw-events-dir", str(tw_events),
+            "--us-dir", str(us_dir),
+            "--output-dir", str(out_dir),
+            "--gmail-credentials", str(creds),
+            "--send-gmail",
+        ]
+    )
+    assert code == 0
+    assert sent_urls == [GOOGLE_TOKEN_URI, GMAIL_API_SEND_URL]
+    receipt_text = (out_dir / "delivery-receipt.json").read_text(encoding="utf-8")
+    receipt_obj = json.loads(receipt_text)
+    assert receipt_obj["auth_mode"] == "gmail_api_oauth2"
+    assert receipt_obj["oauth_scope"] == GMAIL_SEND_SCOPE
+    assert receipt_obj["policy_status"] == "research_partial_sample"
+    assert receipt_obj["provider_message_id"] == "msg-runner-1"
+    assert "top-secret" not in receipt_text
+    assert "ya29.runner-tok" not in receipt_text
+    out_json = json.loads(capsys.readouterr().out)
+    assert out_json["delivery_status"] == "provider_accepted"
+    assert "top-secret" not in json.dumps(out_json)

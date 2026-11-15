@@ -1,4 +1,4 @@
-"""Standalone, secure Gmail/SMTP report delivery without printing secrets or guessing recipients."""
+"""Standalone, secure Gmail delivery (OAuth 2.0 gmail.send or TLS SMTP) without leaking secrets."""
 
 from argparse import ArgumentParser
 from collections.abc import Mapping
@@ -9,17 +9,28 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import smtplib
 import ssl
 import stat
 from urllib.parse import quote
 
 from ..market_data.acquisition_io import load_private, save_private_json, strict_json
+from .gmail_oauth import (
+    GMAIL_API_SEND_URL,
+    GMAIL_OAUTH_AUTH_MODE,
+    GmailOAuthCredentials,
+    HttpTransport,
+    parse_gmail_oauth_credentials,
+    refresh_access_token,
+    send_raw_message_gmail_api,
+    validate_email_addr,
+    validate_header_str,
+)
 from .policy import retry_plan
 
 _MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
-_EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
+_SMTP_AUTH_MODE = "smtp_app_password"
+_OAUTH_KEYS = frozenset({"client_id", "client_secret", "refresh_token"})
 _XLSX_MIME = ("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
@@ -35,30 +46,16 @@ class GmailCredentials:
     use_starttls: bool = False
 
 
-def _validate_header_str(value: object, name: str, *, max_len: int = 200) -> str:
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or len(value) > max_len
-        or any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in value)
-    ):
-        raise ValueError(f"Unsafe email header field: {name}")
-    return value.strip()
-
-
-def _validate_email_addr(value: object, name: str) -> str:
-    cleaned = _validate_header_str(value, name, max_len=254)
-    if not _EMAIL_RE.fullmatch(cleaned):
-        raise ValueError(f"Invalid email address for {name}")
-    return cleaned
-
-
-def load_gmail_credentials(path: str | Path) -> GmailCredentials:
-    """Read 0600 non-symlink Gmail SMTP credentials without leaking secrets."""
-    raw = strict_json(load_private(Path(path)))
-    if not isinstance(raw, Mapping):
-        raise ValueError("Credentials JSON must be an object")
-    smtp_host = _validate_header_str(raw.get("smtp_host", "smtp.gmail.com"), "smtp_host", max_len=253)
+def _parse_smtp_credentials(raw: Mapping[str, object]) -> GmailCredentials:
+    has_oauth = any(k in raw for k in _OAUTH_KEYS)
+    auth_mode = raw.get("auth_mode", _SMTP_AUTH_MODE)
+    if "app_password" in raw and (has_oauth or auth_mode == GMAIL_OAUTH_AUTH_MODE):
+        raise ValueError("Ambiguous hybrid Gmail credentials file")
+    if has_oauth or auth_mode == GMAIL_OAUTH_AUTH_MODE:
+        raise ValueError("Expected SMTP Gmail credentials, got OAuth 2.0 credentials")
+    if auth_mode != _SMTP_AUTH_MODE:
+        raise ValueError("Invalid auth_mode for SMTP Gmail credentials")
+    smtp_host = validate_header_str(raw.get("smtp_host", "smtp.gmail.com"), "smtp_host", max_len=253)
     if not smtp_host.isascii():
         raise ValueError("SMTP host must be ASCII")
     use_starttls = raw.get("use_starttls", False)
@@ -68,9 +65,9 @@ def load_gmail_credentials(path: str | Path) -> GmailCredentials:
     smtp_port = raw.get("smtp_port", default_port)
     if type(smtp_port) is not int or not 1 <= smtp_port <= 65535:
         raise ValueError("Invalid SMTP port")
-    sender_email = _validate_email_addr(raw.get("sender_email"), "sender_email")
+    sender_email = validate_email_addr(raw.get("sender_email"), "sender_email")
     recipient_raw = raw.get("recipient_email")
-    recipient_email = _validate_email_addr(recipient_raw, "recipient_email") if recipient_raw else None
+    recipient_email = validate_email_addr(recipient_raw, "recipient_email") if recipient_raw else None
     app_password = raw.get("app_password")
     if not isinstance(app_password, str) or not app_password.strip() or any(ord(c) < 32 for c in app_password):
         raise ValueError("Invalid SMTP app password")
@@ -82,6 +79,31 @@ def load_gmail_credentials(path: str | Path) -> GmailCredentials:
         app_password=app_password,
         use_starttls=use_starttls,
     )
+
+
+def load_delivery_credentials(path: str | Path) -> GmailCredentials | GmailOAuthCredentials:
+    """Read 0600 non-symlink Gmail credentials (OAuth 2.0 gmail.send or SMTP App Password)."""
+    raw = strict_json(load_private(Path(path)))
+    if not isinstance(raw, Mapping):
+        raise ValueError("Credentials JSON must be an object")
+    has_smtp = "app_password" in raw
+    has_oauth = any(k in raw for k in _OAUTH_KEYS)
+    if has_smtp and has_oauth:
+        raise ValueError("Ambiguous hybrid Gmail credentials file")
+    auth_mode = raw.get("auth_mode")
+    if auth_mode == GMAIL_OAUTH_AUTH_MODE or (auth_mode is None and has_oauth):
+        return parse_gmail_oauth_credentials(raw)
+    if auth_mode == _SMTP_AUTH_MODE or auth_mode is None:
+        return _parse_smtp_credentials(raw)
+    raise ValueError("Unsupported auth_mode in Gmail credentials file")
+
+
+def load_gmail_credentials(path: str | Path) -> GmailCredentials:
+    """Read 0600 non-symlink Gmail SMTP credentials without leaking secrets."""
+    raw = strict_json(load_private(Path(path)))
+    if not isinstance(raw, Mapping):
+        raise ValueError("Credentials JSON must be an object")
+    return _parse_smtp_credentials(raw)
 
 
 def _read_attachment(path: Path) -> tuple[bytes, str, str]:
@@ -98,38 +120,21 @@ def _read_attachment(path: Path) -> tuple[bytes, str, str]:
     return data, path.name, hashlib.sha256(data).hexdigest()
 
 
-def send_gmail_report(
+def _build_email_message(
     *,
-    credentials_path: str | Path,
+    sender_email: str,
+    recipient_email: str,
     subject: str,
     body_text: str,
-    attachment_path: str | Path | None = None,
-    receipt_path: str | Path | None = None,
-    recipient_email: str | None = None,
-    is_full_market_complete: bool = False,
-    policy_status: str = "research_partial_sample",
-    smtp_ssl_cls=None,
-    smtp_cls=None,
-    now: datetime | None = None,
-) -> dict[str, object]:
-    """Send plain-text UTF-8 summary with optional .xlsx attachment via TLS SMTP and save receipt."""
-    ssl_factory = smtplib.SMTP_SSL if smtp_ssl_cls is None else smtp_ssl_cls
-    starttls_factory = smtplib.SMTP if smtp_cls is None else smtp_cls
-    creds = load_gmail_credentials(credentials_path)
-    target = _validate_email_addr(recipient_email or creds.recipient_email, "recipient_email")
-    clean_subject = _validate_header_str(subject, "subject", max_len=200)
+    attachment_path: str | Path | None,
+) -> tuple[EmailMessage, str | None, str | None, int | None]:
+    clean_subject = validate_header_str(subject, "subject", max_len=200)
     if not isinstance(body_text, str) or not body_text.strip():
         raise ValueError("Email body text must be non-empty")
-    if type(is_full_market_complete) is not bool:
-        raise ValueError("is_full_market_complete must be boolean")
-
-    sent_at = now or datetime.now(timezone.utc)
-    if sent_at.utcoffset() is None:
-        raise ValueError("sent_at timestamp must be timezone-aware")
 
     msg = EmailMessage()
-    msg["From"] = creds.sender_email
-    msg["To"] = target
+    msg["From"] = sender_email
+    msg["To"] = recipient_email
     msg["Subject"] = clean_subject
     msg.set_content(body_text, subtype="plain", charset="utf-8")
 
@@ -140,7 +145,18 @@ def send_gmail_report(
         att_data, att_name, att_sha = _read_attachment(Path(attachment_path))
         att_bytes = len(att_data)
         msg.add_attachment(att_data, maintype=_XLSX_MIME[0], subtype=_XLSX_MIME[1], filename=att_name)
+    return msg, att_name, att_sha, att_bytes
 
+
+def _deliver_via_smtp(
+    creds: GmailCredentials,
+    msg: EmailMessage,
+    *,
+    smtp_ssl_cls,
+    smtp_cls,
+) -> dict[str, object]:
+    ssl_factory = smtplib.SMTP_SSL if smtp_ssl_cls is None else smtp_ssl_cls
+    starttls_factory = smtplib.SMTP if smtp_cls is None else smtp_cls
     tls_ctx = ssl.create_default_context()
     try:
         if creds.use_starttls:
@@ -161,6 +177,79 @@ def send_gmail_report(
 
     if refused:
         raise ValueError("SMTP server refused target recipient")
+    return {
+        "auth_mode": _SMTP_AUTH_MODE,
+        "smtp_host": creds.smtp_host,
+        "smtp_port": creds.smtp_port,
+    }
+
+
+def _deliver_via_oauth2(
+    creds: GmailOAuthCredentials,
+    credentials_path: Path,
+    msg: EmailMessage,
+    *,
+    http_transport: HttpTransport | None,
+) -> dict[str, object]:
+    access_token, rotated_refresh = refresh_access_token(creds, transport=http_transport)
+    if rotated_refresh is not None:
+        updated = creds.with_refresh_token(rotated_refresh)
+        save_private_json(credentials_path, updated.to_json_dict(), replace=True)
+    message_id = send_raw_message_gmail_api(
+        msg.as_bytes(),
+        access_token=access_token,
+        transport=http_transport,
+    )
+    extra: dict[str, object] = {
+        "auth_mode": GMAIL_OAUTH_AUTH_MODE,
+        "oauth_scope": creds.scope,
+        "api_endpoint": GMAIL_API_SEND_URL,
+    }
+    if message_id is not None:
+        extra["provider_message_id"] = message_id
+    return extra
+
+
+def send_gmail_report(
+    *,
+    credentials_path: str | Path,
+    subject: str,
+    body_text: str,
+    attachment_path: str | Path | None = None,
+    receipt_path: str | Path | None = None,
+    recipient_email: str | None = None,
+    is_full_market_complete: bool = False,
+    policy_status: str = "research_partial_sample",
+    smtp_ssl_cls=None,
+    smtp_cls=None,
+    http_transport: HttpTransport | None = None,
+    now: datetime | None = None,
+) -> dict[str, object]:
+    """Send plain-text UTF-8 summary with optional .xlsx attachment via Gmail OAuth2 or TLS SMTP."""
+    creds_file = Path(credentials_path)
+    creds = load_delivery_credentials(creds_file)
+    target = validate_email_addr(recipient_email or creds.recipient_email, "recipient_email")
+    if type(is_full_market_complete) is not bool:
+        raise ValueError("is_full_market_complete must be boolean")
+
+    sent_at = now or datetime.now(timezone.utc)
+    if sent_at.utcoffset() is None:
+        raise ValueError("sent_at timestamp must be timezone-aware")
+
+    msg, att_name, att_sha, att_bytes = _build_email_message(
+        sender_email=creds.sender_email,
+        recipient_email=target,
+        subject=subject,
+        body_text=body_text,
+        attachment_path=attachment_path,
+    )
+
+    if isinstance(creds, GmailOAuthCredentials):
+        transport_meta = _deliver_via_oauth2(creds, creds_file, msg, http_transport=http_transport)
+        default_receipt_id = str(transport_meta.get("provider_message_id") or "gmail-api-200-accepted")
+    else:
+        transport_meta = _deliver_via_smtp(creds, msg, smtp_ssl_cls=smtp_ssl_cls, smtp_cls=smtp_cls)
+        default_receipt_id = "smtp-250-accepted"
 
     plan = retry_plan(
         "gmail",
@@ -169,17 +258,16 @@ def send_gmail_report(
         now=sent_at,
         attempt=1,
         http_status=250,
-        receipt_id=att_sha[:32] if att_sha else "smtp-250-accepted",
+        receipt_id=att_sha[:32] if att_sha else default_receipt_id,
     )
     receipt: dict[str, object] = {
         "status": "provider_accepted",
         "channel": "gmail",
+        **transport_meta,
         "sent_at": sent_at.isoformat(),
-        "smtp_host": creds.smtp_host,
-        "smtp_port": creds.smtp_port,
         "sender_email": creds.sender_email,
         "recipient_email": target,
-        "subject": clean_subject,
+        "subject": msg["Subject"],
         "attachment_filename": att_name,
         "attachment_sha256": att_sha,
         "attachment_bytes": att_bytes,
@@ -197,7 +285,7 @@ def send_gmail_report(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = ArgumentParser(description="Send verified daily stock report via TLS Gmail SMTP.")
+    parser = ArgumentParser(description="Send verified daily stock report via Gmail OAuth2 or TLS SMTP.")
     parser.add_argument("--credentials-file", required=True, type=Path)
     parser.add_argument("--subject", required=True)
     parser.add_argument("--body-file", required=True, type=Path)

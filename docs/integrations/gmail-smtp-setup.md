@@ -1,6 +1,9 @@
 # Gmail SMTP Delivery Setup
 
-本專案使用獨立的 TLS SMTP 投遞模組（[gmail_delivery.py](file:///Users/randychen/randy_project/daily_stock_report/src/daily_stock_report/notifications/gmail_delivery.py)），透過 Google **App Password（應用程式密碼）** 寄送每日摘要信與 `.xlsx` 驗證活頁簿附件，不需要將 OAuth Client Secret 寫入 Git，也不用人工複製 `.xlsx`。
+> [!TIP]
+> **建議優先採用 OAuth 2.0（`gmail.send` 最小權限）**：對主力個人 Google 帳號，建議改用 [Gmail API OAuth 2.0 設定指南](gmail-oauth-setup.md)，僅授權「代為寄信」而不開放整個信箱讀寫。本頁保留給使用「隔離發信小號」或傳統 SMTP App Password 的情境。
+
+本專案的寄信模組（[`gmail_delivery.py`](../../src/daily_stock_report/notifications/gmail_delivery.py)）亦支援透過 Google **App Password（應用程式密碼）** 進行 TLS SMTP 寄送每日摘要信與 `.xlsx` 驗證活頁簿附件，不需要將秘密寫入 Git，也不用人工複製 `.xlsx`。
 
 ## 1. 建立 Gmail 應用程式密碼
 
