@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-16 21:50–21:52（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：台股每日更新未於初版採用「3 請求全市場日表」之設計原因說明（純問答，未更動程式碼）
+- **使用者原文提問**：`那台股怎麼一開始不這樣做？`
+- **依專案紀錄還原之核心原因**（依據 [free-market-data-comparison.md](integrations/free-market-data-comparison.md)、[par-value-evidence.md](../specs/025-full-market-verification/par-value-evidence.md)、`daily_sync.py`）：
+  1. **供應商端點先天差異**：美股 Massive Basic 原生提供單日全市場 `Grouped Daily`（1 次請求取 12,500+ 檔）；台股 Fugle Basic 僅提供逐股區間 `/historical/candles/{symbol}`，沒有單日全市場 API，因此 025 歷史回補本來就建在逐股請求上。
+  2. **初版復用同一套不可變證據鏈**：`daily_sync.py` 直接沿用 `tw_verification_fetch`（只推進 `as_of` 讓前半段沿用快取、重取後半段），確保每日與歷史價格來源與不造假契約完全同構，免除混接異質日表的風險。
+  3. **交易所官網三表異質且易遇 403 / 需額外清洗**：TWSE、TPEx、興櫃各自獨立且格式不同（`par-value-evidence.md` 亦記錄官網端點曾遇 403），若日常改抓官網日表疊加至 Fugle 歷史，需另寫三合一驗證器（處理無成交／停牌 `0`、排除權證特別股、與隔日 Fugle 資料一致對帳）；FinMind 免費版僅 300–600 req/hr 且不含還原價，Yahoo/`yfinance` 則有授權限制與 429／預先調整口徑問題。
+
+---
+
 ## 2026-11-16 21:42–21:44（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：每日更新耗時評估（唯讀診斷，依要求未修改程式碼）
