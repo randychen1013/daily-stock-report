@@ -1,6 +1,8 @@
 # 開發接續索引
 
-更新2026-11-13；目前可執行的是本機研究套件與成員設定網頁，完整日用產品尚未完成。
+最新交接請先看 [development-handoff.md](development-handoff.md) 最上方的 **Latest Relay Handoff**（`2026-11-16`：`main` commit `723e214`／`8b69f61` 已完成全興櫃＋ETF 與美股元大複委託混排 PR ＆ 純個股 PR 對照，實盤 `2026-11-13` bundle／xlsx 已重建，`pytest` 2,351 passed＋JS 18 passed）。
+
+以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 
 ## 已驗證基線
 

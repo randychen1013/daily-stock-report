@@ -1,5 +1,35 @@
 # Project collaboration instructions
 
+## Multi-agent relay handoff (Mandatory for Codex, Antigravity, and all agents)
+
+Multiple AI coding agents work in relay on this repository with separate chat
+histories. Never rely on the user repeating previous chat context.
+
+- **Automatic startup sync**: Before planning, answering, or editing files in a
+  new or resumed session, ALWAYS inspect `git status --short --branch`, run
+  `git log -n 5 --oneline`, and read the **Latest Relay Handoff** block at the
+  top of `docs/development-handoff.md` (above the `---` divider).
+- **Mandatory phase-end update**: Whenever you complete a meaningful phase,
+  feature increment, bug fix, or `data/local/` cache/bundle rebuild — or must
+  stop due to a blocker or resource limit — update the **Latest Relay Handoff**
+  block at the top of `docs/development-handoff.md` before finishing (moving
+  any superseded snapshot into the history section below `---` when needed so
+  the top stays under ~60 lines), and commit the handoff update cleanly on
+  `main` or the active branch.
+- **Required handoff fields**:
+  1. Timestamp (Asia/Taipei), agent identity (`Codex` / `Antigravity`), branch,
+     and latest commit hash.
+  2. Scope completed and key modified files/specs.
+  3. Untracked `data/local/` state changes (completed API fetches, rebuilt
+     SQLite/XLSX outputs, and do-not-delete / do-not-refetch warnings).
+  4. Exact verification commands run *after* the last edit and observed results,
+     plus anything not verified (e.g., localhost HTTP / live browser / node).
+  5. Concrete next tasks and concurrency constraints (never edit the same
+     working tree or run competing Fugle/Massive download workers simultaneously).
+- **Keep top status current**: Never bury the latest status underneath older
+  sections; also keep the top summary in `docs/development-status.md` aligned
+  when baseline test counts or active milestones advance.
+
 ## Continuous authorized work
 
 The user has explicitly asked the agent to keep developing without waiting for

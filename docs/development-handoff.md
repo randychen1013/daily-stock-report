@@ -1,4 +1,33 @@
-# 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
+# Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
+
+- **Updated at**: `2026-11-16T20:45+08:00`
+- **Last Agent**: `Antigravity`
+- **Branch / Latest Code Commits**: `main`（功能基準 `723e214` + 規格 `8b69f61`；接手時請再以 `git log -n 5 --oneline` 核對最新提交）
+- **Completed in Latest Phase（TW 全興櫃＋ETF、美股複委託全納排混入主 PR ＆ 純個股 PR 對照）**：
+  - 規格更新（`8b69f61`）：[requirements-summary.md](requirements-summary.md)、[002 spec](../specs/002-relative-strength-filters/spec.md)、[025 spec](../specs/025-full-market-verification/spec.md)、[026 spec](../specs/026-daily-screener-website/spec.md)。
+  - 範圍擴充（`723e214`）：台股改以 `tpex_esb_companies.json` 為現役興櫃基準並納齊全部現役興櫃（373 檔）＋台股上市櫃 ETF（364 檔，排除 `IX0001`）；美股納齊元大投資先生複委託 5 大交易所（`XNAS`/`XNYS`/`XASE`/`ARCX`/`BATS`）可買資產（`CS`/`ADRC`/`OS`/`ETF`/`ETV`/`ETS`/`ETN`/`FUND`/`SP`/`PFD`），透過 `is_prohibited_us_leveraged_etp` 排除 `>2x` 正向與 `>1x` 反向商品及 `WARRANT`/`UNIT`/`RIGHT`/OTC（保留超短債 ETF 與 `<=2x` 正向/`<=1x` 反向）。
+  - 雙軌 PR 與介面：主 PR（`pr`/`sample_pr`/`eff_pr`、`strong_match`、族群強勢分數、`summary`、`.xlsx`、`web_bundle`）改採**全納排混排分母**；同步計算並保留**純個股 PR（對照）**（`equity_pr`/`equity_sample_pr`/`equity_eff_pr`，於 `.xlsx` 末欄 U/V 欄及看盤頁篩選器／列表並列顯示）。美股基準 ETF `QQQ` 已納入 `etf` 混排與族群分類。
+- **Untracked Local State（`data/local/`，未進 Git，請勿重抓或刪除）**：
+  - `data/local/tw-extras-20261113-v1`：Fugle 補抓完成（`tw-extras-manifest-v1` status `complete`，`1476/1476` 請求，涵蓋 `737` 檔：`364` ETF＋`373` 現役興櫃，`as_of=2026-11-13`；缺日如 `7924` 的 `2026-10-19` 依不造假原則維持 `None`）。
+  - `data/local/us-etf-metadata`：已補齊 Massive `type=ETF`（000–005）＋ `exchange=ARCX`（000–002）＋ `exchange=BATS`（000–001），`as_of=2026-11-13`。
+  - 已執行 `sh scripts/run_daily_verification.sh --no-refresh --no-send` 重建 [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（366.1 MB）與 [2026-11-13 .xlsx](../data/local/outputs/runs/20261116T013239317191Z/daily-screening-tw-2026-11-13-us-2026-11-13.xlsx)（snapshot `daily-tw-2026-11-13-us-2026-11-13-45abc629191c2f8c4bc7`）：
+    - **台股（`2026-11-13`）**：總計 `2,723` 檔（一般股 `1,986`＋興櫃 `373`＋ETF `364`）；混排樣本 PR `2,094` 檔（含興櫃 `209`、ETF `305`；純個股對照 `1,580` 檔），`ranking_status = blocked_incomplete`。
+    - **美股（`2026-11-13`）**：總計 `12,197` 檔（`common_stock` 5,299 / `adr` 379 / `etf` 5,409 / `pfd` 422 / `fund` 330 / `sp` 154 / `ets` 100 / `etv` 84 / `etn` 20）；混排樣本 PR `10,182` 檔（純個股對照 `4,711` 檔），已驗證 `TQQQ`/`SQQQ`/`SOXL`/`QID`/`PST`/`HYGD`/`NVDS`/`BNKU`/`BNKD`/`BERZ`/`KOLD` 皆未收錄，`ranking_status = blocked_incomplete`。
+- **Verified Checks（於最終程式改動後實測）**：
+  - `.venv/bin/pytest -q`：**`2351 passed in 42.39s`**（含 `tests/test_mixed_universe_pr.py` 與更新後的 web/xlsx/bundle 回歸測試）。
+  - `.local-tools/node-v24.22.3/bin/node --test tests/chart_model.test.mjs`：**`18 passed, 0 failed`（90.37ms）**。
+  - `git diff --check`：通過（exit 0）。
+- **Not Yet Verified / Suggested Next Units**：
+  - 本機實機 HTTP 煙霧測試 `sh scripts/check_web_http.sh` / `.venv/bin/python scripts/smoke_web.py`（前次於沙盒因無法綁定 TCP port 未通過）與真實瀏覽器手機版操作驗收（驗證 `ETF/ETP`、`基金/特別股`、`興櫃` 篩選與 `純個股 PR` 顯示）。
+  - 若需正式全市場 PR 解鎖（目前仍為 `blocked_incomplete`），需續查缺日／停牌／上市史／台股除權息與減資調整對帳。
+  - 遠端／手機外網存取部署（Tunnel／VPS）、外部通知（Gmail / LINE / Notion）尚未發布或寄送本次混排版本。
+  - 併發注意：不要與另一個 Agent 同時寫同一個工作目錄或同時啟動 Fugle / Massive 下載；`data/local/` 不會隨 Git worktree 自動複製。
+
+---
+
+## 歷史接續紀錄（2026-11-14 及更早，供追溯參考）
+
+### 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
 
 2026-11-14最新：本人要求立即最小可用成果，已安全交付並寄Gmail，readback核對真實XLSX附件822759 bytes及SENT／INBOX；沒有把此部分交付當完整T007。新verification_mvp離線builder與renderer --mvp保留US5672／TW1986列，美股4573樣本PR在獨立S欄（非全市場，K全PR仍未就緒）；台股僅1961筆當日收盤價，技術欄全停用。私有輸入／附件／summary／artifact-manifest／delivery-receipt在data/local/verification-mvp-20261114。最新tests2193 Python＋23 JS、Django／migration／build與實際nativeTable XML／兩sheet視覺均通過；ExcelApp點擊未驗。使用者先看最小版，原全市場來源與台股調整仍是後續未完成事項。勿把早期「尚未寄任何信」當最新狀態，也勿重複寄相同MVP。
 
