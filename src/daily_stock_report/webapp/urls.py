@@ -29,6 +29,7 @@ urlpatterns = [
     path("api/v1/runs/<str:run_id>/", api_views.run_detail, name="api-run"),
     path("api/v1/runs/<str:run_id>/report/", api_views.run_report, name="api-run-report"),
     path("login/", auth_views.LoginView.as_view(template_name="webapp/login.html"), name="login"),
+    path("healthz/", views.healthz, name="healthz"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("password/change/", auth_views.PasswordChangeView.as_view(template_name="webapp/password_change.html"), name="password_change"),
     path("password/changed/", auth_views.PasswordChangeDoneView.as_view(template_name="webapp/password_changed.html"), name="password_change_done"),

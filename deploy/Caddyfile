@@ -1,0 +1,11 @@
+:{$PORT:8080} {
+	handle /static/* {
+		root * {$DJANGO_STATIC_ROOT}
+		uri strip_prefix /static
+		file_server
+	}
+
+	reverse_proxy 127.0.0.1:8001 {
+		header_up X-Forwarded-Proto https
+	}
+}

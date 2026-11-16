@@ -257,3 +257,60 @@ def test_symlink_destinations_are_rejected(tmp_path):
     link = tmp_path/'link'; link.symlink_to(target, target_is_directory=True)
     with pytest.raises(ValueError):
         publish_website_bundle(source, link, snapshot_id='result-1')
+
+
+def test_web_only_delivery_mode_succeeds_and_passes_preflight_without_channels(tmp_path, capsys):
+    from daily_stock_report.daily_update import main as daily_main
+
+    for name in ('tw-source', 'tw-prices', 'us'):
+        (tmp_path / name).mkdir(mode=0o700)
+    keys = tmp_path / 'keys.json'
+    keys.write_text('{}', encoding='utf-8')
+    keys.chmod(0o600)
+    cfg_dict = {
+        'schema': 'daily-update-v1',
+        'delivery_mode': 'web_only',
+        'state_dir': str(tmp_path / 'state'),
+        'output_root': str(tmp_path / 'outputs'),
+        'market_data_credentials': str(keys),
+        'gmail_credentials': None,
+        'telegram_credentials': None,
+        'line_credentials': None,
+        'notion_credentials': None,
+        'sources': {
+            'tw_source_dir': str(tmp_path / 'tw-source'),
+            'tw_prices_dir': str(tmp_path / 'tw-prices'),
+            'us_dir': str(tmp_path / 'us'),
+        },
+    }
+    cfg_path = tmp_path / 'daily-update.json'
+    cfg_path.write_text(json.dumps(cfg_dict), encoding='utf-8')
+    cfg_path.chmod(0o600)
+
+    rc = daily_main(['--config', str(cfg_path), '--preflight'])
+    assert rc == 0
+    preflight = json.loads(capsys.readouterr().out)
+    assert preflight['status'] == 'ready'
+    assert preflight['delivery_mode'] == 'web_only'
+
+    status = run_daily_update(cfg_dict, refresh=False, builder=builder_for(tmp_path, []))
+    assert status['status'] == 'complete'
+    assert status['website']['status'] == 'published_local'
+    assert status['channels'] == {
+        'gmail': {'status': 'disabled'},
+        'telegram': {'status': 'disabled'},
+        'line': {'status': 'disabled'},
+        'notion': {'status': 'disabled'},
+    }
+
+
+def test_invalid_delivery_mode_is_rejected(tmp_path):
+    cfg = {
+        'schema': 'daily-update-v1',
+        'delivery_mode': 'invalid_mode',
+        'state_dir': str(tmp_path / 'state'),
+        'output_root': str(tmp_path / 'outputs'),
+        'sources': {'tw_source_dir': 'tw-source', 'tw_prices_dir': 'tw-prices', 'us_dir': 'us'},
+    }
+    with pytest.raises(ValueError):
+        run_daily_update(cfg, refresh=False, builder=builder_for(tmp_path, []))

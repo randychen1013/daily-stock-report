@@ -138,11 +138,22 @@ def _gmail_delivery(config, result, state, sender):
         return {'status': 'delivery_unknown', 'snapshot_id': result['snapshot_id']}
 
 
+VALID_DELIVERY_MODES = ("notifications", "web_only")
+
+
+def _delivery_mode(config):
+    mode = config.get("delivery_mode", "notifications")
+    if mode not in VALID_DELIVERY_MODES:
+        raise ValueError("Invalid daily delivery mode")
+    return mode
+
+
 def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=None,
                      gmail_sender=None, telegram_sender=None, channel_sender=None, now=None):
     """Run one locked daily update; preserve a recoverable status on every stage failure."""
     if not isinstance(config, Mapping) or config.get('schema') != 'daily-update-v1':
         raise ValueError('Invalid daily update configuration')
+    mode = _delivery_mode(config)
     now = now or datetime.now(timezone.utc)
     if now.utcoffset() is None:
         raise ValueError('Daily execution time needs a UTC offset')
@@ -155,7 +166,7 @@ def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=No
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise ValueError('Daily update is already running') from None
-        status = {'schema': 'daily-update-status-v1', 'status': 'running',
+        status = {'schema': 'daily-update-status-v1', 'delivery_mode': mode, 'status': 'running',
                   'started_at': now.astimezone(timezone.utc).isoformat(), 'stage': 'acquisition',
                   'website': {'status': 'previous_result_retained'}, 'channels': {}}
         def checkpoint():
@@ -179,7 +190,8 @@ def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=No
             status['website'] = publish_website_bundle(result['web_bundle_path'], root,
                                                        snapshot_id=result['snapshot_id'])
             status['stage'] = 'notifications'; checkpoint()
-            if send:
+            effective_send = bool(send and mode != 'web_only')
+            if effective_send:
                 status['channels']['gmail'] = _gmail_delivery(config, result, state, gmail_sender or send_gmail_report)
                 tg_runner = telegram_sender or deliver_telegram_report
                 status['channels']['telegram'] = tg_runner(config.get('telegram_credentials'), result, state)
@@ -228,6 +240,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         config = strict_json(load_private(args.config))
+        mode = _delivery_mode(config)
         if args.output_dir is not None:
             config = {**config, 'output_root': str(args.output_dir)}
         if args.preflight:
@@ -247,8 +260,10 @@ def main(argv=None):
             }
             acquisition_ready = bool(config.get('market_data_credentials') and Path(config['market_data_credentials']).is_file())
             channels_ready = any(val is True for val in checks.values()) and not any(val is False for val in checks.values())
-            ready = source_ready and (args.no_refresh or acquisition_ready) and (args.no_send or channels_ready)
-            result = {'status': 'ready' if ready else 'attention_required', 'refresh_enabled': not args.no_refresh,
+            effective_send = (not args.no_send) and (mode != 'web_only')
+            ready = source_ready and (args.no_refresh or acquisition_ready) and (not effective_send or channels_ready)
+            result = {'status': 'ready' if ready else 'attention_required', 'delivery_mode': mode,
+                      'refresh_enabled': not args.no_refresh,
                       'source_directories_present': source_ready, 'market_data_credentials_present': acquisition_ready,
                       'notification_credentials_present': checks}
         else:

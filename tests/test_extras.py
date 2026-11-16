@@ -183,3 +183,21 @@ def test_fetch_and_load_tw_extras_including_7924_etf_and_taiex_ohlcv(tmp_path):
     assert by_sym["7924"].exchange == "ESB"
     assert by_sym["7924"].listed_on == date(2026, 6, 26)
     assert by_sym["7924"].sector_ids == ("tw_exchange_22",)
+
+
+def test_discover_tw_extra_targets_ignores_literal_none_dates_when_plan_advances(tmp_path):
+    tw_src = tmp_path / "tw-source"
+    tw_src.mkdir(mode=0o700)
+    save_private_json(tw_src / "plan.json", {"as_of": "2026-11-16", "calendar": ["2026-11-13", "2026-11-16"]})
+    save_private_json(
+        tw_src / "stock-info.json",
+        {
+            "data": [
+                {"stock_id": "0050", "stock_name": "元大台灣50", "industry_category": "ETF", "type": "twse", "date": "2026-11-13"},
+                {"stock_id": "9998", "stock_name": "NullDate", "industry_category": "金融", "type": "twse", "date": None},
+                {"stock_id": "9999", "stock_name": "StrNoneDate", "industry_category": "金融", "type": "twse", "date": "None"},
+            ]
+        },
+    )
+    targets = discover_tw_extra_targets(tw_src)
+    assert "0050" in targets and targets["0050"]["kind"] == "etf"

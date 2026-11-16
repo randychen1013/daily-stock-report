@@ -540,8 +540,13 @@ def _latest_stock_info_by_symbol(tw_source_dir: Path) -> tuple[str, dict[str, di
         if not isinstance(row, dict):
             continue
         sym = str(row.get("stock_id") or "").strip()
-        day = str(row.get("date") or "")
-        if not sym or not day:
+        day_raw = row.get("date")
+        day = day_raw.strip() if isinstance(day_raw, str) else ""
+        if not sym or len(day) != 10:
+            continue
+        try:
+            date.fromisoformat(day)
+        except ValueError:
             continue
         if day > max_date:
             max_date = day

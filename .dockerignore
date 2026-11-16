@@ -1,0 +1,13 @@
+.git
+.venv
+.venv-*
+.local-python
+.local-tools
+.pytest_cache
+__pycache__
+*.pyc
+data/local
+dist
+build
+node_modules
+temp.ipynb

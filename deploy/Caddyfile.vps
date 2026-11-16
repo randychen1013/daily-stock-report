@@ -1,0 +1,9 @@
+{$CLOUD_PUBLIC_DOMAIN} {
+	handle /static/* {
+		root * {$DJANGO_STATIC_ROOT}
+		uri strip_prefix /static
+		file_server
+	}
+
+	reverse_proxy 127.0.0.1:8001
+}

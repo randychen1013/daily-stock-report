@@ -38,3 +38,8 @@ def test_web_schedule_writes_private_loopback_launchagent(tmp_path):
     assert data['EnvironmentVariables']['PORT'] == '8000'
     assert data['ProgramArguments'][1].endswith('scripts/run_screener_web.sh')
     assert destination.stat().st_mode & 0o777 == 0o600
+
+
+def test_schedule_web_only_appends_no_send(tmp_path):
+    payload = schedule_payload(tmp_path / 'project', web_only=True)
+    assert '--no-send' in payload['ProgramArguments']

@@ -2,7 +2,9 @@
 
 import json
 from django.contrib import messages
+from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 from daily_stock_report.strategy_config import SettingsValidationError
@@ -27,6 +29,13 @@ def present_result(result):
 
 def conflict(request, error):
     return render(request, "webapp/conflict.html", {"message": str(error)}, status=409)
+
+
+@login_not_required
+@require_GET
+def healthz(request):
+    """Minimal liveness probe without credentials or market data."""
+    return JsonResponse({"status": "ok"})
 
 
 @require_GET

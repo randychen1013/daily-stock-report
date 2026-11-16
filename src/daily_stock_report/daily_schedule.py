@@ -6,7 +6,7 @@ from pathlib import Path
 import plistlib
 
 
-def schedule_payload(project_directory, *, config_path=None, hour_minutes=((8, 30), (15, 30), (17, 30))):
+def schedule_payload(project_directory, *, config_path=None, hour_minutes=((8, 30), (15, 30), (17, 30)), web_only=False):
     root = Path(project_directory).resolve()
     configuration = Path(config_path).resolve() if config_path else root/'data/local/daily-update.json'
     intervals = []
@@ -16,9 +16,12 @@ def schedule_payload(project_directory, *, config_path=None, hour_minutes=((8, 3
         intervals.append({'Hour': hour, 'Minute': minute})
     if not intervals:
         raise ValueError('Provide at least one daily schedule time')
+    program_args = [str(root/'.venv/bin/python'), '-m', 'daily_stock_report.daily_update',
+                    '--config', str(configuration)]
+    if web_only:
+        program_args.append('--no-send')
     return {'Label': 'local.daily-stock-report',
-            'ProgramArguments': [str(root/'.venv/bin/python'), '-m', 'daily_stock_report.daily_update',
-                                 '--config', str(configuration)],
+            'ProgramArguments': program_args,
             'WorkingDirectory': str(root), 'StartCalendarInterval': intervals,
             'EnvironmentVariables': {'TZ': 'Asia/Taipei'},
             'StandardOutPath': str(root/'data/local/daily-update-state/launchd.out.log'),
@@ -58,8 +61,8 @@ def _write_private_plist(path, payload):
     return path
 
 
-def write_schedule(path, project_directory, *, config_path=None):
-    payload = schedule_payload(project_directory, config_path=config_path)
+def write_schedule(path, project_directory, *, config_path=None, web_only=False):
+    payload = schedule_payload(project_directory, config_path=config_path, web_only=web_only)
     return _write_private_plist(path, payload)
 
 
@@ -74,6 +77,7 @@ def main(argv=None):
     parser.add_argument('--project-dir', type=Path, default=Path.cwd())
     parser.add_argument('--config', type=Path)
     parser.add_argument('--kind', choices=('daily', 'web'), default='daily')
+    parser.add_argument('--web-only', action='store_true', help='Configure daily schedule with --no-send (web only)')
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args(argv)
@@ -81,7 +85,7 @@ def main(argv=None):
         if args.kind == 'web':
             write_web_schedule(args.output, args.project_dir, port=args.port, output_dir=args.output_dir)
         else:
-            write_schedule(args.output, args.project_dir, config_path=args.config)
+            write_schedule(args.output, args.project_dir, config_path=args.config, web_only=args.web_only)
     except (ValueError, OSError):
         print('{"status":"failed","error_code":"schedule_not_written"}')
         return 1
