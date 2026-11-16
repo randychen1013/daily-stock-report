@@ -1,28 +1,34 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-16T21:20+08:00`
+- **Updated at**: `2026-11-16T22:15+08:00`
 - **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
-- **Branch / Latest Commits**: `main`（本輪含規格與規範、Telegram Bot 與單一通道每日 MVP 實作、以及交接更新；接手請以 `git log -n 6 --oneline` 核對）
-- **Completed in Latest Phase（最小可用每日閉環初版 ＋ 新需求規格/測試納管規範）**：
-  - **規範強化（[AGENTS.md](../AGENTS.md)）**：新增 **`New requirements triage (Specs & Tests)`**，強制要求往後任何新需求須先評估並寫入 `docs/requirements-summary.md`／`specs/` 且補齊對應測試與驗證。
-  - **Telegram Bot 通知通道（`notifications/telegram_delivery.py`）**：支援 `@BotFather` token 與多 `chat_id` 驗證（`0600` 嚴格檢查）、`sendMessage` 分段摘要 ＋ `sendDocument` 夾帶 `.xlsx` 附件、`0600` receipt 防重複／防失敗洗版與零憑證外洩、`getUpdates` `--init --register-config` 自動偵測 `chat_id`，附完整指南 [telegram-setup.md](integrations/telegram-setup.md)。
-  - **單一／多通道彈性每日閉環（`daily_update.py`, `daily_sync.py`, `daily_schedule.py`）**：任選設定 1 個以上通道（如只設 Telegram 或只設 Gmail）且網站發佈成功（`published_local`）即可達 `complete` / `--preflight ready`，未設定之其餘通道保持 `not_configured` 不阻塞；未設任何通道直接執行仍阻擋（`attention_required`）。`refresh_tw_source` 補齊複製 `tib-list.json`；`daily_schedule.py` 新增 `--kind web` 產生本機常駐看盤網站 `launchd` 範本。
-- **Untracked Local State（`data/local/`，未進 Git，請勿重抓或刪除）**：
-  - `data/local/tw-extras-20261113-v1`：737 檔台股 ETF＋現役興櫃（1,476/1,476 complete，`as_of=2026-11-13`）；`data/local/us-etf-metadata` 已補 `ARCX`/`BATS`。
-  - [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（366.1 MB）與 [2026-11-13 .xlsx](../data/local/outputs/runs/20261116T013239317191Z/daily-screening-tw-2026-11-13-us-2026-11-13.xlsx)：台股 `2,723` 檔（混排 PR `2,094`／純股 `1,580`）、美股 `12,197` 檔（混排 PR `10,182`／純股 `4,711`）。
-  - `data/local/daily-update.json`：已將尚未建立檔案的四個通知憑證鍵清為 `null`；另於 `data/local/daily-update-state/` 產生 `local.daily-stock-report.web.plist`（port `8000`，尚未 `launchctl bootstrap`）。
-- **Verified Checks（於最終程式改動後實測）**：
-  - `.venv/bin/pytest -q`：**`2360 passed in 40.00s`**；`sh scripts/check_frontend.sh`：**`32 passed, 0 failed`**；Django `check`／`makemigrations --check`／`git diff --check` 全通過。
-  - `sh scripts/check_web_http.sh`：41 項 HTTP 煙霧檢查全過（`synthetic_demo`）；臨時實盤伺服驗證（`127.0.0.1:8767`）：`/screener/` & `/sectors/` HTTP `200`，實時回傳 `TW 2723` / `US 12197`（`2026-11-13`）。
-  - `sh scripts/run_daily_verification.sh --no-send --preflight` 回傳 `ready`；未加 `--no-send` 時因尚無外部通知憑證回傳 `attention_required`。
-- **Pending / Next Tasks（等待使用者憑證／決策或下一棒）**：
-  - **立即上線僅缺一步**：由使用者提供 Telegram Bot Token（推薦 `@BotFather` 約 1 分鐘）或 Gmail App Password 寫入 `0600` 憑證後，即可先離線跑 `--no-refresh` 實測發通知並執行 `launchctl bootstrap` 啟用排程；若要同步最新 `2026-11-16` 台股收盤資料，跑 `sh scripts/run_daily_verification.sh`（Fugle 60 req/min 全檔約 45 分鐘）。
-  - 尚待後續階段：手機外網存取部署（Tailscale Serve / SSH / 雲端）、瀏覽器真實視覺／手機手勢檢視、以及解除 `blocked_incomplete` 缺日與股務對帳。
-  - 併發警告：不可兩代理同時寫同一工作目錄或併發啟動 Fugle／Massive 下載。
+- **Branch / Latest Commits**: `main`（接續 `1335a66`，本輪完成極速每日增量更新架構；請以 `git log -n 5 --oneline` 查最新 commit）
+- **Completed in Latest Phase（台股官方三表極速日批疊加 ＋ 同日 `us_etf_dir` 重用）**：
+  - **規格與測試先行**：更新 [specs/026-daily-screener-website/spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)、[daily-automation-mac.md](integrations/daily-automation-mac.md)；新增 [test_tw_daily_batch.py](../tests/test_tw_daily_batch.py)（6 tests）與 [test_daily_sync.py](../tests/test_daily_sync.py)（2 new tests）。
+  - **台股三表日批＋不可變歷史基底（`tw_daily_batch.py`, `tw_verification_snapshot.py`, `web_bundle.py`, `verification_runner.py`, `daily_sync.py`）**：
+    - `refresh_tw_source` 在確認既有 Fugle `base_plan` 完整後，保存 `base-plan.json` 並維持 `tw_prices_dir`／`tw_supplement_dir`／`tw_extras_dir` 不動，僅抓 1–2 次 `IX0001` 與證交所 `STOCK_DAY_ALL?response=open_data`、櫃買 `tpex_mainboard_quotes`、興櫃 `tpex_esb_latest_statistics` 寫入 `tw_daily_dir/day-YYYY-MM-DD.json`（`0600`、TLS 僅對 TWCA 關 `VERIFY_X509_STRICT` 而保留 CA＋主機驗證）；嚴格驗證民國日期等於目標交易日，零成交記為 `zero` 不前值填補，僅對少數三表缺報停牌股（或跨日補洞）選擇性單日補打 Fugle。
+    - `load_tw_verification_snapshot` 與 `extract_tw_raw_ohlcv` 支援讀入 `base-plan.json`＋`tw_daily_dir`，合併日批後統一套用除權息還原係數；`verification_runner.run_daily_verification` 支援可選參數 `tw_daily_dir`。
+  - **美股同日 ETF 中繼快取重用（`extras.py`, `daily_sync.py`）**：新增 `is_us_etf_dir_complete_for_date`，同日 `as_of == us_date` 完成時跳過 11 頁 Massive 重抓；Fast TW 日批同時免重抓 `1,476` 筆 `tw_extras` Fugle 請求。
+- **Untracked Local State（`data/local/`，請勿刪除／勿併發搶鎖）**：
+  - 本機 `21:37` 先前啟動的舊版 `data/local/daily-sources/TW-2026-11-16/prices/manifest.json` 執行至 `3,323 / 3,914`；本輪刻意**未觸碰**該目錄與 `.daily.lock`。
+  - 基線快取完好：`data/local/tw-prices-20261113-v1`（`_tw_base_prices_complete=True`）、`data/local/tw-extras-20261113-v1`（1,476/1,476）、`data/local/us-etf-metadata`（`2026-11-13 completed`）、`data/local/outputs/daily-web-bundle.sqlite3`（2026-11-13）。
+- **Verified Checks（於最終程式／測試編輯後實測）**：
+  - `.venv/bin/pytest -q`：**`2368 passed in 40.69s`**；`sh scripts/check_frontend.sh`：**`32 passed, 0 failed`**。
+  - `TMP_STATE=$(mktemp -d) && STOCK_REPORT_STATE_DIR="$TMP_STATE" sh scripts/check_web_http.sh`：**41 checks passed**（`synthetic_demo`）；Django `check`：`0 silenced`；`makemigrations --check --dry-run`：`No changes detected`。
+  - **非破壞性實盤三表速度與覆蓋實測**（於 `tempfile.TemporaryDirectory` 測 `2026-11-16` 實時官網 API＋實盤 `tw-prices-20261113-v1`，Fugle 補洞端點用空白替身免搶正在跑的 `.lock`）：3 張官網表合計僅耗 **`0.38 秒`** 取得 `2,788` 檔 bar（涵蓋預期 `2,723` 檔中的 `2,720` 檔、僅剩 `['1589', '1808', '4804']` 需選擇性 Fugle 補查，`table_errors: {}`），合併讀取全體 OHLCV 耗 **`1.89 秒`**。
+- **Pending / Next Tasks**：
+  - 待 `21:37` 背景 `run_daily_verification.sh` 完全結束（或確認 `.daily.lock` 釋放）後，日後每個平日交易日跑 `sh scripts/run_daily_verification.sh`（若從 `tw-prices-20261113-v1` 基線出發或下一個新交易日起由新版接手）皆會自動啟用 3 表極速增量通道。
+  - 若使用者建立任一通知憑證（Telegram Bot 推薦），即可實測推播＋`.xlsx`；手機外網存取與瀏覽器視覺檢視仍待後續安排。
+  - **併發警告**：絕對不可兩代理／兩排程同時啟動 Fugle／Massive 下載或同寫工作樹。
 
 ---
 
-## 歷史接續紀錄（2026-11-14 及更早，供追溯參考）
+## 歷史接續紀錄（以下為前版歸檔）
+
+### 2026-11-16 21:20 最小可用每日閉環初版 ＋ 新需求規範 snapshot
+
+- **Updated at**: `2026-11-16T21:20+08:00`（`Antigravity`）
+- **Completed**：新增 `New requirements triage (Specs & Tests)` 於 `AGENTS.md`、新增 Telegram Bot 交付（`notifications/telegram_delivery.py`）、`daily_update.py` 單一／多通道彈性閉環、`daily_sync.py` 複製 `tib-list.json`、`daily_schedule.py --kind web`。`.venv/bin/pytest -q` `2360 passed`、`check_frontend.sh` `32 passed`、41 項 `check_web_http.sh` passed。
 
 ### 目前優先恢復點：025全市場Gmail驗證（2026-11-13）
 

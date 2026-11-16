@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 最上方的 **Latest Relay Handoff**（`2026-11-16`：已完成混排 PR ＆ 純個股 PR 對照、Telegram Bot 推播與單一通道每日 MVP 閉環，實盤 `2026-11-13` bundle／`.xlsx` 已重建並過 HTTP 200 實測，`.venv/bin/pytest` **2,360 passed** ＋ JS **32 passed** ＋ 41 項 `check_web_http.sh` passed）。詳細問答脈絡見 [conversation-log.md](conversation-log.md)。
+最新交接請先看 [development-handoff.md](development-handoff.md) 最上方的 **Latest Relay Handoff**（`2026-11-16`：已完成混排 PR ＆ 純個股 PR 對照、Telegram Bot 推播與單一通道每日 MVP 閉環，並補上台股官網三表日批疊加＋選擇性 Fugle 補漏與同日 `us_etf_dir` 快取重用，`.venv/bin/pytest` **2,368 passed** ＋ JS **32 passed** ＋ 41 項 `check_web_http.sh` passed）。詳細問答脈絡見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 

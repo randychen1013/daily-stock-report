@@ -5,6 +5,23 @@
 
 ---
 
+## 2026-11-16 21:55–22:15（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：補上極速每日增量更新機制（台股官方三表盤後總表日批疊加 ＋ 選擇性 Fugle 補漏 ＋ `us_etf_dir` 同日快取重用）
+- **使用者原文要求**：`現在補上`（緊接上一輪對台股為何原本打全市場逐股 Fugle 與耗時 55–70 分鐘之討論）
+- **設計與實測細節**：
+  1. **規格先落檔**：更新 `specs/026-daily-screener-website/spec.md`、`docs/requirements-summary.md` 與 `docs/integrations/daily-automation-mac.md`，明訂三表日批來源、民國日期校驗、零成交不造假、除權息一致調整與同日 `us_etf_dir` 重用準則。
+  2. **台股日批與不可變基底保留（`tw_daily_batch.py`, `tw_verification_snapshot.py`, `web_bundle.py`, `verification_runner.py`, `daily_sync.py`）**：
+     - 實測確認 Python 3.14 的 `OpenSSL VERIFY_X509_STRICT` 會因 TWCA 中繼憑證缺 SKI 拒連證交所／櫃買中心，故於官方三表 HTTP client 僅移除 `VERIFY_X509_STRICT`（保留 `CERT_REQUIRED`、主機名稱驗證與 `_NoRedirect`）。
+     - 實測比較 TWSE 端點時效：`openapi.twse.com.tw` 於當晚 21:55 仍滯留前一日（`1151113`），而 `www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=open_data` 已提供當日（`1151116`）完整 `1,390` 筆收盤價量；搭配 `www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes`（`1,022` 筆）與 `tpex_esb_latest_statistics`（`373` 筆，`LatestPrice` 對齊 Fugle 收盤、`Highest`/`Lowest` 全數滿足高低順序）。
+     - 當 `base_plan` 已有完整 Fugle 快取時，保留 `base-plan.json` 與原有 `tw_prices_dir`/`tw_supplement_dir`/`tw_extras_dir` 不重抓，僅抓 `IX0001` 與 3 張官方表寫入 `tw_daily_dir/day-YYYY-MM-DD.json`（並僅對未出現在三表的少數停牌／異常股或跨日補洞單日呼叫 Fugle），再於 `load_tw_verification_snapshot` 與 `extract_tw_raw_ohlcv` 合併基底與日批並統一套用除權息還原係數。
+  3. **美股 ETF 中繼快取重用（`extras.py`, `daily_sync.py`）**：`is_us_etf_dir_complete_for_date` 驗證當日 `subbrokerage-manifest.json` 與分頁檔案皆完整時直接沿用（免重打 11 次 Massive 請求）。
+  4. **非破壞性實盤對測與全套測試**：
+     - 於隔離暫存目錄實測連線 2026-11-16 官網 3 表（對照 `tw-prices-20261113-v1` 基線，未觸碰使用者執行中的 `data/local/daily-sources/TW-2026-11-16` 目錄與鎖定檔），三表抓檔僅 **`0.38 秒`** 完成（2,788 筆，涵蓋 2,723 檔預期目標中 2,720 檔，僅剩 3 檔停牌／缺報 `['1589', '1808', '4804']`）。
+     - 全套測試通過：`.venv/bin/pytest -q` **2,368 passed**（含新增 6 個 `test_tw_daily_batch.py` 與 2 個 `test_daily_sync.py` 測試）、`sh scripts/check_frontend.sh` **32 passed**、`sh scripts/check_web_http.sh` 41 項 smoke passed、Django checks passed。
+
+---
+
 ## 2026-11-16 21:50–21:52（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：台股每日更新未於初版採用「3 請求全市場日表」之設計原因說明（純問答，未更動程式碼）
