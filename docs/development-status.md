@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 最上方的 **Latest Relay Handoff**（`2026-11-16`：已完成免通知 `web_only`、免依賴 Mac 私人雲端容器架構、`settings.private_cloud` 與台股 364 ETF 探索修正，`.venv/bin/pytest` **2,376 passed** ＋ JS **32 passed** ＋ 41 項 `check_web_http.sh` passed；本機實盤亦已以極速日批重建 `2026-11-16` 完整 `TW 2,723 / US 12,197`）。詳細問答脈絡見 [conversation-log.md](conversation-log.md)。
+最新交接請先看 [development-handoff.md](development-handoff.md) 最上方的 **Latest Relay Handoff**（`2026-11-16`：已完成免通知 `web_only`、免依賴 Mac 私人雲端容器架構、`daily-technical-v2` 新增「SMA200 連升 1 個月」「收盤高於 52W 低至少 25%」「收盤距 52W 高 25% 以內」網站篩選條件，`.venv/bin/pytest` **2,378 passed** ＋ JS **33 passed** ＋ 41 項 `check_web_http.sh` passed；實盤 bundle 已重建完畢）。詳細問答脈絡見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 

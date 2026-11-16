@@ -1,26 +1,32 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-16T22:55+08:00`
+- **Updated at**: `2026-11-16T23:06+08:00`
 - **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
-- **Branch / Latest Commits**: `main`（接續 `d03c93d`，本輪完成台股 ETF 探索修正、`web_only` 模式，以及免依賴 Mac 雲端容器部署方案；請以 `git log -n 5 --oneline` 查最新 commit）
-- **Completed in Latest Phase（免通知 `web_only` ＋ 私人雲端無 Mac 部署準備 ＋ 實盤 ETF 缺漏修正）**：
-  - **修正台股實盤 ETF 探索漏洞（[extras.py](file:///Users/randychen/randy_project/daily_stock_report/src/daily_stock_report/market_data/extras.py#L526-L560)）**：`_latest_stock_info_by_symbol` 原先未濾除 `stock-info.json` 內的字串 `"None"`（ASCII 大於 `"2026-11-13"`），導致 `plan.json` 推進至 `2026-11-16` 後漏掉全部 364 檔台股 ETF（實盤 `stock_count` 曾掉到 `2,359`）；現已嚴格驗證 ISO `YYYY-MM-DD`，並補齊回歸測試。
-  - **Web-Only 免通知模式（`daily_update.py`, `daily_schedule.py`）**：支援 `"delivery_mode": "web_only"` 與 `--web-only`，設定四通道為 `disabled` 且 `--preflight` 回傳 `ready`、執行成功即達 `complete`。
-  - **私人雲端容器一體包（`webapp/settings/private_cloud.py`, `cloud_runtime.py`, `scripts/cloud_entrypoint.py`, `Dockerfile`, `deploy/Caddyfile*`, `docs/integrations/cloud-deployment.md`）**：保留 `settings.production` 嚴守 `demo` 不誤洩未授權免費行情；私人自用環境使用 `settings.private_cloud`（需 `STOCK_REPORT_PRIVATE_OWNER_USE=1`、`DEBUG=False`、強制登入與 TLS Proxy 標頭支援）、免登入 `/healthz/`，並於單一容器內用 Caddy 提供靜態檔＋反向代理／HTTPS 與 `Asia/Taipei` 每日 `08:30 / 15:30 / 17:30` 自動極速更新，完全不必依賴個人 Mac 開機。
-- **Untracked Local State（`data/local/`，請勿刪除）**：
-  - 已更新 `data/local/daily-update.json` 為 `"delivery_mode": "web_only"`，並以極速三表日批自 `tw-prices-20261113-v1`／`tw-extras-20261113-v1` 重建 `data/local/daily-sources/TW-2026-11-16-fast`＋更新 `current-sources.json`；先前舊 `TW-2026-11-16` 保留未刪。
-  - 已完成重建 [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3) 與 [daily-update-status.json](../data/local/outputs/daily-update-status.json)：`status: "complete"`, `delivery_mode: "web_only"`, `TW 2026-11-16` 恢復完整 **`2,723`** 檔（含全部 `364` 檔 ETF＋`373` 檔興櫃＋`1,986` 普通股）、`US 2026-11-13` **`12,197`** 檔。實測總磁碟佔用約 `1.0 GB`。
+- **Branch / Latest Commits**: `main`（接續 `911df5c`，本輪完成網站新增 3 項 Minervini 趨勢模板篩選條件並重建實盤 Web Bundle；請以 `git log -n 5 --oneline` 查最新 commit）
+- **Completed in Latest Phase（網站新增 3 項趨勢模板篩選條件 ＋ 指標升級 `daily-technical-v2`）**：
+  - **規格與測試**：更新 [screener-filter-catalog.md](egm/screener-filter-catalog.md)、[spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)；新增 [test_technical_indicators.py](../tests/test_technical_indicators.py)（2 comprehensive tests）、[chart_model.test.mjs](../tests/chart_model.test.mjs)（JS filter test）及 [test_screener_web.py](../tests/test_screener_web.py) 端到端 `/screener/data/` 檢核。
+  - **精確技術指標與不造假實作（[technical_indicators.py](../src/daily_stock_report/technical_indicators.py)）**：
+    - `sma200_rising_1m`／`sma200_change_1m`：檢核連續 220 個有效收盤交易日（21 期 `SMA200` 嚴格遞增、任何一日走平或下跌為 `False`、不足或有缺日維持 `None`）。
+    - `above_52w_low_25pct`／`pct_above_52w_low`（`close >= 1.25 * low_52w`）與 `within_52w_high_25pct`／`pct_below_52w_high`（`close >= 0.75 * high_52w`）：於 252 個交易日內採還原盤中高低價（精確 `Fraction` 等比例隨拆股還原；缺 OHLC 維持 `None` 絕不從收盤價造假），升級版本為 `daily-technical-v2`。
+  - **網站互動控制與標籤（[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)）**：篩選抽屜納入 3 項布林下拉（「是／否／資料不足」）與 3 項對應數值範圍（可自行微調％門檻），標的上方資訊列亦同步顯示狀態與百分比讀數。
+- **Untracked Local State（`data/local/`，已即時更新完畢）**：
+  - 已執行 `sh scripts/run_daily_verification.sh --no-refresh` 重建 [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（`indicator_version: daily-technical-v2`, `status: complete`, `delivery_mode: web_only`）：
+    - **台股 TW `2026-11-16`（2,723 檔）**：`sma200_rising_1m` True `713`、`above_52w_low_25pct` True `685`、`within_52w_high_25pct` True `659`、三條件同時符合 **`188`** 檔（如 `2330`：`+3.58%` / `+61.09%` / `-14.48%`）。
+    - **美股 US `2026-11-13`（12,197 檔）**：`sma200_rising_1m` True `3,322`、`above_52w_low_25pct` True `3,161`、`within_52w_high_25pct` True `5,850`、三條件同時符合 **`1,467`** 檔。
 - **Verified Checks（於最終程式／測試編輯後實測）**：
-  - `.venv/bin/pytest -q`：**`2376 passed in 40.64s`**；`sh scripts/check_frontend.sh`：**`32 passed, 0 failed`**；`check_web_http.sh`：**41 checks passed**。
-  - `manage.py check` + `makemigrations --check --dry-run` 通過；`settings.private_cloud` 下 `collectstatic --noinput`（5 static files）與 `check` 通過；`sh scripts/run_daily_verification.sh --preflight` 回傳 `ready`、`--no-refresh` 重建通過並發佈完畢。
-  - （本機未安裝 Docker daemon / Tailscale / Cloud CLI，故尚未做 `docker build` 或實際上傳雲端空間，已留待使用者授權並選定 Railway 或亞洲 VPS 帳號後上線。）
+  - `.venv/bin/pytest -q`：**`2378 passed in 40.98s`**；`sh scripts/check_frontend.sh`：**`33 passed, 0 failed`**；`check_web_http.sh`：**41 checks passed**；Django `check`／`makemigrations --check` 零異常；實盤 `run_daily_verification.sh --no-refresh` 完成發佈並驗證 SQLite `stock_details` 統計。
 - **Pending / Next Tasks**：
-  - 若使用者確認上線至 **Railway（推薦安裝 Marketplace Railway plugin＋Singapore 節點＋5 GB Volume）** 或 **亞洲 VPS（東京／新加坡 Linux＋Docker/Caddy）**，照 [cloud-deployment.md](integrations/cloud-deployment.md) 設定環境變數、補建成員帳密並複製 `data/local/` 基底至 `/data/local/` 即可 24 小時手機使用。
-  - 併發警告：不可兩代理／兩排程同時執行 Fugle／Massive 下載或改寫同一資料目錄。
+  - 雲端免 Mac 上線仍待使用者安裝 Railway 插件並登入（或指定其他 VPS／網域），依照 [cloud-deployment.md](integrations/cloud-deployment.md) 掛 `/data` 即可 24 小時手機存取。
+  - 併發警告：不可兩代理／兩排程同時啟動 Fugle／Massive 下載或修改同一本地快取。
 
 ---
 
 ## 歷史接續紀錄（以下為前版歸檔）
+
+### 2026-11-16 22:55 免通知 `web_only` ＋ 私人雲端無 Mac 部署準備 ＋ 實盤 364 ETF 修復
+
+- **Updated at**: `2026-11-16T22:55+08:00`（`Antigravity`）
+- **Completed**：修復 `extras.py` `_latest_stock_info_by_symbol` 字串 `"None"` ASCII Bug 恢復全部 364 檔台股 ETF、新增 `delivery_mode: "web_only"` 與 `daily_schedule.py --web-only`、建置 `settings.private_cloud` + `/healthz/` + `cloud_runtime.py` + `Dockerfile` + `deploy/Caddyfile*` 與指南；`.venv/bin/pytest -q` `2376 passed`。
 
 ### 2026-11-16 22:15 台股官方三表極速日批疊加 ＋ 同日 `us_etf_dir` 重用
 

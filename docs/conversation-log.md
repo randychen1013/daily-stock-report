@@ -5,6 +5,22 @@
 
 ---
 
+## 2026-11-16 22:57–23:06（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：網站新增 3 項 Minervini 趨勢模板篩選條件（SMA200 連續上升 1 個月、距 52 週低點 >= +25%、距 52 週高點 <= 25%）
+- **使用者原文要求**：`我的網站想要新增篩選條件 / 兩百天均線已經連續上升一個月 / 當天收盤比五十二週低點高至少25% / 當天收盤比五十二週高點在25%以內`
+- **規格設計與嚴格計算口徑**：
+  1. 先更新 [screener-filter-catalog.md](egm/screener-filter-catalog.md)、[spec.md](../specs/026-daily-screener-website/spec.md) 與 [requirements-summary.md](requirements-summary.md)。
+  2. **技術核心（[technical_indicators.py](../src/daily_stock_report/technical_indicators.py)，升版 `daily-technical-v2`）**：
+     - `sma200_rising_1m` / `sma200_change_1m`：取近 220 個連續交易日（對應近 21 期 `SMA200` / 20 個日躍遷），以精確分數逐日驗證 `SMA200[k] > SMA200[k-1]` 全數嚴格遞增；走平或微跌皆為 `False`，歷史不滿 220 日或有缺日為 `None`。
+     - `above_52w_low_25pct` / `pct_above_52w_low`（`close >= low_52w * 1.25`）與 `within_52w_high_25pct` / `pct_below_52w_high`（`close >= high_52w * 0.75`）：先經確認 TW `2,444/2,444` 與 US `9,842/9,842` 具備 252 日完整收盤之標的皆 100% 覆蓋真實 OHLC 後，採 252 交易日還原盤中最高／最低價（以精確 `Fraction` 依除權息比例調整；缺 OHLC 維持 `None` 絕不以收盤充數），包含邊界相等（`+25%`／回落 `25%` 皆為 `True`）。
+  3. **網站前端（[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)）**：在進階「篩選條件」抽屜中加入 3 個布林選單與 3 個對應數值區間，並在個股資訊列顯示狀態標籤與幅度。
+- **全套實測與本機實盤重建**：
+  - `.venv/bin/pytest -q` **2,378 passed in 40.98s**、`sh scripts/check_frontend.sh` **33 passed**、`check_web_http.sh` 41 項通過、Django checks 通過。
+  - 重新執行 `sh scripts/run_daily_verification.sh --no-refresh` 發布 `daily-technical-v2` 版 [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)：TW `2,723` 檔（三條件全過 `188` 檔，例如 `2330` 連升 `+3.58%` / 距低點 `+61.09%` / 距高點 `-14.48%`）、US `12,197` 檔（三條件全過 `1,467` 檔）。
+
+---
+
 ## 2026-11-16 22:43–22:55（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：決定最佳解並備妥免依賴 Mac 私人雲端部署架構、Web-Only 免通知模式，並修復台股 364 檔 ETF 漏探缺陷
