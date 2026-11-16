@@ -29,4 +29,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script type="module" src="{% static 'webapp/screener.mjs' %}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'webapp/screener.mjs' %}?v={{ asset_version }}"></script>{% endblock %}

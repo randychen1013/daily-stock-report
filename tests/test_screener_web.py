@@ -305,3 +305,6 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
         assert field in screener_js
     assert client.get("/charts/TW/data/", {"symbol": "7924", "benchmark": "0050"}).status_code == 200
     assert client.get("/charts/US/data/", {"symbol": "SPY", "benchmark": "QQQ"}).status_code == 200
+    screener_html = client.get("/screener/?market=TW").content.decode("utf-8")
+    assert "screener.mjs?v=" in screener_html
+    assert "app.css?v=" in screener_html

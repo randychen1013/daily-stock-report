@@ -4,12 +4,13 @@ import {createSyncChartController} from './chart-renderer.mjs';
 const app = document.getElementById('screener-app');
 const $ = id => document.getElementById(id);
 const numericFields = [
-  ['eff_pr','PR 強度（全納排混排）',1,99],['equity_eff_pr','純個股 PR（對照）',1,99],['close','收盤價',0,null],['distance_sma50','距 SMA50 (%)',null,null],['distance_sma150','距 SMA150 (%)',null,null],['distance_sma200','距 SMA200 (%)',null,null],
+  ['eff_pr','PR 強度（全納排混排）',1,99],['equity_eff_pr','純個股 PR（對照）',1,99],['close','收盤價',0,null],
+  ['pct_above_52w_low','距 52 週低點漲幅 (%)',null,null],['pct_below_52w_high','距 52 週高點回落 (%)',null,null],['sma200_change_1m','SMA200 近 1 個月變化 (%)',null,null],
+  ['distance_sma50','距 SMA50 (%)',null,null],['distance_sma150','距 SMA150 (%)',null,null],['distance_sma200','距 SMA200 (%)',null,null],
   ['return_5','近 5 日漲幅 (%)',null,null],['return_20','近 20 日漲幅 (%)',null,null],['return_60','近 60 日漲幅 (%)',null,null],
   ['volume_ratio20','成交量 / 前 20 日均量',0,null],['avg_turnover20','近 20 日估計平均成交金額',0,null],['turnover126','近 126 日估計成交金額合計',0,null],['market_cap','市值（市場原幣）',0,null],
   ['rsi14','RSI 14',0,100],['macd','MACD (12,26)',null,null],['macd_signal','MACD 訊號 (9)',null,null],['macd_histogram','MACD 柱狀值',null,null],['atr14','ATR 14',0,null],
-  ['sma50_slope','SMA50 單日變化 (%)',null,null],['sma150_slope','SMA150 單日變化 (%)',null,null],['sma200_slope','SMA200 單日變化 (%)',null,null],['sma200_change_1m','SMA200 近 1 個月變化 (%)',null,null],
-  ['pct_above_52w_low','距 52 週低點漲幅 (%)',null,null],['pct_below_52w_high','距 52 週高點回落 (%)',null,null],
+  ['sma50_slope','SMA50 單日變化 (%)',null,null],['sma150_slope','SMA150 單日變化 (%)',null,null],['sma200_slope','SMA200 單日變化 (%)',null,null],
 ];
 const KIND_BADGES = {etf:'ETF',etv:'ETV',ets:'ETS',etn:'ETN',fund:'基金',pfd:'特別股',sp:'結構債',emerging:'興櫃'};
 function formatPrText(row){
@@ -18,9 +19,9 @@ function formatPrText(row){
   return row.eff_pr!==null&&row.eff_pr!==undefined?`${prefix}PR ${row.eff_pr}`:'PR —';
 }
 const booleanFields = [
+  ['sma200_rising_1m','SMA200 連續上升 1 個月（21 日）'],['above_52w_low_25pct','收盤較 52 週低點高至少 25%'],['within_52w_high_25pct','收盤距 52 週高點 25% 以內'],
   ['close_above_sma50','收盤價 > SMA50'],['close_above_sma150','收盤價 > SMA150'],['close_above_sma200','收盤價 > SMA200'],
   ['sma50_above_sma150','SMA50 > SMA150'],['sma50_above_sma200','SMA50 > SMA200'],['sma150_above_sma200','SMA150 > SMA200'],['aligned','完整多頭排列'],
-  ['sma200_rising_1m','SMA200 連續上升 1 個月（21 日）'],['above_52w_low_25pct','收盤較 52 週低點高至少 25%'],['within_52w_high_25pct','收盤距 52 週高點 25% 以內'],
   ['rs_new_high','近 63 日曾創 252 日 RS 新高'],['rs_today_at_high','今日 RS 觸及年高'],['rs_today_breakout','今日 RS 嚴格突破年高'],
   ['breakout_20','收盤創 20 日新高'],['breakout_60','收盤創 60 日新高'],['breakout_252','收盤創 252 日新高'],
   ['sma50_cross_sma150','SMA50 今日向上穿越 SMA150'],['sma50_cross_sma200','SMA50 今日向上穿越 SMA200'],['sma150_cross_sma200','SMA150 今日向上穿越 SMA200'],
