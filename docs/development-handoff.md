@@ -1,8 +1,8 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
 - **Updated at**: `2026-11-16T20:45+08:00`
-- **Last Agent**: `Antigravity`
-- **Branch / Latest Code Commits**: `main`（功能基準 `723e214` + 規格 `8b69f61`；接手時請再以 `git log -n 5 --oneline` 核對最新提交）
+- **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
+- **Branch / Latest Code Commits**: `main`（功能基準 `723e214` + 規格 `8b69f61` + 交接規範 `c2b7aaf` + 對話紀錄規範；接手時請再以 `git log -n 5 --oneline` 核對最新提交）
 - **Completed in Latest Phase（TW 全興櫃＋ETF、美股複委託全納排混入主 PR ＆ 純個股 PR 對照）**：
   - 規格更新（`8b69f61`）：[requirements-summary.md](requirements-summary.md)、[002 spec](../specs/002-relative-strength-filters/spec.md)、[025 spec](../specs/025-full-market-verification/spec.md)、[026 spec](../specs/026-daily-screener-website/spec.md)。
   - 範圍擴充（`723e214`）：台股改以 `tpex_esb_companies.json` 為現役興櫃基準並納齊全部現役興櫃（373 檔）＋台股上市櫃 ETF（364 檔，排除 `IX0001`）；美股納齊元大投資先生複委託 5 大交易所（`XNAS`/`XNYS`/`XASE`/`ARCX`/`BATS`）可買資產（`CS`/`ADRC`/`OS`/`ETF`/`ETV`/`ETS`/`ETN`/`FUND`/`SP`/`PFD`），透過 `is_prohibited_us_leveraged_etp` 排除 `>2x` 正向與 `>1x` 反向商品及 `WARRANT`/`UNIT`/`RIGHT`/OTC（保留超短債 ETF 與 `<=2x` 正向/`<=1x` 反向）。

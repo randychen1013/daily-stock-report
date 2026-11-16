@@ -7,8 +7,9 @@ histories. Never rely on the user repeating previous chat context.
 
 - **Automatic startup sync**: Before planning, answering, or editing files in a
   new or resumed session, ALWAYS inspect `git status --short --branch`, run
-  `git log -n 5 --oneline`, and read the **Latest Relay Handoff** block at the
-  top of `docs/development-handoff.md` (above the `---` divider).
+  `git log -n 5 --oneline`, and read BOTH the **Latest Relay Handoff** block at
+  the top of `docs/development-handoff.md` (above the `---` divider) AND the
+  latest session entry at the top of `docs/conversation-log.md`.
 - **Mandatory phase-end update**: Whenever you complete a meaningful phase,
   feature increment, bug fix, or `data/local/` cache/bundle rebuild — or must
   stop due to a blocker or resource limit — update the **Latest Relay Handoff**
@@ -16,6 +17,17 @@ histories. Never rely on the user repeating previous chat context.
   any superseded snapshot into the history section below `---` when needed so
   the top stays under ~60 lines), and commit the handoff update cleanly on
   `main` or the active branch.
+- **Detailed conversation log (`docs/conversation-log.md`)**: Whether running as
+  `Codex`, `Antigravity`, or any other agent, record all substantive user
+  conversations (requirements Q&A, design evaluations, troubleshooting,
+  operational instructions, and user decisions — even pure Q&A sessions with no
+  code changes) at the **top** of `docs/conversation-log.md` (newest session
+  first, grouping turns by session/phase with Asia/Taipei timestamps, agent
+  identity, user questions verbatim or faithfully summarized, key
+  analysis/decisions/evidence, actions & commits, and open follow-ups). Never
+  write passwords, API keys, tokens, OTP codes, private account details, or
+  secret file contents into `docs/conversation-log.md` — redact them. Commit
+  updates cleanly (e.g. `docs: log <topic> conversation`) before wrapping up.
 - **Required handoff fields**:
   1. Timestamp (Asia/Taipei), agent identity (`Codex` / `Antigravity`), branch,
      and latest commit hash.
