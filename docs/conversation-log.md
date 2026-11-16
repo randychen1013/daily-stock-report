@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-11-16 21:10–21:20（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：最小可用每日閉環初版（更新股票資料 → 更新網站 → 便利通知）＋ 新需求納入規格／測試規範
+- **使用者原文要求**：
+  - `好 那我最小的要求初版是 每日更新股票資料 更新網站 更新後通知 gmail telegram line 看哪個最方便 現在請完成初版`
+  - `我有新的要求 都要評估能不能寫進規格 跟相關測試 -> 這個原本有嗎 沒有的話加進去`
+- **評估與定案**：
+  1. **規則盤點與補強**：`.specify/memory/constitution.md` 原已有需求與設計對齊原則，但 `AGENTS.md` 尚缺明確針對「每項新要求先評估納入規格與測試」之檢查閘門，已新增 **`New requirements triage (Specs & Tests)`** 於 `AGENTS.md`。
+  2. **三通道便利性比較**：實作 **Telegram Bot**（`src/daily_stock_report/notifications/telegram_delivery.py`）為最省事且免費無則數限制之首選（`@BotFather` 1 分鐘取得 token、支援 `sendMessage` 摘要與 `sendDocument` `.xlsx` 附件），與現有 **Gmail**（SMTP App Password / OAuth）及 **LINE**（OA 申請與月限 200 則較繁瑣且無檔案附件）並列；並修正 `daily_update.py` 使其在「任一選用通道成功、未選用通道為 `not_configured`」且網站更新成功時即認定為 `complete`／`--preflight ready`（不再被未使用的 `line`/`notion` 卡死）。
+  3. **每日閉環補強**：`daily_sync.py` 補複製 `tib-list.json`；`daily_schedule.py` 新增 `--kind web` 支援常駐看盤網站 `launchd` 範本；撰寫 [telegram-setup.md](integrations/telegram-setup.md) 並修正 [daily-screener-web.md](integrations/daily-screener-web.md) 舊文案。
+  4. **實盤與外部限制誠實揭露**：`data/local/` 經查目前尚無任何通知通道憑證檔（`gmail`、`telegram`、`line`、`notion` 皆未建檔），故本次未對外實際寄送測試通知、亦未啟動 `launchd` 排程；另今日（`2026-11-16` 晚間）美股週一尚未收盤，台股全檔增量抓價受 Fugle 60 req/min 限制需 ~45 分鐘，待使用者選用並建立任一通知憑證（推薦 Telegram）後即可發信驗收並視需要啟用排程或補抓當日收盤。
+- **實測驗證**：`.venv/bin/pytest -q` **2,360 passed in 40.00s**；`sh scripts/check_frontend.sh` **32 passed**；`sh scripts/check_web_http.sh` 41 項 smoke passed；實盤 `2026-11-13` bundle 透過本機 Django `/screener/`、`/sectors/` HTTP `200` 讀取通過（TW 2,723 / US 12,197）。
+
+---
+
 ## 2026-11-15 ～ 2026-11-16（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：看盤網站使用疑難排除 → 台股全興櫃＋ETF 與美股元大複委託全資產混排 PR → 跨 Agent 交接與對話紀錄機制建立

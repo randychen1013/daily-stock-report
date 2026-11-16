@@ -1,27 +1,24 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-16T20:45+08:00`
+- **Updated at**: `2026-11-16T21:20+08:00`
 - **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
-- **Branch / Latest Code Commits**: `main`（功能基準 `723e214` + 規格 `8b69f61` + 交接規範 `c2b7aaf` + 對話紀錄規範；接手時請再以 `git log -n 5 --oneline` 核對最新提交）
-- **Completed in Latest Phase（TW 全興櫃＋ETF、美股複委託全納排混入主 PR ＆ 純個股 PR 對照）**：
-  - 規格更新（`8b69f61`）：[requirements-summary.md](requirements-summary.md)、[002 spec](../specs/002-relative-strength-filters/spec.md)、[025 spec](../specs/025-full-market-verification/spec.md)、[026 spec](../specs/026-daily-screener-website/spec.md)。
-  - 範圍擴充（`723e214`）：台股改以 `tpex_esb_companies.json` 為現役興櫃基準並納齊全部現役興櫃（373 檔）＋台股上市櫃 ETF（364 檔，排除 `IX0001`）；美股納齊元大投資先生複委託 5 大交易所（`XNAS`/`XNYS`/`XASE`/`ARCX`/`BATS`）可買資產（`CS`/`ADRC`/`OS`/`ETF`/`ETV`/`ETS`/`ETN`/`FUND`/`SP`/`PFD`），透過 `is_prohibited_us_leveraged_etp` 排除 `>2x` 正向與 `>1x` 反向商品及 `WARRANT`/`UNIT`/`RIGHT`/OTC（保留超短債 ETF 與 `<=2x` 正向/`<=1x` 反向）。
-  - 雙軌 PR 與介面：主 PR（`pr`/`sample_pr`/`eff_pr`、`strong_match`、族群強勢分數、`summary`、`.xlsx`、`web_bundle`）改採**全納排混排分母**；同步計算並保留**純個股 PR（對照）**（`equity_pr`/`equity_sample_pr`/`equity_eff_pr`，於 `.xlsx` 末欄 U/V 欄及看盤頁篩選器／列表並列顯示）。美股基準 ETF `QQQ` 已納入 `etf` 混排與族群分類。
+- **Branch / Latest Commits**: `main`（本輪含規格與規範、Telegram Bot 與單一通道每日 MVP 實作、以及交接更新；接手請以 `git log -n 6 --oneline` 核對）
+- **Completed in Latest Phase（最小可用每日閉環初版 ＋ 新需求規格/測試納管規範）**：
+  - **規範強化（[AGENTS.md](../AGENTS.md)）**：新增 **`New requirements triage (Specs & Tests)`**，強制要求往後任何新需求須先評估並寫入 `docs/requirements-summary.md`／`specs/` 且補齊對應測試與驗證。
+  - **Telegram Bot 通知通道（`notifications/telegram_delivery.py`）**：支援 `@BotFather` token 與多 `chat_id` 驗證（`0600` 嚴格檢查）、`sendMessage` 分段摘要 ＋ `sendDocument` 夾帶 `.xlsx` 附件、`0600` receipt 防重複／防失敗洗版與零憑證外洩、`getUpdates` `--init --register-config` 自動偵測 `chat_id`，附完整指南 [telegram-setup.md](integrations/telegram-setup.md)。
+  - **單一／多通道彈性每日閉環（`daily_update.py`, `daily_sync.py`, `daily_schedule.py`）**：任選設定 1 個以上通道（如只設 Telegram 或只設 Gmail）且網站發佈成功（`published_local`）即可達 `complete` / `--preflight ready`，未設定之其餘通道保持 `not_configured` 不阻塞；未設任何通道直接執行仍阻擋（`attention_required`）。`refresh_tw_source` 補齊複製 `tib-list.json`；`daily_schedule.py` 新增 `--kind web` 產生本機常駐看盤網站 `launchd` 範本。
 - **Untracked Local State（`data/local/`，未進 Git，請勿重抓或刪除）**：
-  - `data/local/tw-extras-20261113-v1`：Fugle 補抓完成（`tw-extras-manifest-v1` status `complete`，`1476/1476` 請求，涵蓋 `737` 檔：`364` ETF＋`373` 現役興櫃，`as_of=2026-11-13`；缺日如 `7924` 的 `2026-10-19` 依不造假原則維持 `None`）。
-  - `data/local/us-etf-metadata`：已補齊 Massive `type=ETF`（000–005）＋ `exchange=ARCX`（000–002）＋ `exchange=BATS`（000–001），`as_of=2026-11-13`。
-  - 已執行 `sh scripts/run_daily_verification.sh --no-refresh --no-send` 重建 [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（366.1 MB）與 [2026-11-13 .xlsx](../data/local/outputs/runs/20261116T013239317191Z/daily-screening-tw-2026-11-13-us-2026-11-13.xlsx)（snapshot `daily-tw-2026-11-13-us-2026-11-13-45abc629191c2f8c4bc7`）：
-    - **台股（`2026-11-13`）**：總計 `2,723` 檔（一般股 `1,986`＋興櫃 `373`＋ETF `364`）；混排樣本 PR `2,094` 檔（含興櫃 `209`、ETF `305`；純個股對照 `1,580` 檔），`ranking_status = blocked_incomplete`。
-    - **美股（`2026-11-13`）**：總計 `12,197` 檔（`common_stock` 5,299 / `adr` 379 / `etf` 5,409 / `pfd` 422 / `fund` 330 / `sp` 154 / `ets` 100 / `etv` 84 / `etn` 20）；混排樣本 PR `10,182` 檔（純個股對照 `4,711` 檔），已驗證 `TQQQ`/`SQQQ`/`SOXL`/`QID`/`PST`/`HYGD`/`NVDS`/`BNKU`/`BNKD`/`BERZ`/`KOLD` 皆未收錄，`ranking_status = blocked_incomplete`。
+  - `data/local/tw-extras-20261113-v1`：737 檔台股 ETF＋現役興櫃（1,476/1,476 complete，`as_of=2026-11-13`）；`data/local/us-etf-metadata` 已補 `ARCX`/`BATS`。
+  - [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（366.1 MB）與 [2026-11-13 .xlsx](../data/local/outputs/runs/20261116T013239317191Z/daily-screening-tw-2026-11-13-us-2026-11-13.xlsx)：台股 `2,723` 檔（混排 PR `2,094`／純股 `1,580`）、美股 `12,197` 檔（混排 PR `10,182`／純股 `4,711`）。
+  - `data/local/daily-update.json`：已將尚未建立檔案的四個通知憑證鍵清為 `null`；另於 `data/local/daily-update-state/` 產生 `local.daily-stock-report.web.plist`（port `8000`，尚未 `launchctl bootstrap`）。
 - **Verified Checks（於最終程式改動後實測）**：
-  - `.venv/bin/pytest -q`：**`2351 passed in 42.39s`**（含 `tests/test_mixed_universe_pr.py` 與更新後的 web/xlsx/bundle 回歸測試）。
-  - `.local-tools/node-v24.22.3/bin/node --test tests/chart_model.test.mjs`：**`18 passed, 0 failed`（90.37ms）**。
-  - `git diff --check`：通過（exit 0）。
-- **Not Yet Verified / Suggested Next Units**：
-  - 本機實機 HTTP 煙霧測試 `sh scripts/check_web_http.sh` / `.venv/bin/python scripts/smoke_web.py`（前次於沙盒因無法綁定 TCP port 未通過）與真實瀏覽器手機版操作驗收（驗證 `ETF/ETP`、`基金/特別股`、`興櫃` 篩選與 `純個股 PR` 顯示）。
-  - 若需正式全市場 PR 解鎖（目前仍為 `blocked_incomplete`），需續查缺日／停牌／上市史／台股除權息與減資調整對帳。
-  - 遠端／手機外網存取部署（Tunnel／VPS）、外部通知（Gmail / LINE / Notion）尚未發布或寄送本次混排版本。
-  - 併發注意：不要與另一個 Agent 同時寫同一個工作目錄或同時啟動 Fugle / Massive 下載；`data/local/` 不會隨 Git worktree 自動複製。
+  - `.venv/bin/pytest -q`：**`2360 passed in 40.00s`**；`sh scripts/check_frontend.sh`：**`32 passed, 0 failed`**；Django `check`／`makemigrations --check`／`git diff --check` 全通過。
+  - `sh scripts/check_web_http.sh`：41 項 HTTP 煙霧檢查全過（`synthetic_demo`）；臨時實盤伺服驗證（`127.0.0.1:8767`）：`/screener/` & `/sectors/` HTTP `200`，實時回傳 `TW 2723` / `US 12197`（`2026-11-13`）。
+  - `sh scripts/run_daily_verification.sh --no-send --preflight` 回傳 `ready`；未加 `--no-send` 時因尚無外部通知憑證回傳 `attention_required`。
+- **Pending / Next Tasks（等待使用者憑證／決策或下一棒）**：
+  - **立即上線僅缺一步**：由使用者提供 Telegram Bot Token（推薦 `@BotFather` 約 1 分鐘）或 Gmail App Password 寫入 `0600` 憑證後，即可先離線跑 `--no-refresh` 實測發通知並執行 `launchctl bootstrap` 啟用排程；若要同步最新 `2026-11-16` 台股收盤資料，跑 `sh scripts/run_daily_verification.sh`（Fugle 60 req/min 全檔約 45 分鐘）。
+  - 尚待後續階段：手機外網存取部署（Tailscale Serve / SSH / 雲端）、瀏覽器真實視覺／手機手勢檢視、以及解除 `blocked_incomplete` 缺日與股務對帳。
+  - 併發警告：不可兩代理同時寫同一工作目錄或併發啟動 Fugle／Massive 下載。
 
 ---
 
