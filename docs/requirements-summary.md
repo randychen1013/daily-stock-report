@@ -177,3 +177,6 @@
   - **最小可用初版流程**：「每日更新股票資料 → 更新本機看盤網站（原子切換 `daily-web-bundle.sqlite3`）→ 更新後通知」。
   - **通知通道以便利性為優先（「Gmail / Telegram / LINE 看哪個最方便」）**：實作並支援 **Telegram Bot**（支援摘要推播與 `.xlsx` 附件傳送，BotFather 設定約 1 分鐘、免費且無每月則數限制）並列於原有 **Gmail** 與 **LINE**；只要設定任一（或多個）便利通道即可完成每日任務，未選用且未配置的其餘通道維持 `not_configured`，不阻塞整體完成狀態，同時保留未設任何通道即嘗試寄送時明確阻擋之保護。
   - **新需求納管原則**：已在 `AGENTS.md` 明訂每次使用者提出新需求時，必須評估納入對應規格（`specs/` 與 `docs/requirements-summary.md`）並補齊自動化測試。
+  - **2026-11-16 盤後極速增量更新優化（「現在補上」）**：為將一般平日每日更新由約 55–70 分鐘縮短為約 10–30 秒等級、同時維持零造假與完整除權息還原口徑：
+    1. **台股保留 Fugle 歷史基底（`base-plan.json` + 原有 `tw_prices_dir` / `tw_supplement_dir` / `tw_extras_dir`）＋三張官方盤後總表日批疊加（`tw_daily_dir/day-YYYY-MM-DD.json`）**：僅打 1–2 次 `IX0001` 確認台灣交易日曆並對齊收盤後時間點，向證交所 `www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=open_data`、櫃買中心 `www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes` 與興櫃 `www.tpex.org.tw/openapi/v1/tpex_esb_latest_statistics` 一次取得全體普通股、創新板、ETF 與興櫃當日 OHLCV（嚴格驗證民國日期等於目標交易日、拒收舊日快取，零成交標記為 `zero` 維持 `None` 不前值填補）；僅對少數三表未覆蓋之停牌／缺報標的或中間跨日漏跑區間選擇性回退 Fugle 單日補抓，並將日批與歷史基底合併後統一套用除權息還原係數與 K 線圖 OHLCV。
+    2. **美股 ETF 中繼資料（`us_etf_dir`）同日重用**：當日已存在完成且標註同交易日 `as_of == us_date` 之 `US-ETF-<date>` 快取時直接沿用，不再重複抓取 11 頁 Massive ETF 清單。

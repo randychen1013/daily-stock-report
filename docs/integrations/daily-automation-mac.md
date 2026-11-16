@@ -72,5 +72,5 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.daily-stock-report
 > [!NOTE]
 > **自動化與增量更新機制說明**
 > 1. Mac 若在排程時間處於休眠狀態，作業會延後至喚醒且連網時觸發；長期定時執行需確保插電與網路可用（或設定電源喚醒時段）。
-> 2. [`daily_sync.py`](../../src/daily_stock_report/market_data/daily_sync.py) 具備台股（FinMind／Fugle／TWSE／TPEx）與美股（Massive Grouped Daily + Splits）**增量收盤同步（Delta Sync）**：日常僅補齊最新完成交易日，若偵測到除權息或拆併股（且既有快取早於生效日），才會自動對受影響範圍重算還原價；若設定或同層存在 `tw_extras_dir` / `us_etf_dir`，亦會一併同步台股 ETF／興櫃（如 `7924`）／加權指數量價（`IX0001`）與美股 ETF 中繼資料。
+> 2. [`daily_sync.py`](../../src/daily_stock_report/market_data/daily_sync.py) 具備台股（Fugle 不可變歷史基底＋證交所／櫃買／興櫃三張官方盤後總表 `tw_daily_dir` 疊加與選擇性 Fugle 補漏，並保留除權息全區間還原調整）與美股（Massive Grouped Daily + Splits＋同日 `us_etf_dir` 快取重用）**極速增量收盤同步（Delta Sync）**：日常僅以數個 HTTP 請求補齊最新完成交易日，若偵測到尚未快取的除權息／拆併股或跨日停機補洞，則僅對受影響區間重算還原價；若設定或同層存在 `tw_extras_dir` / `us_etf_dir`，亦會一併同步台股 ETF／興櫃（如 `7924`）／加權指數量價（`IX0001`）與美股 ETF 中繼資料。
 > 3. [`daily_update.py`](../../src/daily_stock_report/daily_update.py) 採用原子發佈：先於新快照目錄驗證完整 SQLite Web Bundle 與 `.xlsx`，再以 `os.replace` 原子切換 `data/local/outputs/daily-web-bundle.sqlite3`，並將每次執行與各通道投遞狀態（`sent` / `already_sent` / `skipped_unconfigured` / `failed`）寫入 `data/local/daily-update-state/state.json`。
