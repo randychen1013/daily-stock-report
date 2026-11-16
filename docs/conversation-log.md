@@ -5,6 +5,28 @@
 
 ---
 
+## 2026-11-16 23:28–23:48（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：遠端推送、`git push → CI/CD → Railway` 每日更新工作流全面評估、調校與雲端實建
+- **使用者原文要求**：`把服務推上去遠端 然後給我一個網址 然後這每天更新 另外要可以cicd 我在這邊改好後就推上去 你覺得這樣可以嗎 有什麼需要調整嗎`
+- **架構與風險評估（實施調整前盤點）**：
+  1. **可以達成**：本機修改 → `git push origin main` → GitHub Actions（[checks.yml](../.github/workflows/checks.yml)）自動化驗證 → Railway（勾選 Wait for CI）自動重 build `Dockerfile` 並零停機切換，容器內置台北 `08:30`／`15:30`／`17:30` `web_only` 自動增量抓價＋更新 `/data` SQLite。
+  2. **事前檢查發現的 5 項必要調整**：
+     - Railway 預設提供 `RAILWAY_GIT_COMMIT_SHA`、`RAILWAY_PUBLIC_DOMAIN` 與健康檢查標頭 `Host: healthcheck.railway.app`，並未設定 `APP_BUILD_REF`；不自動對應會造成 Django `production.py` 拒啟或 `/healthz/` 400。
+     - `outputs/runs/<ts>/daily-web-bundle.sqlite3` 每次約 `354 MB`（本機一天多跑幾次已膨脹至 `2.5 GB`），不自動清理會撐爆雲端磁碟。
+     - 本機複製過來的 `daily-update.json` 與 `current-sources.json` 可能含 Mac `/Users/...` 絕對路徑，且 `TW-*-fast/daily`、`US-ETF-*`、`TW-EXTRAS-*` 需正確自動偵測。
+     - Caddy 在反向代理後方需明確關閉 `auto_https off` 並待 Gunicorn 就緒後再綁 `$PORT`，避免容器內部多餘 TLS 警告或開機瞬間 502。
+     - 實測基礎快取＋SQLite 需約 `1.0–1.1 GB` 磁碟與 `~1.5–2 GB` 每日計算記憶體；Railway 新帳號試用期（Trial）限制 Volume 上限 `500 MB`（且本機未安裝 `railway` CLI，私有 GitHub Repo `randychen1013/daily-stock-report` 亦尚無 Railway GitHub App 授權）。
+- **實作、測試與部署行動**：
+  - 更新規格與指南（[spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)、[cloud-deployment.md](integrations/cloud-deployment.md)），於 [cloud_runtime.py](../src/daily_stock_report/cloud_runtime.py)、[cloud_entrypoint.py](../scripts/cloud_entrypoint.py)、[daily_update.py](../src/daily_stock_report/daily_update.py) 與 [deploy/Caddyfile](../deploy/Caddyfile) 實作上述環境自動對應、跨機路徑修復、`prune_old_run_bundles` 清理與 Caddy 穩定啟動，並補齊 [test_cloud_deployment.py](../tests/test_cloud_deployment.py) 與 [test_daily_update.py](../tests/test_daily_update.py) 測試。
+  - 全套驗證後以 commit `9e1c7e7`（`fix: ready cloud runtime for Railway CI/CD and bundle pruning`）推送 `git push origin main`（2,381 Python tests + 33 JS tests + 41 HTTP smoke checks + wheel build 全過）。
+  - 透過 Railway MCP 建立專案 `daily-stock-report`（`2eec6278-cad7-4bae-8278-70039455f96b`）、服務 `web`（`5ba938b9-5960-4749-bf4a-e2a7bdd483ec`、`asia-southeast1-eqsg3a` 新加坡、`healthcheckPath: /healthz/`、`overlapSeconds: 0`）、公開網址 **`https://web-production-19dd57b3.up.railway.app`**、7 項環境變數與 `/data` Volume `stock-data`（`a6bd1855-bf27-4ef3-86c7-535bd539aae7`）。
+- **確切外部待完成門檻（未掩飾現況）**：
+  - `create-volume sizeMB=5120` 被 Railway 拒回 `Max volume size on the current plan is 500 MB`，已先建立可日後放大的 `500 MB` Volume；`connect-service-source` 嘗試綁定私有倉庫回傳 `User does not have access to the repo`，故服務目前尚無實際運行中之 deployment。
+  - 待使用者在 Railway Dashboard 授權 GitHub App 綁定 `randychen1013/daily-stock-report`（勾 **Wait for CI**）、升級 Hobby 方案將 `stock-data` 放大至 `5 GB`（並配置 2 GB+ RAM），再一次上傳本機 `data/local/`（約 `1.0 GB` 基底＋`keys.json`）與設定登入帳密即可上線運行。
+
+---
+
 ## 2026-11-16 23:22–23:25（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：排查「畫面上沒看到新篩選條件」→ 補上靜態檔 SHA-256 `?v=` 自動防快取並置頂新條件

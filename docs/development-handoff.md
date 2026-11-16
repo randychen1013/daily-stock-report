@@ -1,26 +1,38 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-16T23:25+08:00`
+- **Updated at**: `2026-11-16T23:48+08:00`
 - **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
-- **Branch / Latest Commits**: `main`（接續 `bd60780`，補上靜態資源 `?v=` 防快取與將 3 項新篩選置頂於篩選抽屜最前方；請以 `git log -n 5 --oneline` 查最新 commit）
-- **Completed in Latest Phase（網站新增 3 項趨勢模板篩選條件 ＋ 自動雜湊防快取）**：
-  - **規格與測試**：更新 [screener-filter-catalog.md](egm/screener-filter-catalog.md)、[spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)；新增 [test_technical_indicators.py](../tests/test_technical_indicators.py)（2 comprehensive tests）、[chart_model.test.mjs](../tests/chart_model.test.mjs)（JS filter test）及 [test_screener_web.py](../tests/test_screener_web.py) 端到端 `/screener/data/` 與 `?v=` cache-busting 檢核。
-  - **精確技術指標與不造假實作（[technical_indicators.py](../src/daily_stock_report/technical_indicators.py)）**：
-    - `sma200_rising_1m`／`sma200_change_1m`：檢核連續 220 個有效收盤交易日（21 期 `SMA200` 嚴格遞增、任何一日走平或下跌為 `False`、不足或有缺日維持 `None`）。
-    - `above_52w_low_25pct`／`pct_above_52w_low`（`close >= 1.25 * low_52w`）與 `within_52w_high_25pct`／`pct_below_52w_high`（`close >= 0.75 * high_52w`）：於 252 個交易日內採還原盤中高低價（精確 `Fraction` 等比例隨拆股還原；缺 OHLC 維持 `None` 絕不從收盤價造假），升級版本為 `daily-technical-v2`。
-  - **網站互動控制＋防快取（[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs), [context.py](../src/daily_stock_report/webapp/context.py), `templates/webapp/*.html`）**：
-    - 修正瀏覽器快取舊版 `screener.mjs` 問題：`context.py` 自動計算 `static/webapp/*` SHA-256 前 12 碼為 `asset_version`，於 `base.html`／`screener.html`／`chart.html` 附加 `?v={{ asset_version }}`；同時將 3 個新條件置頂於「條件篩選」第一排下拉＆數值前段，不需捲動即可直接見。
-- **Untracked Local State（`data/local/`，已即時更新完畢）**：
-  - [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（`indicator_version: daily-technical-v2`, `status: complete`, `delivery_mode: web_only`）：TW `2026-11-16` 共 `2,723` 檔（三條件皆成立 `188` 檔）、US `2026-11-13` 共 `12,197` 檔（三條件皆成立 `1,467` 檔）。本機常駐 `runserver`（`127.0.0.1:8000`／`8769`）已實測自動載入新版 `app.css?v=0cceda80ab34` 與 `screener.mjs`。
+- **Branch / Latest Commits**: `main`（程式調校 `9e1c7e7` 已推上 `origin/main`；最新狀態與對話紀錄於本次提交）
+- **Completed in Latest Phase（遠端推播 GitHub ＋ CI/CD 調校 ＋ Railway 專案佈建）**：
+  - **規格與文件**：更新 [spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md) 與 [cloud-deployment.md](integrations/cloud-deployment.md)。
+  - **雲端／CI/CD 關鍵調校**：
+    1. [cloud_runtime.py](../src/daily_stock_report/cloud_runtime.py)＋[cloud_entrypoint.py](../scripts/cloud_entrypoint.py)：新增 `resolve_cloud_runtime_env()`（自動對應 `RAILWAY_GIT_COMMIT_SHA` → `APP_BUILD_REF`、`RAILWAY_PUBLIC_DOMAIN`＋`healthcheck.railway.app`＋`127.0.0.1` → `ALLOWED_HOSTS`／`CSRF_TRUSTED_ORIGINS`）與 `sync_cloud_daily_config()`（支援偵測 `TW-*-fast/daily`、`US-ETF-*`、`TW-EXTRAS-*`，並自動清理來自本機 Mac 的跨機失效路徑）；啟動先等 `gunicorn` 就緒再開 Caddy。
+    2. [deploy/Caddyfile](../deploy/Caddyfile)：加上 `{ auto_https off }`，避免邊緣 TLS 代理內部重複試簽憑證。
+    3. [daily_update.py](../src/daily_stock_report/daily_update.py)：新增 `prune_old_run_bundles`（清理舊版 `runs/*/daily-web-bundle.sqlite3` 約 354 MB/次，僅保留最新 1 份＋歷次 `.xlsx`／JSON）。
+  - **GitHub 與 Railway 現況**：
+    - 已推送 `origin/main` 至 `9e1c7e7`，觸發 GitHub Actions [checks.yml](../.github/workflows/checks.yml) CI。
+    - 已於 Railway 建立專案 `daily-stock-report`（`2eec6278-cad7-4bae-8278-70039455f96b`）、服務 `web`（`5ba938b9-5960-4749-bf4a-e2a7bdd483ec`，`asia-southeast1-eqsg3a` 新加坡）、網域 **`https://web-production-19dd57b3.up.railway.app`**、環境變數與 `/data` Volume `stock-data`（`a6bd1855-bf27-4ef3-86c7-535bd539aae7`）。
+- **Untracked Local State（`data/local/`）**：
+  - [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3) 維持最新完整 `daily-technical-v2`（TW `2,723` 檔 / US `12,197` 檔）；本機 `outputs/runs/` 現占 `2.5G`（含歷史未剪枝 SQLite 複本，雲端移植只需傳 ~1.0 GB 必要基底快取＋最新 SQLite＋`keys.json`）。
 - **Verified Checks（於最終程式／測試編輯後實測）**：
-  - `.venv/bin/pytest -q`：**`2378 passed in 40.49s`**；`sh scripts/check_frontend.sh`：**`33 passed, 0 failed`**；`check_web_http.sh`：**41 checks passed**；Django `check`／`makemigrations --check` 零異常；`127.0.0.1:8000` & `8769` `/login/` `curl` 確認回傳 `app.css?v=0cceda80ab34`。
+  - `.venv/bin/pytest -q`：**`2381 passed in 40.80s`**；`sh scripts/check_frontend.sh`：**`33 passed, 0 failed`**；`uv build` 通過；`check_web_http.sh`：**41 checks passed**；`py_compile`／`git diff --check` 通過；Railway `/data` 實際建置受限目前帳號方案上限 `500 MB`，`connect-service-source` 因私有 GitHub Repo 尚未於 Railway 授權 OAuth 而回 `User does not have access to the repo`（尚無實機 deployment）。
 - **Pending / Next Tasks**：
-  - 雲端免 Mac 上線仍待使用者安裝 Railway 插件並登入（或指定其他 VPS／網域），依照 [cloud-deployment.md](integrations/cloud-deployment.md) 掛 `/data` 即可 24 小時手機存取。
+  - 使用者尚須於 Railway 完成：(1) 綁定 GitHub `randychen1013/daily-stock-report`（`main`＋勾選 **Wait for CI**）觸發首版 Build；(2) 升級 **Hobby（\$5/月起）** 將 `stock-data` 擴充至 `5 GB`（5120 MB）及提升 RAM 至 2 GB；(3) 透過 `railway` CLI SSH／Volume 上傳本機 `data/local/` ~1.0 GB 基底＋`keys.json`＋建立首個登入帳號。
   - 併發警告：不可兩代理／兩排程同時啟動 Fugle／Massive 下載或修改同一本地快取。
 
 ---
 
 ## 歷史接續紀錄（以下為前版歸檔）
+
+### 2026-11-16 23:25 網站篩選靜態資源 `?v=` 自動防快取 ＋ 新條件置頂
+
+- **Updated at**: `2026-11-16T23:25+08:00`（`Antigravity`）
+- **Completed**：[context.py](../src/daily_stock_report/webapp/context.py) 新增 `_asset_version()` SHA-256 防快取與模板 `?v={{ asset_version }}`，[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 置頂 3 項趨勢模板篩選；`.venv/bin/pytest -q` `2378 passed`，`33` JS＋`41` HTTP checks passed。
+
+### 2026-11-16 23:06 網站新增 3 項趨勢模板篩選條件（`daily-technical-v2`）
+
+- **Updated at**: `2026-11-16T23:06+08:00`（`Antigravity`）
+- **Completed**：[technical_indicators.py](../src/daily_stock_report/technical_indicators.py)＋[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 完成 `sma200_rising_1m`、`above_52w_low_25pct`、`within_52w_high_25pct`；重建 `daily-web-bundle.sqlite3`（TW 過三條件 188 檔、US 過三條件 1,467 檔）。
 
 ### 2026-11-16 22:55 免通知 `web_only` ＋ 私人雲端無 Mac 部署準備 ＋ 實盤 364 ETF 修復
 

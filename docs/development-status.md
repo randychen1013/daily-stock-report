@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 最上方的 **Latest Relay Handoff**（`2026-11-16`：已完成免通知 `web_only`、免依賴 Mac 私人雲端容器架構、`daily-technical-v2` 新增「SMA200 連升 1 個月」「收盤高於 52W 低至少 25%」「收盤距 52W 高 25% 以內」網站篩選條件，`.venv/bin/pytest` **2,378 passed** ＋ JS **33 passed** ＋ 41 項 `check_web_http.sh` passed；實盤 bundle 已重建完畢）。詳細問答脈絡見 [conversation-log.md](conversation-log.md)。
+最新交接請先看 [development-handoff.md](development-handoff.md) 最上方的 **Latest Relay Handoff**（`2026-11-16`：完成遠端 `origin/main` 推送、GitHub CI/CD 與 Railway 專案／網域 `https://web-production-19dd57b3.up.railway.app` 佈建調校、環境變數自動對應與 `prune_old_run_bundles` 舊快照清理；`.venv/bin/pytest` **2,381 passed** ＋ JS **33 passed** ＋ 41 項 `check_web_http.sh` passed）。詳細問答脈絡見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 
