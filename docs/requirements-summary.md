@@ -183,3 +183,7 @@
 - **2026-11-16 夜間拍板（免依賴 Mac 雲端一體化架構 ＋ 純更新網站免通知）**：
   - **純網站模式（`delivery_mode: "web_only"`）**：日常自動化不必串接 Telegram/Gmail/LINE，完成資料同步與原子發佈 `daily-web-bundle.sqlite3` 即標為 `complete`／`ready`，通知全面退居可選擴充。
   - **雲端免 Mac 部署（`Dockerfile` + `Caddy` + `settings.private_cloud` + 內建台北排程）**：將網站與每日極速抓價排程打包進單一帶持久磁碟（Persistent Volume）之雲端容器，支援 **Railway（Singapore 節點＋Volume，免管主機最省事）** 或 **亞洲 VPS（東京／新加坡 Linux + Docker/Caddy，對台股連線最穩）**，24 小時 HTTPS 加密登入看盤、手機直接開網頁使用；同時嚴格保留既有授權邊界——`settings.production` 對公眾預設維持 `demo`，唯有明確宣告私人自用 `STOCK_REPORT_PRIVATE_OWNER_USE=1` 與強登入控管之 `settings.private_cloud` 方可載入個人 API 抓回的 `verification-daily` 快照。
+- **2026-11-16 深夜追加（網站新增 3 項趨勢模板篩選條件）**：
+  - **兩百天均線連續上升一個月（`sma200_rising_1m`／`sma200_change_1m`）**：需連續 220 個有效收盤交易日產出近 21 期（1 個月）`SMA200`，且每日皆嚴格遞增（`SMA200[t] > SMA200[t-1]`）；任一日走平或下降即為 `False`，歷史不足或缺日維持 `None`。
+  - **當天收盤比五十二週低點高至少 25%（`above_52w_low_25pct`／`pct_above_52w_low`）**：取近 252 個交易日（須完整收盤＋還原盤中高低價 OHLC）之 52 週最低點 `low_52w`，精確分數比較 `close >= low_52w * 1.25`（恰好 +25% 計為符合）。
+  - **當天收盤比五十二週高點在 25% 以內（`within_52w_high_25pct`／`pct_below_52w_high`）**：取近 252 個交易日還原盤中高點之 52 週最高點 `high_52w`，精確分數比較 `close >= high_52w * 0.75`（回落 `<= 25%`，恰好 -25% 計為符合）。以上條件同時提供前端篩選器布林／數值控制項與個股狀態標籤。

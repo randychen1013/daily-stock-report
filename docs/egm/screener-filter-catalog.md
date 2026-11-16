@@ -49,3 +49,9 @@ These options reuse [verification fields](../../src/daily_stock_report/verificat
 - Use the completed market session's closing price and matching daily SMA values. Preserve the declared adjustment basis and actual market date; no intraday quote feed is required.
 
 The filter families, hierarchy and daily-close timing are confirmed requirements. Formula parameters and verified source availability are implementation details to document and test. This catalog does not claim investment performance or completed delivery.
+
+## Added Minervini Trend Template conditions (2026-11-16)
+
+- **SMA200 rising continuously for 1 month (`sma200_rising_1m`, `sma200_change_1m`)**: evaluates the trailing 21 consecutive `SMA200` values ending at the target session (requiring 220 consecutive non-null daily closes). True iff every adjacent daily step strictly increases (`sma200[k] > sma200[k - 1]` for all 20 transitions); False if any step is flat or decreasing when full 220-day history exists; `None` (unknown) when `< 220` valid sessions or any gap exists.
+- **Close at least 25% above 52-week low (`above_52w_low_25pct`, `pct_above_52w_low`)**: evaluates the trailing 252 trading sessions ending today, computing adjusted intraday low per day (`adjusted_close * raw_low / raw_close`, returning `None` if any session in the 252-day window lacks valid close or OHLC). True iff `close >= low_52w * 1.25` (exact `Fraction` `current * 4 >= low_52w * 5`); boundary equality (`+25%`) is True.
+- **Close within 25% of 52-week high (`within_52w_high_25pct`, `pct_below_52w_high`)**: evaluates the trailing 252 trading sessions using adjusted intraday high (`adjusted_close * raw_high / raw_close`, `None` if incomplete close or OHLC). True iff `close >= high_52w * 0.75` (exact `Fraction` `current * 4 >= high_52w * 3`); boundary equality (`25%` below high) is True. `pct_below_52w_high` expresses drawdown percentage from the 52-week high (`0` = at high, `<= 25` = within 25%).
