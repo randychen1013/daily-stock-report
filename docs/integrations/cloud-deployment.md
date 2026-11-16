@@ -1,4 +1,4 @@
-# 雲端部署指引（免依賴 Mac・24 小時手機看盤 ＋ 每日極速更新）
+# 雲端部署指引（免依賴 Mac・24 小時手機看盤 ＋ CI/CD 自動部署 ＋ 每日極速更新）
 
 本架構將「每日盤後極速抓取＋運算」與「24 小時 HTTPS 登入看盤網站」整合成一個不依賴個人 Mac 的雲端執行單元（`Dockerfile` + `Caddy` 反向代理 + `cloud_entrypoint.py` + `settings.private_cloud`）。
 
@@ -7,14 +7,19 @@
 依本機實盤快取實測：
 - 台股基底快取（`source`＋`prices`＋`supplement`＋`events`＋`extras`）：約 `137 MB`
 - 美股原始快取（`US-<date>`＋`US-ETF`）：約 `519 MB`
-- Web Bundle SQLite（`daily-web-bundle.sqlite3`）：約 `341 MB`
-- 整體資料＋歷史日批＋系統空間：**約 1 GB**，建議配置 **2 GB RAM ＋ 5–10 GB 持久磁碟（Persistent Volume）**。
+- Web Bundle SQLite（`daily-web-bundle.sqlite3`）：約 `354 MB`（已啟用 `prune_old_run_bundles: true`，每日僅保留最新 1 份歷史 `runs/*/daily-web-bundle.sqlite3` 與所有 `.xlsx`／JSON，不再讓磁碟線性膨脹）
+- 整體基底資料＋系統空間：**約 1.0–1.1 GB**，建議配置 **2 GB RAM ＋ 5–10 GB 持久磁碟（Persistent Volume）**。
+
+> [!WARNING]
+> **Railway 方案門檻（Trial vs Hobby）**
+> Railway 新帳號試用期（Trial）通常限制單容器記憶體（約 512 MB）與 Volume 上限（約 500 MB），而本專案台美股全市場 14,900+ 檔每日計算＋SQLite 約需 **1.1 GB 磁碟**與 **1.5–2 GB RAM**；正式常駐務必使用 **Railway Hobby（USD \$5/月起，支援 5 GB+ Volume 與 2 GB+ RAM）** 或同等規格亞洲 VPS。
 
 兩種最推薦部署目標：
-1. **Railway（最省事 PaaS・Hobby 約 USD \$5/月起 ＋ Volume）**
-   - 選擇 **Southeast Asia (Singapore)** 區域，掛載 `/data` Persistent Volume（建議 5 GB），直接使用專案根目錄 [`Dockerfile`](../../Dockerfile) 部署，自動取得 HTTPS 網址與零停機重啟，手機 Safari／Chrome 直接打開即用。
+1. **Railway（最省事 PaaS・Hobby 約 USD \$5/月起 ＋ `/data` Volume ＋ GitHub CI/CD）**
+   - 選擇 **Southeast Asia (Singapore)** 區域，掛載 `/data` Persistent Volume（建議 `5120 MB` / 5 GB），直接使用專案根目錄 [`Dockerfile`](../../Dockerfile) 部署，自動取得 `https://<app>.up.railway.app` 網址。
+   - **CI/CD 串接**：GitHub Actions（[checks.yml](../../.github/workflows/checks.yml)）已配置每次 `push` 到 `main` 自動執行全套測試＋HTTP smoke；在 Railway 服務設定連接 `randychen1013/daily-stock-report`（`main` 分支）並開啟 **Wait for CI**，即可達成「本機改好 → `git push` → CI 全過 → 自動部署上線」零手動流程。
 2. **亞洲雲端 VPS（東京／新加坡 Linode / DigitalOcean / Vultr，2 GB RAM 約 USD \$10–12/月）**
-   - 若考量台灣證交所／櫃買中心端點對亞洲住宅或機房 IP 的連線穩定度，或希望擁有完全固定 IP 與自有網域，可在 Ubuntu 主機安裝 Docker 跑同一份映像檔，並以 Caddy 自動簽發免費 Let's Encrypt HTTPS 憑證。
+   - 若台灣證交所（`www.twse.com.tw`）／櫃買中心（`www.tpex.org.tw`）對雲端機房 IP 擋連線或限流，可改以具備固定亞洲 IP 的 VPS 安裝 Docker 跑同一份映像檔，並切換 `CLOUD_PUBLIC_DOMAIN` 使用 `Caddyfile.vps` 自動簽發 Let's Encrypt HTTPS 憑證。
 
 > [!IMPORTANT]
 > **授權邊界提醒（`settings.private_cloud` vs `settings.production`）**
@@ -22,22 +27,25 @@
 > - `daily_stock_report.webapp.settings.production` 強制維持預設 `demo` 口徑，不對外公開未授權免費行情。
 > - 雲端私人自用時使用 `daily_stock_report.webapp.settings.private_cloud`：所有頁面仍強制會員帳密登入（`LoginRequiredMiddleware` + 5 次失敗鎖定），且必須顯式設定 `STOCK_REPORT_PRIVATE_OWNER_USE=1`、`STOCK_REPORT_SOURCE=verification-daily`、`DJANGO_SECRET_KEY`（>= 50 字元）、明確 `DJANGO_ALLOWED_HOSTS` 與 `DJANGO_CSRF_TRUSTED_ORIGINS`。若未來要對不特定陌生公眾開放，必須先換成具備再散布權之商業行情授權。
 
-## 2. 必填環境變數
+## 2. 環境變數（Railway 會自動補齊大部分）
+
+容器入口 [cloud_entrypoint.py](../../scripts/cloud_entrypoint.py) 已內建自動對應：
+- 未手動指定 `DJANGO_SECRET_KEY` 時，自動於 `/data/local/web/django-secret` 永久生成並保留 64 字元以上隨機金鑰（`0600`）。
+- 未手動指定 `APP_BUILD_REF` 時，自動採用 `RAILWAY_GIT_COMMIT_SHA`（或預設 `0000000`）。
+- 自動將 `RAILWAY_PUBLIC_DOMAIN`（含對應 `https://` 至 CSRF origins）與 `healthcheck.railway.app`、`127.0.0.1`、`localhost` 納入允許網域。
+
+服務層建議顯式設定的環境變數：
 
 ```sh
 DJANGO_SETTINGS_MODULE=daily_stock_report.webapp.settings.private_cloud
 DJANGO_ENVIRONMENT=production
 DJANGO_BEHIND_TLS_PROXY=1
-DJANGO_ALLOWED_HOSTS=your-app.up.railway.app
-DJANGO_CSRF_TRUSTED_ORIGINS=https://your-app.up.railway.app
-DJANGO_SECRET_KEY=<請產生 64 字元以上隨機高熵金鑰>
-APP_BUILD_REF=<7到40碼git_commit_sha>
 STOCK_REPORT_PRIVATE_OWNER_USE=1
 STOCK_REPORT_SOURCE=verification-daily
 CLOUD_DATA_DIR=/data
 ```
 
-選用（若需容器啟動時自動補建第一位管理帳號，建完後即忽略）：
+選用（若需容器啟動時自動補建第一位管理帳號，建完一次後系統即自動忽略；亦可於安全設定後改密碼或移除此變數）：
 
 ```sh
 CLOUD_BOOTSTRAP_USERNAME=randy
@@ -46,15 +54,15 @@ CLOUD_BOOTSTRAP_PASSWORD=<至少12字元強密碼>
 
 ## 3. 上線資料搬移（只需一次，免重抓歷史基底）
 
-將本機已驗證完成的 `data/local/` 基底複製進雲端 `/data/local/`，雲端啟動後即立刻擁有全歷史＋當日資料，不必重花數小時回補：
+因 `data/local/`（約 1.0 GB 原始快取＋私密 API `keys.json`）不進入 Git，首次建好 `/data` Volume 後，透過 Railway CLI SSH／Volume 工具一次複製本機資料進 `/data/local/`（不含過期佔空間的 `outputs/runs/*` 歷史快照即可，可大幅縮小傳輸量至 ~1.0 GB）：
 - `tw-verification-source-20261113-v1/`
 - `tw-prices-20261113-v1/`
 - `tw-history-supplement-20261113-v1/`
 - `tw-official-events-20261114/`
 - `tw-extras-20261113-v1/`
 - `us-etf-metadata/`
-- `daily-sources/`（含最新 `US-<date>` 與若有之 `TW-<date>/daily`）
+- `daily-sources/`（含最新 `US-<date>`、`US-ETF-<date>`、`TW-EXTRAS-<date>` 與 `TW-<date>-fast/`，不需要重複搬動體積較大的 `TW-<date>` 全量資料夾）
 - `market-data-credentials/keys.json`（權限 `0600`）
 - `outputs/daily-web-bundle.sqlite3`
 
-容器內建排程於 `Asia/Taipei` 每日 `08:30`、`15:30`、`17:30` 自動以 `delivery_mode: "web_only"`（免外部通知）增量抓價並原子切換新版 SQLite，同時提供免登入健康檢查 `/healthz/`（只回傳 `{"status": "ok"}`）。
+容器啟動時會自動清理或重對齊來自本機的跨路徑設定，並於 `Asia/Taipei` 每日 `08:30`、`15:30`、`17:30` 自動以 `delivery_mode: "web_only"`（`prune_old_run_bundles: true`）增量抓價並原子切換新版 SQLite，同時提供免登入健康檢查 `/healthz/`（只回傳 `{"status": "ok"}`）。

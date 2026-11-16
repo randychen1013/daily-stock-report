@@ -314,3 +314,40 @@ def test_invalid_delivery_mode_is_rejected(tmp_path):
     }
     with pytest.raises(ValueError):
         run_daily_update(cfg, refresh=False, builder=builder_for(tmp_path, []))
+
+
+def test_prune_old_run_bundles_removes_superseded_sqlite_while_keeping_reports(tmp_path):
+    counter = iter(range(1, 5))
+
+    def report_builder(*, output_dir, **kwargs):
+        idx = next(counter)
+        out = Path(output_dir)
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
+        wb = bundle(out / 'daily-web-bundle.sqlite3', identity=f'snap-{idx}', tw='2026-11-16', us='2026-11-13')
+        xlsx = out / f'report-{idx}.xlsx'
+        xlsx.write_bytes(b'xlsx-' + str(idx).encode('ascii'))
+        return {'snapshot_id': f'snap-{idx}', 'markets': {'TW': '2026-11-16'}, 'web_bundle_path': str(wb)}
+
+    cfg = {
+        'schema': 'daily-update-v1',
+        'delivery_mode': 'web_only',
+        'prune_old_run_bundles': True,
+        'state_dir': str(tmp_path / 'state'),
+        'output_root': str(tmp_path / 'outputs'),
+        'sources': {'tw_source_dir': 'tw-source', 'tw_prices_dir': 'tw-prices', 'us_dir': 'us'},
+    }
+
+    t1 = datetime(2026, 11, 16, 8, 0, tzinfo=timezone.utc)
+    t2 = datetime(2026, 11, 16, 9, 0, tzinfo=timezone.utc)
+    assert run_daily_update(cfg, now=t1, refresh=False, builder=report_builder)['status'] == 'complete'
+    assert run_daily_update(cfg, now=t2, refresh=False, builder=report_builder)['status'] == 'complete'
+
+    runs = sorted((tmp_path / 'outputs' / 'runs').iterdir())
+    assert len(runs) == 2
+    assert not (runs[0] / 'daily-web-bundle.sqlite3').exists()
+    assert (runs[0] / 'report-1.xlsx').is_file()
+    assert (runs[1] / 'daily-web-bundle.sqlite3').is_file()
+    assert (runs[1] / 'report-2.xlsx').is_file()
+    with sqlite3.connect(tmp_path / 'outputs' / 'daily-web-bundle.sqlite3') as conn:
+        snap = conn.execute("SELECT value FROM meta WHERE key = 'snapshot_id'").fetchone()[0]
+    assert snap == 'snap-2'

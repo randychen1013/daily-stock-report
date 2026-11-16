@@ -148,6 +148,19 @@ def _delivery_mode(config):
     return mode
 
 
+def _prune_old_run_bundles(runs_dir: Path, *, keep: int = 1) -> None:
+    """Remove superseded run SQLite bundles while keeping .xlsx reports and newest runs."""
+    if keep < 1:
+        raise ValueError('keep must be at least 1')
+    if not runs_dir.is_dir() or runs_dir.is_symlink():
+        return
+    run_dirs = sorted(p for p in runs_dir.iterdir() if p.is_dir() and not p.is_symlink())
+    for old_run in run_dirs[:-keep]:
+        bundle_file = old_run / 'daily-web-bundle.sqlite3'
+        if bundle_file.is_file() and not bundle_file.is_symlink():
+            bundle_file.unlink()
+
+
 def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=None,
                      gmail_sender=None, telegram_sender=None, channel_sender=None, now=None):
     """Run one locked daily update; preserve a recoverable status on every stage failure."""
@@ -189,6 +202,9 @@ def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=No
             status['stage'] = 'website'; checkpoint()
             status['website'] = publish_website_bundle(result['web_bundle_path'], root,
                                                        snapshot_id=result['snapshot_id'])
+            if config.get('prune_old_run_bundles'):
+                keep = config['prune_old_run_bundles'] if isinstance(config['prune_old_run_bundles'], int) and not isinstance(config['prune_old_run_bundles'], bool) else 1
+                _prune_old_run_bundles(root / 'runs', keep=keep)
             status['stage'] = 'notifications'; checkpoint()
             effective_send = bool(send and mode != 'web_only')
             if effective_send:

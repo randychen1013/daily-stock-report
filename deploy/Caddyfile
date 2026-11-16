@@ -1,3 +1,7 @@
+{
+	auto_https off
+}
+
 :{$PORT:8080} {
 	handle /static/* {
 		root * {$DJANGO_STATIC_ROOT}

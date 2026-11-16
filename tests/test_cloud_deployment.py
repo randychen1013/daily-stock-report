@@ -17,6 +17,8 @@ from daily_stock_report.cloud_runtime import (
     DEFAULT_TAIPEI_SLOTS,
     ensure_cloud_layout,
     next_taipei_schedule_delay,
+    resolve_cloud_runtime_env,
+    sync_cloud_daily_config,
     write_cloud_daily_config,
 )
 from tests.test_web_environments import production_values
@@ -152,3 +154,141 @@ def test_cloud_runtime_layout_secret_persistence_and_taipei_schedule(tmp_path):
     next_dt2, delay2 = next_taipei_schedule_delay(now2, slots=DEFAULT_TAIPEI_SLOTS)
     assert next_dt2.isoformat() == "2026-11-17T08:30:00+08:00"
     assert delay2 == pytest.approx(12.5 * 3600.0)
+
+
+def test_resolve_cloud_runtime_env_maps_railway_and_allows_healthcheck_host(tmp_path):
+    layout = ensure_cloud_layout(tmp_path / "volume")
+    env = resolve_cloud_runtime_env(
+        {
+            "RAILWAY_GIT_COMMIT_SHA": "A1B2C3D4E5F607",
+            "RAILWAY_PUBLIC_DOMAIN": "stock-app.up.railway.app",
+            "DJANGO_ALLOWED_HOSTS": "custom.example.com",
+            "DJANGO_CSRF_TRUSTED_ORIGINS": "https://custom.example.com",
+        },
+        layout,
+    )
+    assert env["APP_BUILD_REF"] == "a1b2c3d4e5f607"
+    assert env["DJANGO_SECRET_KEY"] == Path(layout["django_secret_file"]).read_text(encoding="utf-8").strip()
+    allowed = env["DJANGO_ALLOWED_HOSTS"].split(",")
+    assert {"127.0.0.1", "localhost", "healthcheck.railway.app", "stock-app.up.railway.app", "custom.example.com"} <= set(allowed)
+    origins = env["DJANGO_CSRF_TRUSTED_ORIGINS"].split(",")
+    assert origins == ["https://custom.example.com", "https://stock-app.up.railway.app"]
+
+    fallback_env = resolve_cloud_runtime_env({"RAILWAY_GIT_COMMIT_SHA": "not-a-sha"}, layout)
+    assert fallback_env["APP_BUILD_REF"] == "0000000"
+
+    # End-to-end check: Railway healthcheck host hits /healthz/ -> 200 ok under private_cloud settings
+    probe = _inspect_private_cloud(
+        tmp_path,
+        {
+            "STOCK_REPORT_PRIVATE_OWNER_USE": "1",
+            "STOCK_REPORT_SOURCE": "verification-daily",
+            "STOCK_REPORT_OUTPUT_DIR": str((tmp_path / "outputs").resolve()),
+            "DJANGO_BEHIND_TLS_PROXY": "1",
+            "DJANGO_ALLOWED_HOSTS": env["DJANGO_ALLOWED_HOSTS"],
+            "DJANGO_CSRF_TRUSTED_ORIGINS": env["DJANGO_CSRF_TRUSTED_ORIGINS"],
+            "APP_BUILD_REF": env["APP_BUILD_REF"],
+        },
+    )
+    assert probe.returncode == 0, probe.stderr
+
+    check_env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("DJANGO_", "STOCK_REPORT_")) and key != "APP_BUILD_REF"
+    }
+    check_env.update(
+        {
+            **production_values(tmp_path),
+            "DJANGO_SETTINGS_MODULE": "daily_stock_report.webapp.settings.private_cloud",
+            "DJANGO_BEHIND_TLS_PROXY": "1",
+            "DJANGO_ALLOWED_HOSTS": env["DJANGO_ALLOWED_HOSTS"],
+            "DJANGO_CSRF_TRUSTED_ORIGINS": env["DJANGO_CSRF_TRUSTED_ORIGINS"],
+            "APP_BUILD_REF": env["APP_BUILD_REF"],
+            "STOCK_REPORT_PRIVATE_OWNER_USE": "1",
+            "STOCK_REPORT_SOURCE": "demo",
+        }
+    )
+    resp = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import django; django.setup(); "
+                "from django.core.management import call_command; "
+                "call_command('migrate', verbosity=0); "
+                "from django.test import Client; "
+                "c = Client(); "
+                "h = c.get('/healthz/', HTTP_HOST='healthcheck.railway.app', HTTP_X_FORWARDED_PROTO='https'); "
+                "s = c.get('/screener/', HTTP_HOST='healthcheck.railway.app', HTTP_X_FORWARDED_PROTO='https'); "
+                "assert h.status_code == 200 and h.json() == {'status': 'ok'}, (h.status_code, h.content); "
+                "assert s.status_code == 302, s.status_code; "
+                "print('ok')"
+            ),
+        ],
+        env=check_env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert resp.returncode == 0, resp.stderr
+
+
+def test_sync_cloud_daily_config_discovers_fast_sources_and_heals_stale_paths(tmp_path):
+    layout = ensure_cloud_layout(tmp_path / "volume")
+    local_root = Path(layout["local_root"])
+    daily_sources = Path(layout["sync_root"])
+    for rel in (
+        "tw-prices-20261113-v1",
+        "tw-history-supplement-20261113-v1",
+        "tw-official-events-20261114",
+        "daily-sources/US-2026-11-13",
+        "daily-sources/US-ETF-2026-11-13",
+        "daily-sources/TW-EXTRAS-2026-11-16",
+        "daily-sources/TW-2026-11-16-fast/source",
+        "daily-sources/TW-2026-11-16-fast/daily",
+    ):
+        (local_root / rel).mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    # Simulate stale Mac-origin daily-update.json and current-sources.json uploaded into /data/local/
+    stale_cfg = local_root / "daily-update.json"
+    stale_cfg.write_text(
+        json.dumps(
+            {
+                "schema": "daily-update-v1",
+                "delivery_mode": "web_only",
+                "sources": {
+                    "tw_source_dir": "/Users/mac/stale/tw-source",
+                    "tw_prices_dir": "/Users/mac/stale/tw-prices",
+                    "us_dir": "/Users/mac/stale/us",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    stale_cfg.chmod(0o600)
+    pointer = Path(layout["state_dir"]) / "current-sources.json"
+    pointer.write_text(
+        json.dumps(
+            {
+                "schema": "daily-current-sources-v1",
+                "sources": {
+                    "tw_source_dir": "/Users/mac/stale/tw-source",
+                    "tw_prices_dir": "/Users/mac/stale/tw-prices",
+                    "us_dir": "/Users/mac/stale/us",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    pointer.chmod(0o600)
+
+    cfg_path = sync_cloud_daily_config(local_root, layout)
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    assert cfg["prune_old_run_bundles"] is True
+    assert cfg["sources"]["tw_source_dir"] == str((daily_sources / "TW-2026-11-16-fast/source").resolve())
+    assert cfg["sources"]["tw_daily_dir"] == str((daily_sources / "TW-2026-11-16-fast/daily").resolve())
+    assert cfg["sources"]["tw_extras_dir"] == str((daily_sources / "TW-EXTRAS-2026-11-16").resolve())
+    assert cfg["sources"]["us_dir"] == str((daily_sources / "US-2026-11-13").resolve())
+    assert cfg["sources"]["us_etf_dir"] == str((daily_sources / "US-ETF-2026-11-13").resolve())
+    assert not pointer.exists()

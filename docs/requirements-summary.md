@@ -187,3 +187,6 @@
   - **兩百天均線連續上升一個月（`sma200_rising_1m`／`sma200_change_1m`）**：需連續 220 個有效收盤交易日產出近 21 期（1 個月）`SMA200`，且每日皆嚴格遞增（`SMA200[t] > SMA200[t-1]`）；任一日走平或下降即為 `False`，歷史不足或缺日維持 `None`。
   - **當天收盤比五十二週低點高至少 25%（`above_52w_low_25pct`／`pct_above_52w_low`）**：取近 252 個交易日（須完整收盤＋還原盤中高低價 OHLC）之 52 週最低點 `low_52w`，精確分數比較 `close >= low_52w * 1.25`（恰好 +25% 計為符合）。
   - **當天收盤比五十二週高點在 25% 以內（`within_52w_high_25pct`／`pct_below_52w_high`）**：取近 252 個交易日還原盤中高點之 52 週最高點 `high_52w`，精確分數比較 `close >= high_52w * 0.75`（回落 `<= 25%`，恰好 -25% 計為符合）。以上條件同時提供前端篩選器布林／數值控制項與個股狀態標籤。
+- **2026-11-16 深夜追加（遠端 CI/CD ＋ Railway 上線調校）**：
+  - 本機修改 → `git push origin main` → GitHub Actions `checks.yml`（Python 測試＋Django checks＋JS 測試＋wheel build＋HTTP smoke）→ Railway Wait-for-CI 自動建置部署，並對應 `RAILWAY_GIT_COMMIT_SHA`、`RAILWAY_PUBLIC_DOMAIN` 與健康檢查網域 `healthcheck.railway.app`。
+  - 新增 `prune_old_run_bundles`（清理舊版 `runs/*/daily-web-bundle.sqlite3`，保留最新 1 份與歷次 `.xlsx`／JSON 報表，避免數日內佔滿雲端磁碟）、雲端啟動自動修正本機複製之 `daily-update.json` / `current-sources.json` 跨機路徑，以及 Caddy `auto_https off` 以配合邊緣 TLS 代理穩定存活。
