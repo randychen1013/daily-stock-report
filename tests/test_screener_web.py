@@ -232,6 +232,7 @@ def test_either_comparison_pane_can_use_a_stock_symbol(client, tmp_path, setting
 @pytest.mark.django_db
 def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, tmp_path, settings):
     from fractions import Fraction
+    from pathlib import Path
     from daily_stock_report.web_bundle import ExtraInstrument
 
     sessions = _sessions(date(2025, 4, 1), 320)
@@ -247,6 +248,14 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
         rank_market_sectors(export.markets[1], us_tax, sample_prs=sample_prs["US"], min_members=1),
     )
     out_dir = tmp_path / "20261114"
+    raw_ohlcv = {
+        "TW": {
+            "0050": {
+                s.date.isoformat(): (100.0 + i, 100.0 + i, 100.0 + i, 100.0 + i, 1000.0)
+                for i, s in enumerate(sessions)
+            }
+        }
+    }
     export_web_bundle(
         out_dir / WEB_BUNDLE_FILENAME,
         snapshot=snapshot,
@@ -255,6 +264,7 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
         taxonomies={"TW": tw_tax, "US": us_tax},
         summaries=summaries,
         sample_prs=sample_prs,
+        raw_ohlcv_by_market=raw_ohlcv,
         extra_instruments_by_market={
             "TW": [
                 ExtraInstrument("0050", "etf", "元大台灣50", "TWSE", None, {s.date: Fraction(100 + i) for i, s in enumerate(sessions)}, ("tw_etf_listed",), {"tw_etf_listed": "上市 ETF"}),
@@ -276,6 +286,22 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
     tw_data = client.get("/screener/data/?market=TW").json()
     by_tw = {r["symbol"]: r for r in tw_data["stocks"]}
     assert by_tw["0050"]["kind"] == "etf" and by_tw["0050"]["eff_pr"] is not None and by_tw["0050"]["equity_eff_pr"] is None
+    assert by_tw["0050"]["indicators"]["sma200_rising_1m"] is True
+    assert by_tw["0050"]["indicators"]["above_52w_low_25pct"] is True
+    assert by_tw["0050"]["indicators"]["within_52w_high_25pct"] is True
     assert by_tw["7924"]["kind"] == "emerging" and by_tw["7924"]["exchange"] == "興櫃" and by_tw["7924"]["equity_eff_pr"] is None
+    assert by_tw["7924"]["indicators"]["sma200_rising_1m"] is None
+    assert by_tw["7924"]["indicators"]["above_52w_low_25pct"] is None
+    assert by_tw["7924"]["indicators"]["within_52w_high_25pct"] is None
+    screener_js = Path("src/daily_stock_report/webapp/static/webapp/screener.mjs").read_text(encoding="utf-8")
+    for field in (
+        "sma200_rising_1m",
+        "sma200_change_1m",
+        "above_52w_low_25pct",
+        "pct_above_52w_low",
+        "within_52w_high_25pct",
+        "pct_below_52w_high",
+    ):
+        assert field in screener_js
     assert client.get("/charts/TW/data/", {"symbol": "7924", "benchmark": "0050"}).status_code == 200
     assert client.get("/charts/US/data/", {"symbol": "SPY", "benchmark": "QQQ"}).status_code == 200

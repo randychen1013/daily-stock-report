@@ -13,7 +13,7 @@ from fractions import Fraction
 import math
 
 
-INDICATOR_VERSION = "daily-technical-v1"
+INDICATOR_VERSION = "daily-technical-v2"
 
 
 def _number(value):
@@ -90,6 +90,15 @@ def compute_daily_indicators(
         a, b, pa, pb = averages[left], averages[right], previous[left], previous[right]
         out[f"sma{left}_above_sma{right}"] = None if a is None or b is None else a > b
         out[f"sma{left}_cross_sma{right}"] = None if any(v is None for v in (a, b, pa, pb)) else pa <= pb and a > b
+    sma200_win = values[-220:]
+    if len(sma200_win) == 220 and all(v is not None for v in sma200_win):
+        first_sma200 = sum(sma200_win[:200], Fraction(0)) / 200
+        last_sma200 = sum(sma200_win[20:], Fraction(0)) / 200
+        out["sma200_rising_1m"] = all(sma200_win[200 + step] > sma200_win[step] for step in range(20))
+        out["sma200_change_1m"] = _number((last_sma200 / first_sma200 - 1) * 100) if first_sma200 > 0 else None
+    else:
+        out["sma200_rising_1m"] = None
+        out["sma200_change_1m"] = None
     chain = [out["price_above_sma50"], out["sma50_above_sma150"], out["sma150_above_sma200"]]
     out["aligned"] = False if False in chain else True if all(v is True for v in chain) else None
     for period in (5, 20, 60):
@@ -118,6 +127,8 @@ def compute_daily_indicators(
     out["macd_histogram"] = _number(macd_values[-1] - signals[-1]) if macd_values and macd_values[-1] is not None and signals[-1] is not None else None
 
     volumes, turnovers, true_ranges, adjustment_scales = [], [], [], []
+    adj_highs: list[Fraction | None] = []
+    adj_lows: list[Fraction | None] = []
     previous_close = None
     for day, adjusted in zip(sessions, values):
         raw = raw_ohlcv.get(day.isoformat())
@@ -128,8 +139,13 @@ def compute_daily_indicators(
             turnovers.append(None)
             true_ranges.append(None)
             adjustment_scales.append(None)
+            adj_highs.append(None)
+            adj_lows.append(None)
             previous_close = None
             continue
+        raw_c_frac = Fraction(str(raw[3]))
+        adj_highs.append(adjusted * Fraction(str(raw[1])) / raw_c_frac)
+        adj_lows.append(adjusted * Fraction(str(raw[2])) / raw_c_frac)
         scale = float(adjusted) / raw[3]
         adjustment_scales.append(scale)
         high, low = raw[1] * scale, raw[2] * scale
@@ -138,6 +154,19 @@ def compute_daily_indicators(
         turnovers.append(raw[3] * raw[4] if volume_valid else None)
         true_ranges.append(None if previous_close is None else max(high - low, abs(high - previous_close), abs(low - previous_close)))
         previous_close = float(adjusted)
+    highs_52w, lows_52w = adj_highs[-252:], adj_lows[-252:]
+    if current is not None and len(highs_52w) == 252 and all(v is not None for v in highs_52w) and all(v is not None for v in lows_52w):
+        high_52w = max(highs_52w)
+        low_52w = min(lows_52w)
+        out["above_52w_low_25pct"] = (current * 4 >= low_52w * 5) if low_52w > 0 else None
+        out["pct_above_52w_low"] = _number((current / low_52w - 1) * 100) if low_52w > 0 else None
+        out["within_52w_high_25pct"] = (current * 4 >= high_52w * 3) if high_52w > 0 else None
+        out["pct_below_52w_high"] = _number((1 - current / high_52w) * 100) if high_52w > 0 else None
+    else:
+        out["above_52w_low_25pct"] = None
+        out["pct_above_52w_low"] = None
+        out["within_52w_high_25pct"] = None
+        out["pct_below_52w_high"] = None
     baseline = volumes[-21:-1]
     scales = adjustment_scales[-21:]
     stable_volume_units = len(scales) == 21 and scales[-1] is not None and all(scale is not None and math.isclose(scale, scales[-1], rel_tol=1e-9, abs_tol=1e-12) for scale in scales)

@@ -174,3 +174,84 @@ def test_macd_and_rsi_match_independent_closed_form_weight_oracle():
         gains = weighted_last([max(change, 0) for change in changes], 14, 1 / 14)
         losses = weighted_last([max(-change, 0) for change in changes], 14, 1 / 14)
         assert result["rsi14"] == pytest.approx(100 - 100 / (1 + gains / losses), abs=1e-8)
+
+
+def test_sma200_rising_1m_requires_strict_monotonic_increase_across_21_values():
+    # Strictly ascending 220 sessions -> SMA200 strictly rises across all 20 daily transitions.
+    days, prices, _ = sample(220)
+    res_up = compute_daily_indicators(days, prices, {})
+    assert res_up["sma200_rising_1m"] is True
+    assert res_up["sma200_change_1m"] > 0
+
+    # Only 219 sessions -> insufficient history for a full 1-month (20-step) SMA200 comparison.
+    res_short = compute_daily_indicators(days[1:], prices, {})
+    assert res_short["sma200_rising_1m"] is None
+    assert res_short["sma200_change_1m"] is None
+    assert res_short["unavailable_reasons"]["sma200_rising_1m"] == "missing_or_insufficient_history"
+
+    # Overall 1-month SMA200 still up, but 1 single mid-month flat step -> NOT continuous -> False.
+    # For SMA200[t] == SMA200[t-1], values[t] == values[t-200].
+    # Make values[-205:-200] match values[-5:] at t=-5, while latest day jumps up!
+    flat_prices = {d: Fraction(100) for d in days}
+    for idx in range(205, 220):
+        flat_prices[days[idx]] = Fraction(200)
+    # At idx 210, entering values[210]=200 vs leaving values[10]=100 raises SMA200,
+    # whereas make idx 210 equal to idx 10 (100) so SMA200 stalls on day 210 even though SMA200[-1] > SMA200[-21].
+    flat_prices[days[210]] = Fraction(100)
+    res_stalled = compute_daily_indicators(days, flat_prices, {})
+    assert res_stalled["sma200_change_1m"] > 0
+    assert res_stalled["sma200_rising_1m"] is False
+
+
+def test_52_week_high_low_distance_filters_and_split_adjusted_ohlc():
+    days, _, _ = sample(252)
+    # Use constant split factor 0.5 on first 126 days (raw double adjusted) and 1.0 afterwards.
+    prices = {d: Fraction(110) for d in days}
+    raw = {}
+    for idx, d in enumerate(days):
+        if idx < 126:
+            # raw 220 -> adj 110; except on idx 10 put raw intraday low = 200 -> adj low = 100!
+            raw_lo = 200.0 if idx == 10 else 218.0
+            raw_hi = 400.0 if idx == 120 else 222.0  # idx 120 -> adj high = 200!
+            raw[d.isoformat()] = (220.0, raw_hi, raw_lo, 220.0, 1000.0)
+        else:
+            raw[d.isoformat()] = (110.0, 112.0, 108.0, 110.0, 1000.0)
+
+    # Boundary 1: close == 125 (exact +25% over adj_low=100, and 37.5% below adj_high=200)
+    prices[days[-1]] = Fraction(125)
+    raw[days[-1].isoformat()] = (125.0, 125.0, 124.0, 125.0, 1000.0)
+    r1 = compute_daily_indicators(days, prices, raw)
+    assert r1["above_52w_low_25pct"] is True
+    assert r1["pct_above_52w_low"] == pytest.approx(25.0)
+    assert r1["within_52w_high_25pct"] is False
+    assert r1["pct_below_52w_high"] == pytest.approx(37.5)
+
+    # Boundary 2: close == 150 (exact 25% below adj_high=200, and +50% above adj_low=100)
+    prices[days[-1]] = Fraction(150)
+    raw[days[-1].isoformat()] = (150.0, 150.0, 149.0, 150.0, 1000.0)
+    r2 = compute_daily_indicators(days, prices, raw)
+    assert r2["above_52w_low_25pct"] is True
+    assert r2["within_52w_high_25pct"] is True
+    assert r2["pct_below_52w_high"] == pytest.approx(25.0)
+
+    # Just outside boundaries: 124.99 (< +25% over 100) and 149.99 (> 25% below 200)
+    prices[days[-1]] = Fraction("124.99")
+    raw[days[-1].isoformat()] = (124.99, 124.99, 124.0, 124.99, 1000.0)
+    assert compute_daily_indicators(days, prices, raw)["above_52w_low_25pct"] is False
+
+    prices[days[-1]] = Fraction("149.99")
+    raw[days[-1].isoformat()] = (149.99, 149.99, 149.0, 149.99, 1000.0)
+    assert compute_daily_indicators(days, prices, raw)["within_52w_high_25pct"] is False
+
+    # Missing OHLC on even one day in the 252-day window -> None (never synthesize from close)
+    del raw[days[10].isoformat()]
+    r_missing = compute_daily_indicators(days, prices, raw)
+    assert r_missing["above_52w_low_25pct"] is None
+    assert r_missing["within_52w_high_25pct"] is None
+    assert r_missing["pct_above_52w_low"] is None
+    assert r_missing["pct_below_52w_high"] is None
+
+    # < 252 sessions -> None
+    r_short = compute_daily_indicators(days[1:], prices, raw)
+    assert r_short["above_52w_low_25pct"] is None
+    assert r_short["within_52w_high_25pct"] is None

@@ -8,7 +8,8 @@ const numericFields = [
   ['return_5','近 5 日漲幅 (%)',null,null],['return_20','近 20 日漲幅 (%)',null,null],['return_60','近 60 日漲幅 (%)',null,null],
   ['volume_ratio20','成交量 / 前 20 日均量',0,null],['avg_turnover20','近 20 日估計平均成交金額',0,null],['turnover126','近 126 日估計成交金額合計',0,null],['market_cap','市值（市場原幣）',0,null],
   ['rsi14','RSI 14',0,100],['macd','MACD (12,26)',null,null],['macd_signal','MACD 訊號 (9)',null,null],['macd_histogram','MACD 柱狀值',null,null],['atr14','ATR 14',0,null],
-  ['sma50_slope','SMA50 單日變化 (%)',null,null],['sma150_slope','SMA150 單日變化 (%)',null,null],['sma200_slope','SMA200 單日變化 (%)',null,null],
+  ['sma50_slope','SMA50 單日變化 (%)',null,null],['sma150_slope','SMA150 單日變化 (%)',null,null],['sma200_slope','SMA200 單日變化 (%)',null,null],['sma200_change_1m','SMA200 近 1 個月變化 (%)',null,null],
+  ['pct_above_52w_low','距 52 週低點漲幅 (%)',null,null],['pct_below_52w_high','距 52 週高點回落 (%)',null,null],
 ];
 const KIND_BADGES = {etf:'ETF',etv:'ETV',ets:'ETS',etn:'ETN',fund:'基金',pfd:'特別股',sp:'結構債',emerging:'興櫃'};
 function formatPrText(row){
@@ -19,6 +20,7 @@ function formatPrText(row){
 const booleanFields = [
   ['close_above_sma50','收盤價 > SMA50'],['close_above_sma150','收盤價 > SMA150'],['close_above_sma200','收盤價 > SMA200'],
   ['sma50_above_sma150','SMA50 > SMA150'],['sma50_above_sma200','SMA50 > SMA200'],['sma150_above_sma200','SMA150 > SMA200'],['aligned','完整多頭排列'],
+  ['sma200_rising_1m','SMA200 連續上升 1 個月（21 日）'],['above_52w_low_25pct','收盤較 52 週低點高至少 25%'],['within_52w_high_25pct','收盤距 52 週高點 25% 以內'],
   ['rs_new_high','近 63 日曾創 252 日 RS 新高'],['rs_today_at_high','今日 RS 觸及年高'],['rs_today_breakout','今日 RS 嚴格突破年高'],
   ['breakout_20','收盤創 20 日新高'],['breakout_60','收盤創 60 日新高'],['breakout_252','收盤創 252 日新高'],
   ['sma50_cross_sma150','SMA50 今日向上穿越 SMA150'],['sma50_cross_sma200','SMA50 今日向上穿越 SMA200'],['sma150_cross_sma200','SMA150 今日向上穿越 SMA200'],
@@ -86,6 +88,12 @@ async function initialize(){
     if(!row)return;
     for(const period of [50,150,200]){const v=screenerValue(row,`close_above_sma${period}`);$('active-metrics').append(el('span',`metric-tag ${v===true?'tag-ok':v===false?'tag-muted':''}`,`收盤 > MA${period} ${v===true?'是':v===false?'否':'不足'}`));}
     $('active-metrics').append(el('span',`metric-tag ${row.aligned?'tag-ok':'tag-muted'}`,row.aligned===true?'均線多頭排列':row.aligned===false?'均線排列未符合':'均線資料不足'));
+    const m200Up=screenerValue(row,'sma200_rising_1m');
+    $('active-metrics').append(el('span',`metric-tag ${m200Up===true?'tag-ok':m200Up===false?'tag-muted':''}`,`MA200 連升1M ${m200Up===true?'是':m200Up===false?'否':'不足'}`));
+    const lo25=screenerValue(row,'above_52w_low_25pct'), pctLo=screenerValue(row,'pct_above_52w_low');
+    $('active-metrics').append(el('span',`metric-tag ${lo25===true?'tag-ok':lo25===false?'tag-muted':''}`,`較 52W 低 ${lo25===true?'≥+25%':lo25===false?'<+25%':'不足'}${typeof pctLo==='number'?` (${pctLo>=0?'+':''}${num(pctLo,1)}%)`:''}`));
+    const hi25=screenerValue(row,'within_52w_high_25pct'), pctHi=screenerValue(row,'pct_below_52w_high');
+    $('active-metrics').append(el('span',`metric-tag ${hi25===true?'tag-ok':hi25===false?'tag-muted':''}`,`距 52W 高 ${hi25===true?'≤25%':hi25===false?'>25%':'不足'}${typeof pctHi==='number'?` (-${num(pctHi,1)}%)`:''}`));
     const rs=screenerValue(row,'rs_new_high');$('active-metrics').append(el('span','metric-tag',rs===true?`63 日內 RS 曾創年高 ${row.rs_high_date||''}`:rs===false?'63 日內 RS 未創年高':'RS 歷史不足'));
     for(const path of row.sector_paths||[]){const button=el('button','sector-chip-btn',`${path.major_name} / ${path.middle_name} / ${path.small_name}`);button.type='button';button.addEventListener('click',()=>setSector(path.small_id));$('active-sectors').append(button);}if(!row.sector_paths?.length)for(let i=0;i<(row.sector_ids||[]).length;i++){const button=el('button','sector-chip-btn',row.sector_names?.[i]||row.sector_ids[i]);button.type='button';button.addEventListener('click',()=>setSector(row.sector_ids[i]));$('active-sectors').append(button);}
     $('tv-link').href=tradingViewUrl(market,row.symbol,row.exchange);

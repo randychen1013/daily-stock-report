@@ -275,3 +275,63 @@ test('chart controller renders logarithmic price scale and standalone volume sub
     globalThis.requestAnimationFrame = savedRaf;
   }
 });
+
+test('filterScreenerStocks handles Minervini SMA200 rising and 52w high/low distance conditions', () => {
+  const rows = [
+    {
+      symbol: '2330',
+      indicators: {
+        sma200_rising_1m: true,
+        above_52w_low_25pct: true,
+        within_52w_high_25pct: true,
+        pct_above_52w_low: 42.5,
+        pct_below_52w_high: 6.0,
+      },
+    },
+    {
+      symbol: '2317',
+      indicators: {
+        sma200_rising_1m: false,
+        above_52w_low_25pct: true,
+        within_52w_high_25pct: false,
+        pct_above_52w_low: 30.0,
+        pct_below_52w_high: 28.5,
+      },
+    },
+    {
+      symbol: '7924',
+      indicators: {
+        sma200_rising_1m: null,
+        above_52w_low_25pct: null,
+        within_52w_high_25pct: null,
+        pct_above_52w_low: null,
+        pct_below_52w_high: null,
+      },
+    },
+  ];
+  assert.deepEqual(
+    filterScreenerStocks(rows, {
+      mode: 'all',
+      filters: [
+        {key: 'sma200_rising_1m', op: 'true'},
+        {key: 'above_52w_low_25pct', op: 'true'},
+        {key: 'within_52w_high_25pct', op: 'true'},
+      ],
+    }).map(r => r.symbol),
+    ['2330'],
+  );
+  assert.deepEqual(
+    filterScreenerStocks(rows, {
+      mode: 'all',
+      filters: [{key: 'sma200_rising_1m', op: 'unknown'}],
+    }).map(r => r.symbol),
+    ['7924'],
+  );
+  assert.deepEqual(
+    filterScreenerStocks(rows, {
+      mode: 'all',
+      filters: [{key: 'pct_below_52w_high', op: 'lte', value: 25}],
+    }).map(r => r.symbol),
+    ['2330'],
+  );
+});
