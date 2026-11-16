@@ -5,6 +5,25 @@
 
 ---
 
+## 2026-11-16 22:29–22:31（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：免通知純更新網站可行性，以及「讓手機／他人遠端看到網站」的架構與授權邊界說明（純諮詢，未改動程式碼）
+- **使用者原文提問**：`是不是其實不需要串接通知 直接更新網站就好 但網站怎麼讓別人也看到 用我手機也能看？`
+- **核實分析與建議結論**：
+  1. **免通知、只更新網站**：
+     - 現行 `daily_update.py`／`scripts/run_daily_verification.sh` 已原生支援 `--no-send` 模式（更新行情與原子發佈 `daily-web-bundle.sqlite3` 後將通知標記為 `disabled` 並回傳 `complete`）；但 `daily_schedule.py` 產生的預設排程尚未加上 `--no-send`，若使用者拍板「日常不需要通知」，後續可直接改將通知預設改為選配並更新規格／測試。
+  2. **讓自己手機／其他人看到網站的技術與合規評估**：
+     - **登入保護與現有網站設定**：`webapp/settings/base.py` 強制啟用 `LoginRequiredMiddleware`（全站須登入成員帳號），且 `run_screener_web.sh` 預設使用僅限 `127.0.0.1`/`localhost` 的 `settings/dev.py`；對外提供手機瀏覽須設定對應 `ALLOWED_HOSTS`、`CSRF_TRUSTED_ORIGINS` 及 HTTPS（正式環境應切至 fail-closed 的 `settings/production.py`＋反向代理／WSGI）。
+     - **三種連線架構比較**：
+       - **方案 A（最推薦自己手機／1–2 位信任對象）**：Mac 本機常駐跑網站 ＋ **Tailscale**（私人加密網域，不用開路由器孔、免費、不用租雲端主機；唯一前提是 Mac 需維持開機連網）。
+       - **方案 B（Mac 開機跑資料＋自訂網域公開/親友入口）**：**Cloudflare Tunnel** 將本機安全映射到自備網域（HTTPS，並可加 Cloudflare Access OTP 防暴力試密碼；同樣需 Mac 開機）。
+       - **方案 C（Mac 關機也能 24 小時連）**：租用小型 **VPS**（約需 1–2 GB RAM 承載 ~366 MB `daily-web-bundle.sqlite3` 與 Django），由 Mac 定時同步最新 `daily-web-bundle.sqlite3` 上傳切換。
+     - **資料授權合規提醒**（依據 `docs/integrations/free-market-data-comparison.md`）：Fugle Basic、Massive Basic 免費會員及 FinMind 免費版皆限本人研究／個人自用，不涵蓋對陌生第三方公開再散布之授權；若要對公開多用戶提供行情服務，須先確認或取得對應交易所／資料商授權。
+  3. **本機實盤進度順帶核對**：查核 `data/local/daily-sources/TW-2026-11-16/prices/manifest.json` 已達 `raw_acquisition_complete`（3,914/3,914），`data/local/outputs/daily-update-status.json` 正處 `build` 階段（未打斷）。
+- **待使用者拍板**：(1) 每日排程是否正式改為預設免通知（保留手動作選配）；(2) 手機／遠端對象屬於「自己手機」、「特定親友」還是「公開對外網域」。
+
+---
+
 ## 2026-11-16 21:55–22:15（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：補上極速每日增量更新機制（台股官方三表盤後總表日批疊加 ＋ 選擇性 Fugle 補漏 ＋ `us_etf_dir` 同日快取重用）
