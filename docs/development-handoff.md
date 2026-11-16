@@ -1,20 +1,19 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-16T23:06+08:00`
+- **Updated at**: `2026-11-16T23:25+08:00`
 - **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
-- **Branch / Latest Commits**: `main`（接續 `911df5c`，本輪完成網站新增 3 項 Minervini 趨勢模板篩選條件並重建實盤 Web Bundle；請以 `git log -n 5 --oneline` 查最新 commit）
-- **Completed in Latest Phase（網站新增 3 項趨勢模板篩選條件 ＋ 指標升級 `daily-technical-v2`）**：
-  - **規格與測試**：更新 [screener-filter-catalog.md](egm/screener-filter-catalog.md)、[spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)；新增 [test_technical_indicators.py](../tests/test_technical_indicators.py)（2 comprehensive tests）、[chart_model.test.mjs](../tests/chart_model.test.mjs)（JS filter test）及 [test_screener_web.py](../tests/test_screener_web.py) 端到端 `/screener/data/` 檢核。
+- **Branch / Latest Commits**: `main`（接續 `bd60780`，補上靜態資源 `?v=` 防快取與將 3 項新篩選置頂於篩選抽屜最前方；請以 `git log -n 5 --oneline` 查最新 commit）
+- **Completed in Latest Phase（網站新增 3 項趨勢模板篩選條件 ＋ 自動雜湊防快取）**：
+  - **規格與測試**：更新 [screener-filter-catalog.md](egm/screener-filter-catalog.md)、[spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)；新增 [test_technical_indicators.py](../tests/test_technical_indicators.py)（2 comprehensive tests）、[chart_model.test.mjs](../tests/chart_model.test.mjs)（JS filter test）及 [test_screener_web.py](../tests/test_screener_web.py) 端到端 `/screener/data/` 與 `?v=` cache-busting 檢核。
   - **精確技術指標與不造假實作（[technical_indicators.py](../src/daily_stock_report/technical_indicators.py)）**：
     - `sma200_rising_1m`／`sma200_change_1m`：檢核連續 220 個有效收盤交易日（21 期 `SMA200` 嚴格遞增、任何一日走平或下跌為 `False`、不足或有缺日維持 `None`）。
     - `above_52w_low_25pct`／`pct_above_52w_low`（`close >= 1.25 * low_52w`）與 `within_52w_high_25pct`／`pct_below_52w_high`（`close >= 0.75 * high_52w`）：於 252 個交易日內採還原盤中高低價（精確 `Fraction` 等比例隨拆股還原；缺 OHLC 維持 `None` 絕不從收盤價造假），升級版本為 `daily-technical-v2`。
-  - **網站互動控制與標籤（[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)）**：篩選抽屜納入 3 項布林下拉（「是／否／資料不足」）與 3 項對應數值範圍（可自行微調％門檻），標的上方資訊列亦同步顯示狀態與百分比讀數。
+  - **網站互動控制＋防快取（[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs), [context.py](../src/daily_stock_report/webapp/context.py), `templates/webapp/*.html`）**：
+    - 修正瀏覽器快取舊版 `screener.mjs` 問題：`context.py` 自動計算 `static/webapp/*` SHA-256 前 12 碼為 `asset_version`，於 `base.html`／`screener.html`／`chart.html` 附加 `?v={{ asset_version }}`；同時將 3 個新條件置頂於「條件篩選」第一排下拉＆數值前段，不需捲動即可直接見。
 - **Untracked Local State（`data/local/`，已即時更新完畢）**：
-  - 已執行 `sh scripts/run_daily_verification.sh --no-refresh` 重建 [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（`indicator_version: daily-technical-v2`, `status: complete`, `delivery_mode: web_only`）：
-    - **台股 TW `2026-11-16`（2,723 檔）**：`sma200_rising_1m` True `713`、`above_52w_low_25pct` True `685`、`within_52w_high_25pct` True `659`、三條件同時符合 **`188`** 檔（如 `2330`：`+3.58%` / `+61.09%` / `-14.48%`）。
-    - **美股 US `2026-11-13`（12,197 檔）**：`sma200_rising_1m` True `3,322`、`above_52w_low_25pct` True `3,161`、`within_52w_high_25pct` True `5,850`、三條件同時符合 **`1,467`** 檔。
+  - [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)（`indicator_version: daily-technical-v2`, `status: complete`, `delivery_mode: web_only`）：TW `2026-11-16` 共 `2,723` 檔（三條件皆成立 `188` 檔）、US `2026-11-13` 共 `12,197` 檔（三條件皆成立 `1,467` 檔）。本機常駐 `runserver`（`127.0.0.1:8000`／`8769`）已實測自動載入新版 `app.css?v=0cceda80ab34` 與 `screener.mjs`。
 - **Verified Checks（於最終程式／測試編輯後實測）**：
-  - `.venv/bin/pytest -q`：**`2378 passed in 40.98s`**；`sh scripts/check_frontend.sh`：**`33 passed, 0 failed`**；`check_web_http.sh`：**41 checks passed**；Django `check`／`makemigrations --check` 零異常；實盤 `run_daily_verification.sh --no-refresh` 完成發佈並驗證 SQLite `stock_details` 統計。
+  - `.venv/bin/pytest -q`：**`2378 passed in 40.49s`**；`sh scripts/check_frontend.sh`：**`33 passed, 0 failed`**；`check_web_http.sh`：**41 checks passed**；Django `check`／`makemigrations --check` 零異常；`127.0.0.1:8000` & `8769` `/login/` `curl` 確認回傳 `app.css?v=0cceda80ab34`。
 - **Pending / Next Tasks**：
   - 雲端免 Mac 上線仍待使用者安裝 Railway 插件並登入（或指定其他 VPS／網域），依照 [cloud-deployment.md](integrations/cloud-deployment.md) 掛 `/data` 即可 24 小時手機存取。
   - 併發警告：不可兩代理／兩排程同時啟動 Fugle／Massive 下載或修改同一本地快取。

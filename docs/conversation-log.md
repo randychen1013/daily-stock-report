@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-11-16 23:22–23:25（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：排查「畫面上沒看到新篩選條件」→ 補上靜態檔 SHA-256 `?v=` 自動防快取並置頂新條件
+- **使用者回報**：「在哪裡沒看到」（附 2 張瀏覽器截圖）
+- **根因定位**：
+  1. 檢查本機運行中的 `127.0.0.1:8000` 與 `127.0.0.1:8769`，後端早已正確提供含 `sma200_rising_1m` 之新版 `screener.mjs`（33,033 bytes）；但原模板 `<script type="module" src="{% static 'webapp/screener.mjs' %}"></script>` **未帶版本查詢參數**，因此瀏覽器頁面按「重新整理資料」（只重抓 JSON）或一般重新整理時仍沿用瀏覽器記憶體／磁碟快取的舊版 `screener.mjs`（截圖顯示 `ONC` 只有舊的 5 個標籤、篩選底部停在 `SMA200 單日變化 (%)`）。
+  2. 此外，將新條件放在眾多欄位中後段也不易第一眼看見。
+- **修復與驗證**：
+  - 在 [context.py](../src/daily_stock_report/webapp/context.py) 新增 `_asset_version()`（計算 `static/webapp/*` SHA-256 前 12 碼）並於 `base.html`、`screener.html`、`chart.html` 全面帶上 `?v={{ asset_version }}`，今後只要 JS/CSS 變動，重新整理網頁即強制瀏覽器抓取新版模組。
+  - 在 [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 將 `sma200_rising_1m`、`above_52w_low_25pct`、`within_52w_high_25pct` 調移至「條件篩選」**第一排（最上方）**，對應百分比欄位亦調移至數值區前段（`distance_sma50` 前方）。
+  - 補入 [test_screener_web.py](../tests/test_screener_web.py) HTML `?v=` 斷言；`.venv/bin/pytest -q` **2,378 passed**、`check_frontend.sh` **33 passed**、`check_web_http.sh` 41 項通過，並以 `curl` 確認 `127.0.0.1:8000`／`8769` 已立即回應 `app.css?v=0cceda80ab34`。
+
+---
+
 ## 2026-11-16 22:57–23:06（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：網站新增 3 項 Minervini 趨勢模板篩選條件（SMA200 連續上升 1 個月、距 52 週低點 >= +25%、距 52 週高點 <= 25%）
