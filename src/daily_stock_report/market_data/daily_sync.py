@@ -16,7 +16,14 @@ import time
 from urllib.parse import urlencode
 
 from .acquisition_io import RawClient, cache_response, load_private, read_cached_response, save_private_json, strict_json
-from .extras import copy_matching_tw_extras, fetch_tw_extras, fetch_us_subbrokerage_metadata
+from .extras import (
+    copy_matching_tw_extras,
+    discover_tw_extra_targets,
+    fetch_tw_extras,
+    fetch_us_subbrokerage_metadata,
+    is_us_etf_dir_complete_for_date,
+)
+from .tw_daily_batch import fetch_tw_daily_batch
 from .tw_history_supplement import build_supplement_plan
 from .tw_verification_fetch import collect as collect_tw, requests_for as tw_requests
 from .us_verification_fetch import EXCHANGES, NEW_YORK, acquire as acquire_us, us_sessions
@@ -192,20 +199,98 @@ def _fingerprint_plan(plan):
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
 
 
+def _tw_base_prices_complete(old_prices: Path, base_plan: dict) -> bool:
+    """Verify every chunk in ``base_plan`` is cached as a valid record or explicit absence file."""
+    if old_prices.is_symlink() or not old_prices.is_dir():
+        return False
+    try:
+        entries = set(os.listdir(old_prices))
+        reqs = tw_requests(base_plan, 'prices')
+    except (OSError, ValueError):
+        return False
+    if not reqs:
+        return False
+    sample_file = None
+    for req in reqs:
+        fname = req['file']
+        abs_name = Path(fname).with_suffix('.absence.json').name
+        has_pos = fname in entries
+        has_abs = abs_name in entries
+        if has_pos and has_abs:
+            return False
+        if not has_pos and not has_abs:
+            return False
+        if has_pos and sample_file is None:
+            sample_file = old_prices / fname
+    if sample_file is not None:
+        try:
+            rec = strict_json(load_private(sample_file))
+        except ValueError:
+            return False
+        if not isinstance(rec, dict) or not isinstance(rec.get('raw_base64'), str) or 'sha256' not in rec:
+            return False
+    return True
+
+
+def _write_tw_source_bundle(src: Path, old_source: Path, plan: dict, parts: list, *, base_plan: dict | None = None) -> None:
+    """Write updated TW plan, preserved exchange company files, TAIEX parts, and manifest."""
+    for name in (
+        'stock-info.json',
+        'twse-companies.json',
+        'tpex-companies.json',
+        'tib-list.json',
+        'history-supplement-plan.json',
+        'trading-dates.json',
+    ):
+        if (old_source / name).exists():
+            _copy_private(old_source / name, src / name)
+    if base_plan is not None:
+        save_private_json(src / 'base-plan.json', base_plan, replace=True)
+    save_private_json(src / 'plan.json', plan, replace=True)
+    manifest = {'full_market_verified': False, 'records': []}
+    for index, payload in enumerate(parts):
+        label = ('taiex-first', 'taiex-second')[index] if index < 2 else f'taiex-part-{index:04d}'
+        save_private_json(src / (label + '.json'), payload, replace=True)
+        raw = load_private(src / (label + '.json'))
+        manifest['records'].append({
+            'request': label,
+            'sha256': hashlib.sha256(raw).hexdigest(),
+            'provider': 'Fugle',
+            'rows': len(payload['data']),
+        })
+    save_private_json(src / 'manifest.json', manifest, replace=True)
+
+
+def _write_tw_daily_quality(destination: Path, as_of: str, plan: dict) -> None:
+    save_private_json(destination / 'daily-sync-quality.json', {
+        'schema': 'daily-source-quality-v1',
+        'as_of': as_of,
+        'universe_as_of': plan['universe_evidence_as_of'],
+        'capital_actions_evidence_as_of': plan['capital_actions_evidence_as_of'],
+        'full_market_verified': False,
+        'limitations': [
+            'declared_universe_retained_pending_current_exchange_reconciliation',
+            'corporate_action_files_must_cover_new_sessions_before_full_market_certification',
+        ],
+    }, replace=True)
+
+
 def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
                       sleep=time.sleep, clock=time.time):
-    """Extend the declared Taiwan list using benchmark-established session dates."""
+    """Extend the declared Taiwan list via 3-table daily batches over an immutable Fugle base."""
     old_source = Path(sources['tw_source_dir'])
     old_prices = Path(sources['tw_prices_dir'])
-    old = strict_json(load_private(old_source/'plan.json'))
+    old = strict_json(load_private(old_source / 'plan.json'))
     if date.fromisoformat(old['as_of']) >= candidate:
         return dict(sources)
     destination = _private_directory(destination)
     # Pending/holiday responses remain immutable evidence; later retries must be
     # able to observe a newly published daily close.
-    index_cache = _private_directory(destination/'index'/str(int(clock())))
+    index_cache = _private_directory(destination / 'index' / str(int(clock())))
     client = RawClient(index_cache, key, transport, sleep, clock, provider='Fugle')
-    start = date.fromisoformat(old['calendar'][0]); parts = []; rows = []
+    start = date.fromisoformat(old['calendar'][0])
+    parts = []
+    rows = []
     while start <= candidate:
         end = min(start + timedelta(days=299), candidate)
         url = 'https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/IX0001?' + urlencode({
@@ -213,7 +298,8 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
             'adjusted': 'false', 'sort': 'asc', 'fields': 'open,high,low,close,volume,change'})
         name = 'index-' + str(len(parts)) + '.json'
         payload = cache_response(client, name, url, lambda p, s=start, e=end: _index_validator(p, s, e))
-        parts.append(payload); rows.extend(payload['data'])
+        parts.append(payload)
+        rows.extend(payload['data'])
         start = end + timedelta(days=1)
     calendar = [row['date'] for row in rows]
     if not calendar or calendar != sorted(set(calendar)) or not set(old['calendar']) <= set(calendar):
@@ -221,68 +307,107 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
     as_of = calendar[-1]
     if as_of <= old['as_of']:
         return dict(sources)  # holiday or provider has not published a new close yet
-    src = _private_directory(destination/'source')
-    prices = _private_directory(destination/'prices')
-    plan = {**old, 'as_of': as_of, 'calendar': calendar,
-            'universe_evidence_as_of': old.get('universe_evidence_as_of', old['as_of']),
-            'capital_actions_evidence_as_of': old.get('capital_actions_evidence_as_of', old['as_of'])}
+
+    plan = {
+        **old,
+        'as_of': as_of,
+        'calendar': calendar,
+        'universe_evidence_as_of': old.get('universe_evidence_as_of', old['as_of']),
+        'capital_actions_evidence_as_of': old.get('capital_actions_evidence_as_of', old['as_of']),
+    }
     plan['plan_sha256'] = _fingerprint_plan(plan)
-    for name in ('stock-info.json', 'twse-companies.json', 'tpex-companies.json', 'tib-list.json'):
-        if (old_source/name).exists():
-            _copy_private(old_source/name, src/name)
-    save_private_json(src/'plan.json', plan, replace=True)
-    manifest = {'full_market_verified': False, 'records': []}
-    for index, payload in enumerate(parts):
-        label = ('taiex-first', 'taiex-second')[index] if index < 2 else f'taiex-part-{index:04d}'
-        save_private_json(src/(label+'.json'), payload, replace=True)
-        raw = load_private(src/(label+'.json'))
-        manifest['records'].append({'request': label, 'sha256': hashlib.sha256(raw).hexdigest(),
-                                    'provider': 'Fugle', 'rows': len(payload['data'])})
-    save_private_json(src/'manifest.json', manifest, replace=True)
+
+    base_plan = (
+        strict_json(load_private(old_source / 'base-plan.json'))
+        if (old_source / 'base-plan.json').exists()
+        else old
+    )
+
+    if _tw_base_prices_complete(old_prices, base_plan):
+        src = _private_directory(destination / 'source')
+        daily = _private_directory(destination / 'daily')
+        old_daily = Path(sources['tw_daily_dir']) if sources.get('tw_daily_dir') else None
+        base_as_of = str(base_plan['as_of'])
+        if old_daily is not None and old_daily.is_dir() and not old_daily.is_symlink():
+            for existing in sorted(old_daily.glob('day-*.json')):
+                day_iso = existing.stem[4:]
+                if base_as_of < day_iso <= old['as_of']:
+                    _copy_private(existing, daily / existing.name)
+
+        expected_symbols = {row['symbol'] for row in plan['universe']}
+        if (old_source / 'twse-companies.json').exists() or (old_source / 'tpex-companies.json').exists():
+            expected_symbols.update(
+                discover_tw_extra_targets(old_source, events_dir=sources.get('tw_events_dir'))
+            )
+
+        new_sessions = [d for d in calendar if old['as_of'] < d <= as_of]
+        for mid_day in new_sessions[:-1]:
+            if not (daily / f'day-{mid_day}.json').exists():
+                fetch_tw_daily_batch(
+                    date.fromisoformat(mid_day),
+                    expected_symbols,
+                    key,
+                    daily,
+                    transport=transport,
+                    sleep=sleep,
+                    clock=clock,
+                    allow_fugle_only=True,
+                )
+        fetch_tw_daily_batch(
+            date.fromisoformat(as_of),
+            expected_symbols,
+            key,
+            daily,
+            transport=transport,
+            sleep=sleep,
+            clock=clock,
+        )
+        _write_tw_source_bundle(src, old_source, plan, parts, base_plan=base_plan)
+        _write_tw_daily_quality(destination, as_of, plan)
+        return {**sources, 'tw_source_dir': str(src), 'tw_daily_dir': str(daily)}
+
+    src = _private_directory(destination / 'source')
+    prices = _private_directory(destination / 'prices')
+    _write_tw_source_bundle(src, old_source, plan, parts)
     old_by_url = {request['url']: request for request in tw_requests(old, 'prices')}
     for request in tw_requests(plan, 'prices'):
         previous = old_by_url.get(request['url'])
         if previous is not None:
             for suffix in ('.json', '.absence.json'):
-                old_path = (old_prices/previous['file']).with_suffix(suffix)
+                old_path = (old_prices / previous['file']).with_suffix(suffix)
                 if old_path.exists():
-                    _copy_private(old_path, (prices/request['file']).with_suffix(suffix))
-    if not (prices/'identity.json').exists():
-        save_private_json(prices/'identity.json', {'schema': 'tw-raw-collection-v1', 'mode': 'prices',
-                                                  'plan_sha256': plan['plan_sha256']})
+                    _copy_private(old_path, (prices / request['file']).with_suffix(suffix))
+    if not (prices / 'identity.json').exists():
+        save_private_json(prices / 'identity.json', {'schema': 'tw-raw-collection-v1', 'mode': 'prices',
+                                                    'plan_sha256': plan['plan_sha256']})
     collect_tw(prices, plan, 'prices', key, transport=transport, sleep=sleep, clock=clock)
     updated = {**sources, 'tw_source_dir': str(src), 'tw_prices_dir': str(prices)}
+    updated.pop('tw_daily_dir', None)
     supplement = build_supplement_plan(plan)
     if supplement is not None:
-        save_private_json(src/'history-supplement-plan.json', supplement, replace=True)
-        supplemental = _private_directory(destination/'supplement')
+        save_private_json(src / 'history-supplement-plan.json', supplement, replace=True)
+        supplemental = _private_directory(destination / 'supplement')
         old_supp_dir = Path(sources['tw_supplement_dir']) if sources.get('tw_supplement_dir') else None
-        old_supp_plan = (strict_json(load_private(old_source/'history-supplement-plan.json'))
-                         if (old_source/'history-supplement-plan.json').exists() else None)
+        old_supp_plan = (strict_json(load_private(old_source / 'history-supplement-plan.json'))
+                         if (old_source / 'history-supplement-plan.json').exists() else None)
         if old_supp_dir is not None and old_supp_dir.is_dir() and isinstance(old_supp_plan, dict):
             old_supp_by_url = {req['url']: req for req in tw_requests(old_supp_plan, 'prices')}
             for req in tw_requests(supplement, 'prices'):
                 prev_req = old_supp_by_url.get(req['url'])
                 if prev_req is not None:
                     for suffix in ('.json', '.absence.json'):
-                        old_path = (old_supp_dir/prev_req['file']).with_suffix(suffix)
+                        old_path = (old_supp_dir / prev_req['file']).with_suffix(suffix)
                         if old_path.exists():
-                            _copy_private(old_path, (supplemental/req['file']).with_suffix(suffix))
+                            _copy_private(old_path, (supplemental / req['file']).with_suffix(suffix))
         # Transfer histories use their explicit plan, never venue-admission-as-IPO.
-        if not (supplemental/'identity.json').exists():
-            save_private_json(supplemental/'identity.json', {'schema': 'tw-raw-collection-v1', 'mode': 'prices',
-                                                            'plan_sha256': supplement['plan_sha256']})
+        if not (supplemental / 'identity.json').exists():
+            save_private_json(supplemental / 'identity.json', {'schema': 'tw-raw-collection-v1', 'mode': 'prices',
+                                                              'plan_sha256': supplement['plan_sha256']})
         collect_tw(supplemental, supplement, 'prices', key, transport=transport, sleep=sleep, clock=clock)
         updated['tw_supplement_dir'] = str(supplemental)
     else:
         updated.pop('tw_supplement_dir', None)
-    save_private_json(destination/'daily-sync-quality.json', {
-        'schema': 'daily-source-quality-v1', 'as_of': as_of,
-        'universe_as_of': plan['universe_evidence_as_of'],
-        'capital_actions_evidence_as_of': plan['capital_actions_evidence_as_of'],
-        'full_market_verified': False, 'limitations': [
-            'declared_universe_retained_pending_current_exchange_reconciliation',
-            'corporate_action_files_must_cover_new_sessions_before_full_market_certification']}, replace=True)
+    _write_tw_daily_quality(destination, as_of, plan)
     return updated
 
 
@@ -296,8 +421,8 @@ def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep,
     if not isinstance(keys, dict):
         raise ValueError('Invalid market-data configuration')
     state = _private_directory(config['state_dir'])
-    root = _private_directory(config.get('sync_root', state/'sources'))
-    pointer = state/'current-sources.json'
+    root = _private_directory(config.get('sync_root', state / 'sources'))
+    pointer = state / 'current-sources.json'
     sources = (strict_json(load_private(pointer))['sources'] if pointer.exists() else dict(config['sources']))
     us_date = latest_closed_us_session(now)
     us_name = 'US-' + us_date.isoformat()
@@ -306,31 +431,44 @@ def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep,
     previous_us = Path(sources['us_dir'])
     with _source_lock(previous_us):
         try:
-            us_path = refresh_us_source(previous_us, root/us_name, us_date,
-                                       keys['MASSIVE_API_KEY'], transport=transport, sleep=sleep, clock=clock,
-                                       refresh_adjusted_history=config.get('refresh_adjusted_history', False))
+            us_path = refresh_us_source(previous_us, root / us_name, us_date,
+                                        keys['MASSIVE_API_KEY'], transport=transport, sleep=sleep, clock=clock,
+                                        refresh_adjusted_history=config.get('refresh_adjusted_history', False))
         finally:
-            rate = root/us_name/'rate.json'
+            rate = root / us_name / 'rate.json'
             if rate.exists():
-                save_private_json(previous_us/'rate.json', strict_json(load_private(rate)), replace=True)
+                save_private_json(previous_us / 'rate.json', strict_json(load_private(rate)), replace=True)
     sources['us_dir'] = str(us_path)
     if sources.get("us_etf_dir"):
-        us_etf_dest = _private_directory(root / f"US-ETF-{us_date.isoformat()}")
-        fetch_us_subbrokerage_metadata(
-            us_etf_dest,
-            keys["MASSIVE_API_KEY"],
-            as_of=us_date.isoformat(),
-            transport=transport,
-            sleep=sleep,
-            clock=clock,
-        )
-        sources["us_etf_dir"] = str(us_etf_dest)
+        us_iso = us_date.isoformat()
+        candidate_etf_dir = root / f"US-ETF-{us_iso}"
+        if is_us_etf_dir_complete_for_date(sources["us_etf_dir"], us_iso):
+            pass
+        elif is_us_etf_dir_complete_for_date(candidate_etf_dir, us_iso):
+            sources["us_etf_dir"] = str(candidate_etf_dir)
+        else:
+            us_etf_dest = _private_directory(candidate_etf_dir)
+            fetch_us_subbrokerage_metadata(
+                us_etf_dest,
+                keys["MASSIVE_API_KEY"],
+                as_of=us_iso,
+                transport=transport,
+                sleep=sleep,
+                clock=clock,
+            )
+            sources["us_etf_dir"] = str(us_etf_dest)
     prev_tw_source = sources['tw_source_dir']
+    prev_tw_prices = sources['tw_prices_dir']
     with _source_lock(sources['tw_prices_dir']):
-        sources = refresh_tw_source(sources, root/('TW-'+taiwan_candidate_date(now).isoformat()),
+        sources = refresh_tw_source(sources, root / ('TW-' + taiwan_candidate_date(now).isoformat()),
                                     taiwan_candidate_date(now), keys['FUGLE_API_KEY'],
                                     transport=transport, sleep=sleep, clock=clock)
-    if sources.get('tw_extras_dir') and sources['tw_source_dir'] != prev_tw_source:
+    fast_tw_daily = (
+        bool(sources.get('tw_daily_dir'))
+        and sources['tw_prices_dir'] == prev_tw_prices
+        and sources['tw_source_dir'] != prev_tw_source
+    )
+    if sources.get('tw_extras_dir') and sources['tw_source_dir'] != prev_tw_source and not fast_tw_daily:
         new_tw_plan = strict_json(load_private(Path(sources['tw_source_dir']) / 'plan.json'))
         old_extras = Path(sources['tw_extras_dir'])
         new_extras = _private_directory(root / ('TW-EXTRAS-' + new_tw_plan['as_of']))
@@ -352,5 +490,5 @@ def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep,
         )
         sources['tw_extras_dir'] = str(new_extras)
     save_private_json(pointer, {'schema': 'daily-current-sources-v1', 'sources': sources,
-                               'refreshed_at': now.isoformat()}, replace=True)
+                                'refreshed_at': now.isoformat()}, replace=True)
     return sources

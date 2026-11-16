@@ -349,6 +349,57 @@ def fetch_us_subbrokerage_metadata(
     return pages + ex_pages
 
 
+def is_us_etf_dir_complete_for_date(directory: str | Path | None, as_of: str) -> bool:
+    """Return True when a US sub-brokerage/ETF cache directory is complete for ``as_of``."""
+    if directory is None:
+        return False
+    cdir = Path(directory)
+    if cdir.is_symlink() or not cdir.is_dir():
+        return False
+    sub_manifest_path = cdir / "subbrokerage-manifest.json"
+    etf_manifest_path = cdir / "etf-manifest.json"
+    if (
+        not sub_manifest_path.is_file()
+        or sub_manifest_path.is_symlink()
+        or not etf_manifest_path.is_file()
+        or etf_manifest_path.is_symlink()
+    ):
+        return False
+    try:
+        sub_m = strict_json(load_private(sub_manifest_path))
+        etf_m = strict_json(load_private(etf_manifest_path))
+    except ValueError:
+        return False
+    if (
+        not isinstance(sub_m, dict)
+        or not isinstance(etf_m, dict)
+        or sub_m.get("schema") != "us-subbrokerage-metadata-v1"
+        or etf_m.get("schema") != "us-etf-metadata-v1"
+        or sub_m.get("completed") is not True
+        or etf_m.get("completed") is not True
+        or sub_m.get("as_of") != as_of
+        or etf_m.get("as_of") != as_of
+    ):
+        return False
+    etf_pages = etf_m.get("pages")
+    if type(etf_pages) is not int or etf_pages < 1:
+        return False
+    for idx in range(etf_pages):
+        p = cdir / f"tickers-etf-{idx:03d}.json"
+        if not p.is_file() or p.is_symlink():
+            return False
+    exchanges = sub_m.get("exchanges")
+    if not isinstance(exchanges, list) or not exchanges:
+        return False
+    for ex in exchanges:
+        if not isinstance(ex, str) or not ex.strip():
+            return False
+        first_ex = cdir / f"tickers-{ex.strip().upper()}-000.json"
+        if not first_ex.is_file() or first_ex.is_symlink():
+            return False
+    return True
+
+
 def _candidate_us_metadata_dirs(us_dir: Path, extra_metadata_dirs: Sequence[str | Path]) -> list[Path]:
     dirs: list[Path] = []
     for candidate in (*extra_metadata_dirs, us_dir):

@@ -544,6 +544,55 @@ def _ingest_price_chunks(
     return absences_by_sym
 
 
+def _ingest_daily_batches(
+    daily_batches: Mapping[str, Mapping],
+    post_base_sessions: list[str],
+    raw_positive: dict[str, dict[str, tuple[Fraction, str]]],
+    raw_zeros: dict[str, set[str]],
+    timestamps: list[datetime],
+    absences_by_sym: dict[str, list[str]],
+) -> None:
+    if not post_base_sessions:
+        return
+    if set(daily_batches) != set(post_base_sessions):
+        missing = sorted(set(post_base_sessions) - set(daily_batches))
+        extra = sorted(set(daily_batches) - set(post_base_sessions))
+        raise ValueError(f"TW daily batches mismatch post-base sessions (missing={missing[:3]}, extra={extra[:3]})")
+    for day_str in post_base_sessions:
+        batch = daily_batches[day_str]
+        if (
+            not isinstance(batch, Mapping)
+            or batch.get("schema") != "tw-daily-batch-v1"
+            or batch.get("date") != day_str
+            or not isinstance(batch.get("bars"), Mapping)
+        ):
+            raise ValueError(f"Invalid TW daily batch for {day_str}")
+        avail_iso = batch.get("retrieved_at")
+        if not isinstance(avail_iso, str):
+            raise ValueError(f"Missing TW daily batch retrieved_at for {day_str}")
+        ts = _stamp(avail_iso)
+        if ts < tw_session_close(date.fromisoformat(day_str)):
+            raise ValueError(f"TW daily batch retrieved before market close on {day_str}")
+        timestamps.append(ts)
+        for symbol, entry in batch["bars"].items():
+            if not isinstance(symbol, str) or not symbol or not isinstance(entry, Mapping):
+                raise ValueError(f"Invalid TW daily batch entry on {day_str}")
+            status = entry.get("status")
+            if status == "ok":
+                close_frac = Fraction(str(entry["close"]))
+                if close_frac <= 0:
+                    raise ValueError(f"Non-positive ok close in TW daily batch: {symbol} {day_str}")
+                raw_positive.setdefault(symbol, {})[day_str] = (close_frac, avail_iso)
+            elif status == "zero":
+                raw_zeros.setdefault(symbol, set()).add(day_str)
+            elif status == "fugle_404":
+                absences_by_sym.setdefault(symbol, []).append(f"day-{day_str}")
+            elif status == "absent":
+                continue
+            else:
+                raise ValueError(f"Unsupported TW daily batch bar status {status!r} for {symbol} on {day_str}")
+
+
 def build_tw_verification_payload(
     plan: Mapping,
     price_records: Mapping[str, CachedSource],
@@ -555,16 +604,29 @@ def build_tw_verification_payload(
     absent_supplement_proofs: Mapping[str, Mapping] = (),
     stock_info_rows: Iterable[Mapping] = (),
     raw_official_events: Mapping | None = None,
+    base_plan: Mapping | None = None,
+    daily_batches: Mapping[str, Mapping] | None = None,
 ):
     """Build schema-4 Taiwan snapshot payload, parsed snapshot, metadata, and quality audit."""
     absent_price_map = dict(absent_price_proofs or {})
     supplement_map = dict(supplement_records or {})
     absent_supp_map = dict(absent_supplement_proofs or {})
 
-    v1_requests = requests_for(plan, "prices")
+    _ = requests_for(plan, "prices")
     if plan.get("benchmark") != BENCHMARK_SYMBOL:
         raise ValueError("Taiwan candidate plan must declare IX0001 benchmark")
     sessions = list(plan["calendar"])
+    effective_base = base_plan if base_plan is not None else plan
+    v1_requests = requests_for(effective_base, "prices")
+    if effective_base is not plan:
+        base_sessions = list(effective_base["calendar"])
+        if (
+            effective_base.get("benchmark") != plan.get("benchmark")
+            or len(base_sessions) > len(sessions)
+            or sessions[: len(base_sessions)] != base_sessions
+            or {row["symbol"] for row in effective_base["universe"]} != {row["symbol"] for row in plan["universe"]}
+        ):
+            raise ValueError("Taiwan base plan does not match target plan lineage")
     calendar_dates = [date.fromisoformat(s) for s in sessions]
     calendar_set = set(sessions)
     as_of_date = calendar_dates[-1]
@@ -595,10 +657,19 @@ def build_tw_verification_payload(
         raw_zeros,
         timestamps,
     )
+    post_base_sessions = [s for s in sessions if s > str(effective_base["as_of"])]
+    _ingest_daily_batches(
+        daily_batches or {},
+        post_base_sessions,
+        raw_positive,
+        raw_zeros,
+        timestamps,
+        v1_absences,
+    )
 
     v2_absences: dict[str, list[str]] = {}
     if supplement_plan is not None:
-        expected_supp = build_supplement_plan(plan)
+        expected_supp = build_supplement_plan(effective_base)
         if expected_supp is None or dict(supplement_plan) != expected_supp:
             raise ValueError("Taiwan supplement plan does not match primary plan")
         all_supp_reqs = requests_for(supplement_plan, "prices")
@@ -943,18 +1014,32 @@ def load_tw_verification_snapshot(
     *,
     supplement_dir: str | Path | None = None,
     events_dir: str | Path | None = None,
+    daily_dir: str | Path | None = None,
 ):
-    """Read local cached Taiwan prices, TAIEX, metadata, and official corporate events."""
+    """Read local cached Taiwan prices, TAIEX, optional daily batches, metadata, and official events."""
     src = Path(source_dir)
     pdir = Path(prices_dir)
 
     plan = strict_json(load_private(src / "plan.json"))
+    base_plan_path = src / "base-plan.json"
+    base_plan = strict_json(load_private(base_plan_path)) if base_plan_path.exists() or base_plan_path.is_symlink() else None
+    effective_base = base_plan if base_plan is not None else plan
     manifest = strict_json(load_private(src / "manifest.json"))
     stock_info = strict_json(load_private(src / "stock-info.json"))["data"]
     taiex_sources = _load_taiex_from_source(src, manifest)
 
-    v1_requests = requests_for(plan, "prices")
+    v1_requests = requests_for(effective_base, "prices")
     price_records, absent_price_proofs = _load_chunk_directory(pdir, v1_requests)
+
+    post_base_sessions = [s for s in plan["calendar"] if s > str(effective_base["as_of"])]
+    resolved_daily = daily_dir
+    if resolved_daily is None and post_base_sessions and (src.parent / "daily").is_dir():
+        resolved_daily = src.parent / "daily"
+    daily_batches: dict[str, dict] = {}
+    if post_base_sessions:
+        from .tw_daily_batch import load_tw_daily_batches
+
+        daily_batches = load_tw_daily_batches(resolved_daily, post_base_sessions)
 
     supplement_plan = None
     supplement_records: dict[str, CachedSource] = {}
@@ -979,4 +1064,6 @@ def load_tw_verification_snapshot(
         absent_supplement_proofs=absent_supp_proofs,
         stock_info_rows=stock_info,
         raw_official_events=raw_events,
+        base_plan=base_plan,
+        daily_batches=daily_batches,
     )

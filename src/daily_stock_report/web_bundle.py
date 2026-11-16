@@ -155,6 +155,31 @@ def extract_tw_raw_ohlcv(
                 except (TypeError, ValueError):
                     vol = None
                 sym_map[day] = (o, h, low_v, c, vol)
+        for path in sorted(pdir.glob("day-*.json")):
+            if path.is_symlink() or not path.is_file():
+                continue
+            outer = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(outer, dict) or outer.get("schema") != "tw-daily-batch-v1":
+                continue
+            day = outer.get("date")
+            bars = outer.get("bars")
+            if not isinstance(day, str) or not isinstance(bars, dict):
+                continue
+            for sym, entry in bars.items():
+                if not isinstance(sym, str) or not sym or not isinstance(entry, dict) or entry.get("status") != "ok":
+                    continue
+                o = _valid_positive_float(entry.get("open", entry.get("close")))
+                h = _valid_positive_float(entry.get("high"))
+                low_v = _valid_positive_float(entry.get("low"))
+                c = _valid_positive_float(entry.get("close"))
+                if o is None or h is None or low_v is None or c is None:
+                    continue
+                vol_raw = entry.get("volume")
+                try:
+                    vol = float(vol_raw) if vol_raw is not None and not isinstance(vol_raw, bool) and math.isfinite(float(vol_raw)) and float(vol_raw) >= 0 else None
+                except (TypeError, ValueError):
+                    vol = None
+                ohlcv.setdefault(sym, {})[day] = (o, h, low_v, c, vol)
     return ohlcv
 
 

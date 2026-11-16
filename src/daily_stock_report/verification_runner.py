@@ -262,6 +262,7 @@ def run_daily_verification(
     tw_supplement_dir: str | Path | None = None,
     tw_events_dir: str | Path | None = None,
     tw_extras_dir: str | Path | None = None,
+    tw_daily_dir: str | Path | None = None,
     us_dir: str | Path,
     us_etf_dir: str | Path | None = None,
     output_dir: str | Path,
@@ -275,6 +276,9 @@ def run_daily_verification(
     tw_supp = Path(tw_supplement_dir) if tw_supplement_dir is not None else None
     tw_events = Path(tw_events_dir) if tw_events_dir is not None else None
     tw_extras = resolve_tw_extras_dir(tw_src, tw_extras_dir)
+    tw_daily = Path(tw_daily_dir) if tw_daily_dir is not None else (
+        (tw_src.parent / "daily") if (tw_src.parent / "daily").is_dir() else None
+    )
     us_path = Path(us_dir)
     us_etf_dirs = resolve_us_etf_metadata_dirs(us_path, us_etf_dir)
     out_path = Path(output_dir)
@@ -285,6 +289,7 @@ def run_daily_verification(
         tw_prices,
         supplement_dir=tw_supp,
         events_dir=tw_events,
+        daily_dir=tw_daily,
     )
     us_bundle = load_us_verification_snapshot(us_path)
 
@@ -299,7 +304,7 @@ def run_daily_verification(
     esb_companies = list(_load_esb_company_index(tw_events).values())
     all_tpex_and_esb = (*tpex_companies, *esb_companies)
     raw_ohlcv = {
-        "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp, tw_src, tw_extras),
+        "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp, tw_src, tw_extras, tw_daily),
         "US": extract_us_raw_ohlcv(us_path),
     }
 
