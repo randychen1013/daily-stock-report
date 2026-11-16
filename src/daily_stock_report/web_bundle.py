@@ -16,16 +16,18 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from .market_data.importer import DataSourceError
 from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
-from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member
+from .rs import MIXED_EXCLUDED_KINDS
+from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member, rank_market_sectors
 from .verification import (
+    PURE_EQUITY_KINDS,
     MovingAverageColumns,
     RsLineHistory,
     VerificationExport,
     VerificationMarket,
     VerificationSecurity,
-    moving_average_columns,
-    rs_line_history,
+    build_verification_export,
 )
+from .verification_mvp import sample_rankings
 from .technical_indicators import INDICATOR_VERSION, compute_daily_indicators
 from .sector_hierarchy import HIERARCHY_VERSION, enrich_hierarchy, sector_path
 
@@ -35,7 +37,7 @@ WEB_BUNDLE_FILENAME = "daily-web-bundle.sqlite3"
 
 @dataclass(frozen=True)
 class ExtraInstrument:
-    """Non-stock browseable security (ETF or emerging stock) excluded from formal stock PR."""
+    """Additional tradeable security merged into mixed-universe PR, sectors, and screener."""
 
     symbol: str
     kind: str
@@ -240,70 +242,145 @@ def _build_symbol_candles_json(
     return _build_prices_candles_json(market.prices(symbol) or {}, allowed_sessions, raw_symbol_map)
 
 
-def _extra_ma_and_rs(
-    sm: Market,
-    sessions_slice: Sequence[Session],
-    benchmark_sym: str | None,
-    benchmark_prices: Mapping[date, Fraction] | None,
-    extra: ExtraInstrument,
-) -> tuple[MovingAverageColumns, RsLineHistory]:
-    session_dates = [s.date for s in sessions_slice]
-    session_set = set(session_dates)
-    session_close_map = {s.date: s.closed_at for s in sessions_slice}
-    valid_days = [d for d in session_dates if d in extra.closes and extra.closes[d] > 0]
-    first_session = session_dates[0]
-    if extra.listed_on is not None and extra.listed_on >= first_session:
-        snapped_listed = next((d for d in session_dates if d >= extra.listed_on), None)
-        effective_listed = snapped_listed
-        history_start = snapped_listed
-    else:
-        effective_listed = extra.listed_on
-        history_start = valid_days[0] if valid_days else None
-
-    inst_kind = "etf" if extra.kind == "etf" else "common_stock"
-    universe: list[Instrument] = [
-        Instrument(extra.symbol, inst_kind, effective_listed, history_start=history_start)
-    ]
-    series: list[PriceSeries] = [
-        PriceSeries(
-            extra.symbol,
-            sm.price_basis,
-            tuple(Bar(d, extra.closes[d], session_close_map[d]) for d in valid_days),
-        )
-    ]
-    bench_ok = bool(benchmark_sym and benchmark_prices)
-    if bench_ok and benchmark_sym != extra.symbol:
-        bench_days = [d for d in session_dates if d in benchmark_prices and benchmark_prices[d] > 0]
-        universe.append(
-            Instrument(benchmark_sym, "index", None, history_start=bench_days[0] if bench_days else None)
-        )
-        series.append(
-            PriceSeries(
-                benchmark_sym,
-                sm.price_basis,
-                tuple(Bar(d, benchmark_prices[d], session_close_map[d]) for d in bench_days),
-            )
-        )
-    elif bench_ok and benchmark_sym == extra.symbol:
-        bench_ok = False
-
-    temp_market = Market(
-        market=sm.market,
-        as_of=sm.as_of,
-        calendar_id=sm.calendar_id,
-        calendar_version=sm.calendar_version,
-        universe_id=sm.universe_id,
-        universe_version=sm.universe_version,
-        sessions=tuple(sessions_slice),
-        universe=tuple(universe),
-        series=tuple(series),
-        benchmark=benchmark_sym if bench_ok else None,
-        filters=sm.filters,
-        cutoff=sm.cutoff,
-        price_basis=sm.price_basis,
-        rule_version=sm.rule_version,
+def merge_extras_into_taxonomy(
+    market_code: str,
+    taxonomy: SectorTaxonomy | None,
+    extras: Sequence[ExtraInstrument],
+) -> SectorTaxonomy | None:
+    """Return a taxonomy updated with extra instrument sector assignments and names."""
+    if taxonomy is None and not extras:
+        return None
+    symbol_sectors = dict(taxonomy.symbol_sectors) if taxonomy is not None else {}
+    sector_names = dict(taxonomy.sector_names) if taxonomy is not None else {}
+    changed = False
+    for extra in extras:
+        for sid, sname in extra.sector_names.items():
+            if sid not in sector_names:
+                sector_names[sid] = sname
+                changed = True
+        if extra.sector_ids:
+            existing_ids = symbol_sectors.get(extra.symbol, ())
+            if not existing_ids:
+                symbol_sectors[extra.symbol] = tuple(dict.fromkeys(extra.sector_ids))
+                changed = True
+    if taxonomy is not None and not changed:
+        return taxonomy
+    return SectorTaxonomy(
+        market=taxonomy.market if taxonomy is not None else market_code,
+        version=taxonomy.version if taxonomy is not None else "extras-v1",
+        source=taxonomy.source if taxonomy is not None else "mixed-extras",
+        symbol_sectors=symbol_sectors,
+        sector_names=sector_names,
     )
-    return moving_average_columns(temp_market, extra.symbol), rs_line_history(temp_market, extra.symbol)
+
+
+def merge_extras_into_snapshot(
+    snapshot: Snapshot,
+    metadata: Mapping[str, Mapping[str, Mapping]] | None,
+    extra_instruments_by_market: Mapping[str, Sequence[ExtraInstrument]] | None,
+    *,
+    taxonomies: Mapping[str, SectorTaxonomy] | None = None,
+) -> tuple[Snapshot, dict[str, dict[str, dict]], dict[str, SectorTaxonomy]]:
+    """Merge ExtraInstrument securities onto snapshot markets, metadata, and taxonomies."""
+    merged_metadata: dict[str, dict[str, dict]] = {
+        mkt: {sym: dict(info) for sym, info in rows.items()}
+        for mkt, rows in (metadata or {}).items()
+    }
+    merged_taxonomies: dict[str, SectorTaxonomy] = dict(taxonomies or {})
+    merged_markets: list[Market] = []
+
+    for sm in snapshot.markets:
+        mkt_meta = merged_metadata.setdefault(sm.market, {})
+        extras = list((extra_instruments_by_market or {}).get(sm.market, ()))
+        if extras:
+            updated_tax = merge_extras_into_taxonomy(sm.market, merged_taxonomies.get(sm.market), extras)
+            if updated_tax is not None:
+                merged_taxonomies[sm.market] = updated_tax
+
+        existing_kinds = {inst.symbol: inst.kind for inst in sm.universe}
+        session_dates = [s.date for s in sm.sessions]
+        session_close_map = {s.date: s.closed_at for s in sm.sessions}
+        first_session = session_dates[0] if session_dates else None
+
+        new_universe = list(sm.universe)
+        new_series = list(m_series := sm.series)
+        del m_series
+        existing_series_syms = {ps.symbol for ps in new_series}
+        added_any = False
+
+        for extra in extras:
+            prev_kind = existing_kinds.get(extra.symbol)
+            upgrade_index = prev_kind == "index" and extra.kind != "index"
+            if extra.symbol not in mkt_meta or upgrade_index:
+                entry: dict[str, object] = {
+                    "name": extra.name,
+                    "venue": extra.exchange,
+                }
+                if extra.market_cap:
+                    entry["market_cap"] = extra.market_cap
+                    entry["market_cap_as_of"] = sm.as_of.isoformat()
+                mkt_meta[extra.symbol] = entry
+            if prev_kind is not None and not upgrade_index:
+                continue
+            valid_days = [d for d in session_dates if d in extra.closes and extra.closes[d] > 0]
+            if extra.listed_on is not None and first_session is not None and extra.listed_on >= first_session:
+                snapped_listed = next((d for d in session_dates if d >= extra.listed_on), None)
+                effective_listed = snapped_listed
+                history_start = snapped_listed
+            else:
+                effective_listed = extra.listed_on
+                history_start = valid_days[0] if valid_days else None
+
+            upgraded_inst = Instrument(extra.symbol, extra.kind, effective_listed, history_start=history_start)
+            if upgrade_index:
+                new_universe = [upgraded_inst if inst.symbol == extra.symbol else inst for inst in new_universe]
+            else:
+                new_universe.append(upgraded_inst)
+            if extra.symbol not in existing_series_syms or (upgrade_index and not sm.prices(extra.symbol)):
+                new_series = [ps for ps in new_series if ps.symbol != extra.symbol]
+                new_series.append(
+                    PriceSeries(
+                        extra.symbol,
+                        sm.price_basis,
+                        tuple(Bar(d, extra.closes[d], session_close_map[d]) for d in valid_days),
+                    )
+                )
+                existing_series_syms.add(extra.symbol)
+            existing_kinds[extra.symbol] = extra.kind
+            added_any = True
+
+        if added_any:
+            merged_markets.append(
+                Market(
+                    market=sm.market,
+                    as_of=sm.as_of,
+                    calendar_id=sm.calendar_id,
+                    calendar_version=sm.calendar_version,
+                    universe_id=sm.universe_id,
+                    universe_version=sm.universe_version,
+                    sessions=sm.sessions,
+                    universe=tuple(new_universe),
+                    series=tuple(new_series),
+                    benchmark=sm.benchmark,
+                    filters=sm.filters,
+                    cutoff=sm.cutoff,
+                    price_basis=sm.price_basis,
+                    rule_version=sm.rule_version,
+                )
+            )
+        else:
+            merged_markets.append(sm)
+
+    merged_snapshot = Snapshot(
+        schema_version=snapshot.schema_version,
+        snapshot_id=snapshot.snapshot_id,
+        is_demo=snapshot.is_demo,
+        price_basis=snapshot.price_basis,
+        rule_version=snapshot.rule_version,
+        cutoff=snapshot.cutoff,
+        markets=tuple(merged_markets),
+    )
+    return merged_snapshot, merged_metadata, merged_taxonomies
 
 
 def _build_web_stock_record(
@@ -327,6 +404,8 @@ def _build_web_stock_record(
     benchmark_prices: Mapping[date, Fraction] | None,
     as_of: date,
     info: Mapping[str, object],
+    equity_pr: int | None = None,
+    equity_sample_pr: int | None = None,
 ) -> tuple[tuple[object, ...], tuple[str, str, str, str]]:
     indicators = compute_daily_indicators(
         sessions_dates,
@@ -370,6 +449,10 @@ def _build_web_stock_record(
         and close_val > ma.sma50
     )
     eff_pr = pr if pr is not None else sample_pr
+    is_pure_equity = kind in PURE_EQUITY_KINDS
+    eq_pr = equity_pr if is_pure_equity else None
+    eq_sample_pr = equity_sample_pr if is_pure_equity else None
+    eq_eff_pr = (eq_pr if eq_pr is not None else eq_sample_pr) if is_pure_equity else None
     rs_high = rs_line.ever_new_high is True
     strong_match = bool(aligned and rs_high and eff_pr is not None and eff_pr > 80)
     stock_row = (
@@ -393,6 +476,9 @@ def _build_web_stock_record(
         0,
         json.dumps(sec_ids_list, ensure_ascii=False),
         json.dumps(sec_names_list, ensure_ascii=False),
+        eq_pr,
+        eq_sample_pr,
+        eq_eff_pr,
     )
     return stock_row, detail_row
 
@@ -455,6 +541,7 @@ def export_web_bundle(
     taxonomies: Mapping[str, SectorTaxonomy],
     summaries: Sequence[MarketSectorSummary],
     sample_prs: Mapping[str, Mapping[str, int]],
+    equity_sample_prs: Mapping[str, Mapping[str, int]] | None = None,
     raw_ohlcv_by_market: Mapping[str, Mapping[str, Mapping[str, tuple[float, float, float, float, float | None]]]] | None = None,
     extra_instruments_by_market: Mapping[str, Sequence[ExtraInstrument]] | None = None,
     is_full_market_complete: bool = False,
@@ -473,6 +560,43 @@ def export_web_bundle(
     raw_ohlcv = raw_ohlcv_by_market or {}
     snap_markets = {m.market: m for m in snapshot.markets}
     ver_markets = {m.market: m for m in export.markets}
+    # If caller passed unmerged extra_instruments_by_market directly, merge into snapshot/export so all
+    # instruments participate in mixed PR & sector rankings consistently.
+    unmerged_by_mkt: dict[str, Sequence[ExtraInstrument]] = {}
+    for m_code, extras in (extra_instruments_by_market or {}).items():
+        if m_code in snap_markets and extras:
+            existing_kinds = {inst.symbol: inst.kind for inst in snap_markets[m_code].universe}
+            if any(
+                extra.symbol not in existing_kinds or (existing_kinds[extra.symbol] == "index" and extra.kind != "index")
+                for extra in extras
+            ):
+                unmerged_by_mkt[m_code] = extras
+    if unmerged_by_mkt:
+        snapshot, metadata, taxonomies = merge_extras_into_snapshot(
+            snapshot,
+            metadata,
+            unmerged_by_mkt,
+            taxonomies=taxonomies,
+        )
+        export = build_verification_export(snapshot, excluded_kinds=MIXED_EXCLUDED_KINDS)
+        sample_prs = sample_rankings(export)
+        equity_sample_prs = sample_rankings(export, kinds=PURE_EQUITY_KINDS)
+        ver_markets = {m.market: m for m in export.markets}
+        min_members_by_mkt = {s.market: s.min_members for s in summaries}
+        summaries = tuple(
+            rank_market_sectors(
+                ver_markets[m.market],
+                taxonomies[m.market],
+                sample_prs=sample_prs.get(m.market, {}),
+                min_members=min_members_by_mkt.get(m.market, 5),
+            )
+            for m in snapshot.markets
+            if m.market in taxonomies and m.market in ver_markets
+        )
+        snap_markets = {m.market: m for m in snapshot.markets}
+    elif equity_sample_prs is None:
+        equity_sample_prs = sample_rankings(export, kinds=PURE_EQUITY_KINDS)
+
     summary_by_mkt = {s.market: s for s in summaries}
 
     try:
@@ -514,6 +638,9 @@ def export_web_bundle(
                     is_benchmark INTEGER NOT NULL,
                     sector_ids_json TEXT NOT NULL,
                     sector_names_json TEXT NOT NULL,
+                    equity_pr INTEGER,
+                    equity_sample_pr INTEGER,
+                    equity_eff_pr INTEGER,
                     PRIMARY KEY (market, symbol)
                 );
                 CREATE INDEX idx_stocks_market_rank ON stocks (market, is_benchmark, strong_match DESC, eff_pr DESC, symbol);
@@ -551,6 +678,7 @@ def export_web_bundle(
                 vm = ver_markets[m_code]
                 tax = taxonomies[m_code]
                 spr = sample_prs.get(m_code, {})
+                eq_spr = (equity_sample_prs or {}).get(m_code, {})
                 m_meta = metadata.get(m_code, {})
                 m_raw = raw_ohlcv.get(m_code, {})
                 sessions_slice = sm.sessions[-1000:]
@@ -562,25 +690,12 @@ def export_web_bundle(
                 meta_rows.append((f"sessions_{m_code}", json.dumps([s.date.isoformat() for s in sessions_slice])))
                 meta_rows.append((f"session_closes_{m_code}", json.dumps({s.date.isoformat(): s.closed_at.isoformat() for s in sessions_slice})))
 
-                extras = list((extra_instruments_by_market or {}).get(m_code, ()))
-                extras_by_sym = {extra.symbol: extra for extra in extras}
                 summary = summary_by_mkt.get(m_code)
                 if summary is not None:
                     meta_rows.append((f"coverage_notes_{m_code}", json.dumps(list(summary.coverage_notes), ensure_ascii=False)))
                     meta_rows.append((f"classified_count_{m_code}", str(summary.classified_securities)))
                     meta_rows.append((f"eligible_count_{m_code}", str(summary.eligible_securities)))
                     sector_rows = _compute_all_sector_rows(vm, tax, spr, summary)
-                    existing_sids = {row[1] for row in sector_rows}
-                    extra_sector_counts: dict[str, tuple[str, int]] = {}
-                    for extra in extras:
-                        for sid in extra.sector_ids:
-                            if sid in existing_sids:
-                                continue
-                            sec_name = extra.sector_names.get(sid, sid)
-                            prev_name, prev_cnt = extra_sector_counts.get(sid, (sec_name, 0))
-                            extra_sector_counts[sid] = (prev_name, prev_cnt + 1)
-                    for sid, (sec_name, member_cnt) in sorted(extra_sector_counts.items()):
-                        sector_rows.append((m_code, sid, sec_name, 9999, member_cnt, 0, 0, 0.0, 0.0))
                     conn.executemany(
                         "INSERT INTO sectors VALUES (?,?,?,?,?,?,?,?,?)",
                         sector_rows,
@@ -590,22 +705,19 @@ def export_web_bundle(
                 candle_rows: list[tuple[str, str, str]] = []
                 detail_rows: list[tuple[str, str, str, str]] = []
                 seen_candle_syms: set[str] = set()
-                seen_stock_syms: set[str] = set()
                 row_by_sym = {r.symbol: r for r in vm.rows}
                 benchmark_prices = sm.prices(vm.benchmark) if vm.benchmark else None
                 sessions_dates = [s.date for s in sessions_slice]
 
                 for inst in sm.universe:
                     sym = inst.symbol
-                    is_bench = 1 if sym == vm.benchmark else 0
+                    is_bench = 1 if (sym == vm.benchmark and inst.kind == "index") else 0
                     if sym not in seen_candle_syms:
                         candle_rows.append(
                             (m_code, sym, _build_symbol_candles_json(sm, sym, session_dates, m_raw.get(sym, {})))
                         )
                         seen_candle_syms.add(sym)
                     if is_bench:
-                        if sym in extras_by_sym:
-                            continue
                         bench_prices = sm.prices(sym) or {}
                         bench_close = float(bench_prices[vm.as_of]) if vm.as_of in bench_prices else None
                         stock_rows.append(
@@ -614,9 +726,9 @@ def export_web_bundle(
                                 inst.listed_on.isoformat() if inst.listed_on else None,
                                 round(bench_close, 4) if bench_close is not None else None,
                                 None, None, None, 0, None, None, None, 0, None, 0, 1, "[]", "[]",
+                                None, None, None,
                             )
                         )
-                        seen_stock_syms.add(sym)
                         continue
                     vrow = row_by_sym.get(sym)
                     if vrow is None:
@@ -643,49 +755,14 @@ def export_web_bundle(
                         benchmark_prices=benchmark_prices,
                         as_of=vm.as_of,
                         info=info,
+                        equity_pr=vrow.equity_pr,
+                        equity_sample_pr=eq_spr.get(sym),
                     )
                     stock_rows.append(stock_row)
                     detail_rows.append(detail_row)
-                    seen_stock_syms.add(sym)
 
-                for extra in extras:
-                    sym = extra.symbol
-                    if sym in seen_stock_syms:
-                        continue
-                    if sym not in seen_candle_syms:
-                        candle_rows.append(
-                            (m_code, sym, _build_prices_candles_json(extra.closes, session_dates, m_raw.get(sym, {})))
-                        )
-                        seen_candle_syms.add(sym)
-                    ma, rs_line = _extra_ma_and_rs(sm, sessions_slice, vm.benchmark, benchmark_prices, extra)
-                    close_val = extra.closes.get(vm.as_of)
-                    info = {"market_cap": extra.market_cap} if extra.market_cap is not None else {}
-                    stock_row, detail_row = _build_web_stock_record(
-                        m_code=m_code,
-                        sym=sym,
-                        kind=extra.kind,
-                        name=extra.name,
-                        exchange=_VENUE_LABELS.get(extra.exchange, extra.exchange),
-                        listed_on=extra.listed_on,
-                        close_val=close_val,
-                        ma=ma,
-                        rs_line=rs_line,
-                        pr=None,
-                        sample_pr=None,
-                        sec_ids=extra.sector_ids,
-                        sec_names_map=extra.sector_names,
-                        sessions_dates=sessions_dates,
-                        stock_prices=extra.closes,
-                        raw_symbol_map=m_raw.get(sym, {}),
-                        benchmark_prices=benchmark_prices,
-                        as_of=vm.as_of,
-                        info=info,
-                    )
-                    stock_rows.append(stock_row)
-                    detail_rows.append(detail_row)
-                    seen_stock_syms.add(sym)
                 conn.executemany(
-                    "INSERT INTO stocks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO stocks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     stock_rows,
                 )
                 conn.executemany("INSERT INTO candles VALUES (?,?,?)", candle_rows)
@@ -782,10 +859,15 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
             }
             for row in sector_rows
         ]
+        stock_cols = {row[1] for row in conn.execute("PRAGMA table_info(stocks)").fetchall()}
+        has_equity_pr = {"equity_pr", "equity_sample_pr", "equity_eff_pr"}.issubset(stock_cols)
+        select_cols = (
+            "kind, symbol, name, exchange, close, sma50, sma150, sma200, aligned, pr, sample_pr, eff_pr, "
+            "rs_new_high, rs_high_date, strong_match, sector_ids_json, sector_names_json"
+            + (", equity_pr, equity_sample_pr, equity_eff_pr" if has_equity_pr else "")
+        )
         stock_rows = conn.execute(
-            "SELECT kind, symbol, name, exchange, close, sma50, sma150, sma200, aligned, pr, sample_pr, eff_pr, "
-            "rs_new_high, rs_high_date, strong_match, sector_ids_json, sector_names_json "
-            "FROM stocks WHERE market = ? AND is_benchmark = 0 "
+            f"SELECT {select_cols} FROM stocks WHERE market = ? AND is_benchmark = 0 "
             "ORDER BY strong_match DESC, eff_pr DESC, symbol ASC",
             (market,),
         ).fetchall()
@@ -808,6 +890,9 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
                 "strong_match": bool(row[14]),
                 "sector_ids": json.loads(row[15]),
                 "sector_names": json.loads(row[16]),
+                "equity_pr": row[17] if has_equity_pr else row[9],
+                "equity_sample_pr": row[18] if has_equity_pr else row[10],
+                "equity_eff_pr": row[19] if has_equity_pr else row[11],
             }
             for row in stock_rows
         ]

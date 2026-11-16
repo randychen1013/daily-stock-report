@@ -203,18 +203,29 @@ test('formatVolume, alignSeries volume rules, and computeVolumeSMA behave accura
   assert.deepEqual([...computeVolumeSMA(full, 2)], [null, 150, 250, 350]);
 });
 
-test('filterScreenerStocks supports kind filtering for stocks, ETFs, and emerging', () => {
+test('filterScreenerStocks supports kind filtering for stocks, ETFs/ETPs, fund_other, emerging, and equity_eff_pr', () => {
   const rows = [
-    {symbol: '2330', kind: 'common_stock', name: '台積電', eff_pr: 90},
-    {symbol: '0050', kind: 'etf', name: '元大台灣50', eff_pr: null},
-    {symbol: '7924', kind: 'emerging', name: 'TLC-KY', eff_pr: null},
-    {symbol: 'LEGACY', name: '舊格式個股', eff_pr: 75},
+    {symbol: '2330', kind: 'common_stock', name: '台積電', eff_pr: 90, equity_eff_pr: 94},
+    {symbol: '0050', kind: 'etf', name: '元大台灣50', eff_pr: 95, equity_eff_pr: null},
+    {symbol: 'GLD', kind: 'etv', name: 'SPDR Gold', eff_pr: 88, equity_eff_pr: null},
+    {symbol: 'FNGS', kind: 'etn', name: 'FANG+ ETN', eff_pr: 85, equity_eff_pr: null},
+    {symbol: 'CLM', kind: 'fund', name: 'Cornerstone Fund', eff_pr: 60, equity_eff_pr: null},
+    {symbol: 'PFFA', kind: 'pfd', name: 'Preferred ETF', eff_pr: 50, equity_eff_pr: null},
+    {symbol: '7924', kind: 'emerging', name: 'TLC-KY', eff_pr: null, equity_eff_pr: null},
+    {symbol: 'LEGACY', name: '舊格式個股', eff_pr: 75, equity_eff_pr: 78},
   ];
-  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all'}).map(r => r.symbol), ['2330', '0050', '7924', 'LEGACY']);
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all'}).map(r => r.symbol), ['2330', '0050', 'GLD', 'FNGS', 'CLM', 'PFFA', '7924', 'LEGACY']);
   assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'stock'}).map(r => r.symbol), ['2330', 'LEGACY']);
-  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'etf'}).map(r => r.symbol), ['0050']);
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'etf'}).map(r => r.symbol), ['0050', 'GLD', 'FNGS']);
+  assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'fund_other'}).map(r => r.symbol), ['CLM', 'PFFA']);
   assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'emerging'}).map(r => r.symbol), ['7924']);
   assert.deepEqual(filterScreenerStocks(rows, {mode: 'all', kind: 'common_stock'}).map(r => r.symbol), ['2330']);
+  assert.deepEqual(
+    filterScreenerStocks(rows, {mode: 'all', filters: [{key: 'equity_eff_pr', op: 'gte', value: 80}]}).map(r => r.symbol),
+    ['2330'],
+  );
+  assert.equal(tradingViewUrl('TW', '7924', '興櫃'), 'https://www.tradingview.com/chart/?symbol=7924');
+  assert.equal(tradingViewUrl('US', 'GLD', 'NYSE Arca'), 'https://www.tradingview.com/chart/?symbol=AMEX%3AGLD');
 });
 
 test('chart controller renders logarithmic price scale and standalone volume subpane', async () => {

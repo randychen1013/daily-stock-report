@@ -395,16 +395,16 @@ def test_export_web_bundle_with_etf_and_emerging_preserves_pr_and_sector_ranks(t
     tw_overview = load_screener_overview(bundle_path, "TW")
     by_sym_tw = {r["symbol"]: r for r in tw_overview["stocks"]}
     assert by_sym_tw["0050"]["kind"] == "etf"
-    assert by_sym_tw["0050"]["pr"] is None and by_sym_tw["0050"]["sample_pr"] is None and by_sym_tw["0050"]["eff_pr"] is None
+    assert by_sym_tw["0050"]["eff_pr"] is not None and by_sym_tw["0050"]["equity_eff_pr"] is None
     assert by_sym_tw["0050"]["sma50"] is not None and by_sym_tw["0050"]["sma200"] is not None
     assert by_sym_tw["7924"]["kind"] == "emerging"
     assert by_sym_tw["7924"]["exchange"] == "興櫃"
     assert by_sym_tw["7924"]["sma50"] is not None
     assert by_sym_tw["7924"]["sma150"] is None and by_sym_tw["7924"]["sma200"] is None
-    assert by_sym_tw["7924"]["eff_pr"] is None
+    assert by_sym_tw["7924"]["eff_pr"] is not None and by_sym_tw["7924"]["equity_eff_pr"] is None
     foundry_tw = next(s for s in tw_overview["sectors"] if s["sector_id"] == "tw_foundry")
     assert foundry_tw["member_count"] == 6
-    assert foundry_tw["active_count"] == 5
+    assert foundry_tw["active_count"] == 6
 
     us_overview = load_screener_overview(bundle_path, "US")
     by_sym_us = {r["symbol"]: r for r in us_overview["stocks"]}

@@ -46,6 +46,8 @@ class VerificationSecurity:
     listed_on: date | None = None
     history_start: date | None = None
     history_sessions_is_lower_bound: bool = False
+    kind: str = "common_stock"
+    equity_pr: int | None = None
 
 
 @dataclass(frozen=True)
@@ -141,13 +143,31 @@ def rs_line_history(market: Market, symbol: str) -> RsLineHistory:
     return RsLineHistory(answer, latest, checked, requested, complete, tuple(sorted(reasons)))
 
 
-def _market_table(market: Market, *, include_listing_quality=False) -> VerificationMarket:
-    symbols = sorted(item.symbol for item in market.universe if item.kind not in ('etf', 'index'))
-    scores = {symbol: score_security(market, symbol) for symbol in symbols}
+PURE_EQUITY_KINDS: tuple[str, ...] = ("common_stock", "adr", "reit", "stock")
+
+
+def _market_table(
+    market: Market,
+    *,
+    include_listing_quality: bool = False,
+    excluded_kinds: tuple[str, ...] = ("etf", "index"),
+) -> VerificationMarket:
+    symbols = sorted(item.symbol for item in market.universe if item.kind not in excluded_kinds)
+    scores = {symbol: score_security(market, symbol, excluded_kinds=excluded_kinds) for symbol in symbols}
     incomplete = any(score.score_status == 'source_incomplete' for score in scores.values())
     computed = {symbol: score.raw for symbol, score in scores.items() if score.raw is not None}
     ranking_status = 'blocked_incomplete' if incomplete else 'ranked' if len(computed) >= 2 else 'insufficient_population'
     rankings = {} if incomplete else rank_scores(computed)
+
+    equity_symbols = {symbol for symbol in symbols if market.instrument(symbol).kind in PURE_EQUITY_KINDS}
+    equity_incomplete = any(scores[symbol].score_status == 'source_incomplete' for symbol in equity_symbols)
+    equity_computed = {
+        symbol: scores[symbol].raw
+        for symbol in equity_symbols
+        if scores[symbol].raw is not None
+    }
+    equity_rankings = {} if equity_incomplete else rank_scores(equity_computed)
+
     rows = []
     for symbol in symbols:
         instrument = market.instrument(symbol)
@@ -159,15 +179,21 @@ def _market_table(market: Market, *, include_listing_quality=False) -> Verificat
             rankings[symbol].rs if symbol in rankings else None, status, rs_line_history(market, symbol),
             listed_on=instrument.listed_on if include_listing_quality else None,
             history_start=instrument.history_start if include_listing_quality else None,
-            history_sessions_is_lower_bound=include_listing_quality and market.history_is_lower_bound(symbol)))
+            history_sessions_is_lower_bound=include_listing_quality and market.history_is_lower_bound(symbol),
+            kind=instrument.kind,
+            equity_pr=equity_rankings[symbol].rs if symbol in equity_rankings else None))
     return VerificationMarket(market.market, market.as_of, market.benchmark, market.universe_id,
         market.universe_version, ranking_status, len(rows), sum(row.pr is not None for row in rows), tuple(rows))
 
 
-def build_verification_export(snapshot: Snapshot) -> VerificationExport:
+def build_verification_export(
+    snapshot: Snapshot,
+    *,
+    excluded_kinds: tuple[str, ...] = ("etf", "index"),
+) -> VerificationExport:
     return VerificationExport(snapshot.snapshot_id, snapshot.is_demo, snapshot.schema_version,
         snapshot.price_basis, snapshot.cutoff, 'declared_snapshot_universe',
-        tuple(_market_table(market, include_listing_quality=snapshot.schema_version == '4')
+        tuple(_market_table(market, include_listing_quality=snapshot.schema_version == '4', excluded_kinds=excluded_kinds)
               for market in sorted(snapshot.markets, key=lambda item: item.market)))
 
 

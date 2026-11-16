@@ -275,7 +275,7 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
 
     tw_data = client.get("/screener/data/?market=TW").json()
     by_tw = {r["symbol"]: r for r in tw_data["stocks"]}
-    assert by_tw["0050"]["kind"] == "etf" and by_tw["0050"]["eff_pr"] is None
-    assert by_tw["7924"]["kind"] == "emerging" and by_tw["7924"]["exchange"] == "興櫃"
+    assert by_tw["0050"]["kind"] == "etf" and by_tw["0050"]["eff_pr"] is not None and by_tw["0050"]["equity_eff_pr"] is None
+    assert by_tw["7924"]["kind"] == "emerging" and by_tw["7924"]["exchange"] == "興櫃" and by_tw["7924"]["equity_eff_pr"] is None
     assert client.get("/charts/TW/data/", {"symbol": "7924", "benchmark": "0050"}).status_code == 200
     assert client.get("/charts/US/data/", {"symbol": "SPY", "benchmark": "QQQ"}).status_code == 200

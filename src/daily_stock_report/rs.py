@@ -1,6 +1,7 @@
 """Exact partial-history scores and independent market percentile ranking."""
 
 from collections.abc import Mapping
+from collections.abc import Collection
 from fractions import Fraction
 from itertools import groupby
 
@@ -27,10 +28,19 @@ def sorting_score(value: Fraction) -> str:
     return f"{sign}{magnitude // SCALE}.{magnitude % SCALE:012d}"
 
 
-def score_security(market: Market, symbol: str) -> ScoreResult:
+DEFAULT_EXCLUDED_KINDS: tuple[str, ...] = ("etf", "index")
+MIXED_EXCLUDED_KINDS: tuple[str, ...] = ("index",)
+
+
+def score_security(
+    market: Market,
+    symbol: str,
+    *,
+    excluded_kinds: Collection[str] = DEFAULT_EXCLUDED_KINDS,
+) -> ScoreResult:
     instrument = market.instrument(symbol)
     history = market.history(symbol)
-    if instrument.kind in ("etf", "index"):
+    if instrument.kind in excluded_kinds:
         return ScoreResult(symbol, history, (), (), None, None, "excluded_asset", ("excluded_asset",))
     if market.history_is_lower_bound(symbol) and history < 253:
         # Missing old quotes or an unknown IPO must not become a young-stock

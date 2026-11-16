@@ -13,7 +13,13 @@ HIERARCHY_VERSION = "sector-navigation-v1"
 _RULES = (
     (r"^tw_etf_listed\b|上市\s*ETF", "etf", "ETF / 指數型基金", "tw_etf_listed", "台股上市 ETF"),
     (r"^tw_etf_otc\b|上櫃\s*ETF", "etf", "ETF / 指數型基金", "tw_etf_otc", "台股上櫃 ETF"),
+    (r"^us_etp_commodity\b|商品／其他\s*ETP", "etf", "ETF / 指數型基金", "etp_commodity", "商品與其他 ETP"),
+    (r"^us_etn\b|\bETN\b|指數投資證券", "etf", "ETF / 指數型基金", "etn", "ETN 指數投資證券"),
+    (r"^us_cef_fund\b|封閉式與投資信託基金", "etf", "ETF / 指數型基金", "cef_fund", "封閉式與投資信託基金"),
     (r"^(?:tw|us)_etf(?:_|\b)|\betf\b|指數股票型基金", "etf", "ETF / 指數型基金", "etf_funds", "指數與主題 ETF"),
+    (r"^us_preferred_stock\b|特別股", "income", "固定收益與特別股", "preferred_stock", "特別股"),
+    (r"^us_structured_note\b|結構債", "income", "固定收益與特別股", "structured_note", "結構債與特別固定收益"),
+    (r"^us_other_equity\b", "other_assets", "其他可交易資產", "other_equity", "其他普通股與特殊股"),
     (r"memory|foundry|semi|power_semi|pmic|osat|ai_compute|記憶體|半導體|晶圓|封裝|封測|導線架|IC設計|功率元件|電源管理IC", "technology", "科技", "semiconductors", "半導體"),
     (r"fintech_ecom|finance|bank|fintech|bdc|spac|crypto|金融|銀行|證券|信貸|加密|空白支票", "financials", "金融", "finance", "金融與資本市場"),
     (r"insurance|保險", "financials", "金融", "insurance", "保險"),

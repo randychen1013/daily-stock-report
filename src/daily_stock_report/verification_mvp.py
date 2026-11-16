@@ -10,12 +10,25 @@ from .market_data.us_verification_snapshot import load_us_verification_snapshot
 from .market_data.tw_verification_fetch import requests_for, validate_payload
 
 
-def sample_rankings(export):
-    """Rank exact computed raw scores separately, preserving the original PR."""
-    return {market.market:{symbol:rank.rs for symbol,rank in rank_scores({
-        row.symbol:row.score.raw for row in market.rows
-        if row.score.score_status=='computed' and row.score.raw is not None
-    }).items() if rank.rs is not None} for market in export.markets}
+def sample_rankings(export, *, kinds=None):
+    """Rank exact computed raw scores separately, optionally filtered to instrument kinds."""
+    allowed = set(kinds) if kinds is not None else None
+    return {
+        market.market: {
+            symbol: rank.rs
+            for symbol, rank in rank_scores(
+                {
+                    row.symbol: row.score.raw
+                    for row in market.rows
+                    if row.score.score_status == "computed"
+                    and row.score.raw is not None
+                    and (allowed is None or getattr(row, "kind", "common_stock") in allowed)
+                }
+            ).items()
+            if rank.rs is not None
+        }
+        for market in export.markets
+    }
 
 
 def close_only_row(symbol, close, as_of):

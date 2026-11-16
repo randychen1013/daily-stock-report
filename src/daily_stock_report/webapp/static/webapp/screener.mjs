@@ -4,12 +4,18 @@ import {createSyncChartController} from './chart-renderer.mjs';
 const app = document.getElementById('screener-app');
 const $ = id => document.getElementById(id);
 const numericFields = [
-  ['eff_pr','PR 強度',1,99],['close','收盤價',0,null],['distance_sma50','距 SMA50 (%)',null,null],['distance_sma150','距 SMA150 (%)',null,null],['distance_sma200','距 SMA200 (%)',null,null],
+  ['eff_pr','PR 強度（全納排混排）',1,99],['equity_eff_pr','純個股 PR（對照）',1,99],['close','收盤價',0,null],['distance_sma50','距 SMA50 (%)',null,null],['distance_sma150','距 SMA150 (%)',null,null],['distance_sma200','距 SMA200 (%)',null,null],
   ['return_5','近 5 日漲幅 (%)',null,null],['return_20','近 20 日漲幅 (%)',null,null],['return_60','近 60 日漲幅 (%)',null,null],
   ['volume_ratio20','成交量 / 前 20 日均量',0,null],['avg_turnover20','近 20 日估計平均成交金額',0,null],['turnover126','近 126 日估計成交金額合計',0,null],['market_cap','市值（市場原幣）',0,null],
   ['rsi14','RSI 14',0,100],['macd','MACD (12,26)',null,null],['macd_signal','MACD 訊號 (9)',null,null],['macd_histogram','MACD 柱狀值',null,null],['atr14','ATR 14',0,null],
   ['sma50_slope','SMA50 單日變化 (%)',null,null],['sma150_slope','SMA150 單日變化 (%)',null,null],['sma200_slope','SMA200 單日變化 (%)',null,null],
 ];
+const KIND_BADGES = {etf:'ETF',etv:'ETV',ets:'ETS',etn:'ETN',fund:'基金',pfd:'特別股',sp:'結構債',emerging:'興櫃'};
+function formatPrText(row){
+  if(!row)return '—';
+  const prefix=row.pr===null&&row.sample_pr!==null?'樣本 ':'';
+  return row.eff_pr!==null&&row.eff_pr!==undefined?`${prefix}PR ${row.eff_pr}`:'PR —';
+}
 const booleanFields = [
   ['close_above_sma50','收盤價 > SMA50'],['close_above_sma150','收盤價 > SMA150'],['close_above_sma200','收盤價 > SMA200'],
   ['sma50_above_sma150','SMA50 > SMA150'],['sma50_above_sma200','SMA50 > SMA200'],['sma150_above_sma200','SMA150 > SMA200'],['aligned','完整多頭排列'],
@@ -69,10 +75,12 @@ async function initialize(){
     $('list-heading').textContent=selected?.name||'全部標的';
   }
   function setSector(id){sectorPositions.set(state.sectorId,state[state.active]);state.sectorId=id;state.limit=150;const saved=sectorPositions.get(id);if(saved)state[state.active]=saved;renderHierarchy();updateList();}
-  function syncKindButtons(){const bar=$('kind-filters');if(!bar)return;const hasEtf=stocks.some(s=>s.kind==='etf'),hasEmg=stocks.some(s=>s.kind==='emerging');bar.hidden=!(hasEtf||hasEmg);const etfBtn=bar.querySelector('[data-kind="etf"]'),emgBtn=bar.querySelector('[data-kind="emerging"]');if(etfBtn)etfBtn.hidden=!hasEtf;if(emgBtn)emgBtn.hidden=!hasEmg;if((state.kind==='etf'&&!hasEtf)||(state.kind==='emerging'&&!hasEmg))state.kind='';for(const btn of bar.querySelectorAll('[data-kind]')){const active=btn.dataset.kind===state.kind;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));}}
+  function syncKindButtons(){const bar=$('kind-filters');if(!bar)return;const hasEtf=stocks.some(s=>['etf','etv','ets','etn'].includes(s.kind)),hasFundOther=stocks.some(s=>['fund','sp','pfd'].includes(s.kind)),hasEmg=stocks.some(s=>s.kind==='emerging');bar.hidden=!(hasEtf||hasFundOther||hasEmg);const etfBtn=bar.querySelector('[data-kind="etf"]'),fundBtn=bar.querySelector('[data-kind="fund_other"]'),emgBtn=bar.querySelector('[data-kind="emerging"]');if(etfBtn)etfBtn.hidden=!hasEtf;if(fundBtn)fundBtn.hidden=!hasFundOther;if(emgBtn)emgBtn.hidden=!hasEmg;if((state.kind==='etf'&&!hasEtf)||(state.kind==='fund_other'&&!hasFundOther)||(state.kind==='emerging'&&!hasEmg))state.kind='';for(const btn of bar.querySelectorAll('[data-kind]')){const active=btn.dataset.kind===state.kind;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));}}
   function renderMeta(){
     const row=bySymbol(state.upper);$('upper-symbol').value=state.upper;$('lower-symbol').value=state.lower;$('upper-name').textContent=rowName(state.upper);$('lower-name').textContent=rowName(state.lower);
-    const kindLabel=row?.kind==='etf'?'ETF（不參與個股 PR）':row?.kind==='emerging'?'興櫃（不參與上市櫃 PR）':`${row?.pr===null&&row?.sample_pr!==null?'樣本 ':''}PR ${row?.eff_pr??'—'}`;
+    const badge=KIND_BADGES[row?.kind]||'';
+    const eqText=row?.equity_eff_pr!==null&&row?.equity_eff_pr!==undefined?` · 純個股 PR ${row.equity_eff_pr}`:'';
+    const kindLabel=`${badge?`${badge} · `:''}${formatPrText(row)}${eqText}`;
     $('active-stock-title').textContent=row?`${row.symbol} ${row.name&&row.name!==row.symbol?row.name:''}`:state.upper||'沒有符合條件的標的';$('active-stock-subtitle').textContent=row?`收盤 ${num(row.close)} · ${kindLabel}`:'';
     $('screener-sub-title').textContent=`${state.lower} ${rowName(state.lower)===state.lower?'':rowName(state.lower)}`;$('active-metrics').replaceChildren();$('active-sectors').replaceChildren();
     if(!row)return;
@@ -85,7 +93,7 @@ async function initialize(){
   function renderList(){
     const target=state[state.active],index=state.filtered.findIndex(s=>s.symbol===target);$('filtered-count').textContent=`${state.filtered.length.toLocaleString()} 檔`;$('mobile-stock-count').textContent=state.filtered.length;$('prev-stock').disabled=!state.filtered.length||index<=0;$('next-stock').disabled=!state.filtered.length||index>=state.filtered.length-1;
     for(const id of ['chart-prev','chart-next'])if($(id))$(id).disabled=id==='chart-prev'?$('prev-stock').disabled:$('next-stock').disabled;
-    const list=$('stock-list');const scroll=list.scrollTop;list.replaceChildren();if(!state.filtered.length){const empty=el('div','list-empty');empty.append(el('strong',null,'沒有符合條件的標的'),el('span',null,'調整條件或查看資料不足的股票。'));list.append(empty);}for(const row of state.filtered.slice(0,state.limit)){const item=el('button',`stock-item${row.symbol===target?' active':''}`);item.type='button';item.setAttribute('role','option');item.setAttribute('aria-selected',String(row.symbol===target));const top=el('div','stock-item-top');const title=el('div');title.append(el('span','stock-item-title',row.symbol),el('span','stock-item-name',row.name||row.symbol));const badges=el('div','stock-item-badges');if(row.kind==='etf')badges.append(el('span','mini-badge etf','ETF'));else if(row.kind==='emerging')badges.append(el('span','mini-badge emerging','興櫃'));else badges.append(el('span','mini-badge pr',`${row.pr===null&&row.sample_pr!==null?'樣本 ':''}PR ${row.eff_pr??'—'}`));top.append(title,badges);const sub=el('div','stock-item-sub');sub.append(el('span',null,row.exchange||market),el('span','stock-item-close',num(row.close)));item.append(top,sub);item.addEventListener('click',()=>{selectSymbol(row.symbol);if(matchMedia('(max-width: 800px)').matches)mobileChart();});list.append(item);}list.scrollTop=scroll;$('list-more-wrap').hidden=state.limit>=state.filtered.length;
+    const list=$('stock-list');const scroll=list.scrollTop;list.replaceChildren();if(!state.filtered.length){const empty=el('div','list-empty');empty.append(el('strong',null,'沒有符合條件的標的'),el('span',null,'調整條件或查看資料不足的股票。'));list.append(empty);}for(const row of state.filtered.slice(0,state.limit)){const item=el('button',`stock-item${row.symbol===target?' active':''}`);item.type='button';item.setAttribute('role','option');item.setAttribute('aria-selected',String(row.symbol===target));const top=el('div','stock-item-top');const title=el('div');title.append(el('span','stock-item-title',row.symbol),el('span','stock-item-name',row.name||row.symbol));const badges=el('div','stock-item-badges');const badge=KIND_BADGES[row.kind];if(badge)badges.append(el('span',`mini-badge ${row.kind==='emerging'?'emerging':'etf'}`,badge));badges.append(el('span','mini-badge pr',formatPrText(row)));top.append(title,badges);const sub=el('div','stock-item-sub');const eqSub=row.equity_eff_pr!==null&&row.equity_eff_pr!==undefined?` · 純股 ${row.equity_eff_pr}`:'';sub.append(el('span',null,`${row.exchange||market}${eqSub}`),el('span','stock-item-close',num(row.close)));item.append(top,sub);item.addEventListener('click',()=>{selectSymbol(row.symbol);if(matchMedia('(max-width: 800px)').matches)mobileChart();});list.append(item);}list.scrollTop=scroll;$('list-more-wrap').hidden=state.limit>=state.filtered.length;
   }
   function updateList(){
     syncKindButtons();let pool=filterScreenerStocks(stocks,{kind:state.kind,mode:state.mode,sectorId:state.sectorId,query:state.query,filters:state.filters});if(state.swing)pool=pool.filter(r=>state.swing[r.symbol]===true);state.filtered=sortScreenerStocks(pool,state.sortBy);

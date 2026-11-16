@@ -153,10 +153,12 @@ def test_export_verification_xlsx_writes_three_sheets_tw_first_filters_and_top5_
     tw_ws = wb["台股"]
     assert [cell.value for cell in tw_ws[1]] == list(STOCK_HEADERS)
     assert tw_ws.freeze_panes == "A2"
-    assert tw_ws.auto_filter.ref == f"A1:T{1 + len(tw_rows)}"
+    assert tw_ws.auto_filter.ref == f"A1:V{1 + len(tw_rows)}"
 
-    rows_by_sym = {tw_ws.cell(r, 1).value: [tw_ws.cell(r, c).value for c in range(1, 21)] for r in range(2, 2 + len(tw_rows))}
+    rows_by_sym = {tw_ws.cell(r, 1).value: [tw_ws.cell(r, c).value for c in range(1, 23)] for r in range(2, 2 + len(tw_rows))}
     r1 = rows_by_sym["TW1"]
+    assert r1[20] == "個股"
+    assert isinstance(r1[21], int)
     assert r1[1] == "奇鋐"
     assert r1[2] == "上市"
     assert r1[3] == "記憶體、散熱"

@@ -169,6 +169,10 @@ export function filterScreenerStocks(stocks, { kind = '', mode = 'strong', secto
   return stocks.filter(row => {
     if (kind === 'stock') {
       if (row.kind && !['common_stock', 'adr', 'reit', 'stock'].includes(row.kind)) return false;
+    } else if (kind === 'etf') {
+      if (!['etf', 'etv', 'ets', 'etn'].includes(row.kind)) return false;
+    } else if (kind === 'fund_other') {
+      if (!['fund', 'sp', 'pfd'].includes(row.kind)) return false;
     } else if (kind && row.kind !== kind) {
       return false;
     }

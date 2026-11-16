@@ -1,8 +1,4 @@
-"""Private caching and loading for non-stock browseable securities (ETFs and TW emerging stocks).
-
-These instruments are presented in the screener and chart workspace without altering
-formal equity PR rankings or equity sector-strength denominators.
-"""
+"""Private caching and loading for TW ETFs/emerging stocks and US Yuanta sub-brokerage instruments."""
 
 from __future__ import annotations
 
@@ -11,9 +7,11 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import time
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -36,6 +34,115 @@ US_ETF_EXCHANGES: dict[str, tuple[str, str]] = {
     "BATS": ("us_etf_bats", "Cboe BZX ETF"),
     "XASE": ("us_etf_amex", "NYSE American ETF"),
 }
+
+YUANTA_US_EXCHANGES: tuple[str, ...] = tuple(US_ETF_EXCHANGES)
+YUANTA_US_ASSET_KIND_MAP: dict[str, str] = {
+    "CS": "common_stock",
+    "ADRC": "adr",
+    "OS": "common_stock",
+    "ETF": "etf",
+    "ETV": "etv",
+    "ETS": "ets",
+    "ETN": "etn",
+    "FUND": "fund",
+    "SP": "sp",
+    "PFD": "pfd",
+}
+YUANTA_US_NON_EQUITY_TYPES: tuple[str, ...] = ("ETF", "ETV", "ETS", "ETN", "FUND", "SP", "PFD")
+YUANTA_US_EXCLUDED_TYPES: frozenset[str] = frozenset({"WARRANT", "UNIT", "RIGHT"})
+US_SUBBROKERAGE_ASSET_SECTORS: dict[str, tuple[str, str]] = {
+    "etv": ("us_etp_commodity", "商品／其他 ETP"),
+    "ets": ("us_etp_commodity", "商品／其他 ETP"),
+    "etn": ("us_etn", "ETN 指數投資證券"),
+    "fund": ("us_cef_fund", "封閉式與投資信託基金"),
+    "pfd": ("us_preferred_stock", "特別股"),
+    "sp": ("us_structured_note", "結構債／特別固定收益"),
+}
+PROHIBITED_US_LEVERAGED_SYMBOLS: frozenset[str] = frozenset({
+    # Explicit verified >2x long & >1x inverse ETFs/ETNs/ETVs prohibited for Taiwan non-PI sub-brokerage.
+    "BERZ", "BIS", "BNKD", "BNKU", "BULZ", "BZQ", "CURE", "DFEN", "DPST", "DRN", "DRV",
+    "DUG", "DUSL", "DXD", "EDC", "EDZ", "EEV", "EFU", "EPV", "ERY", "EURL", "EWV",
+    "FAS", "FAZ", "FNGD", "FNGU", "FXP", "GDXD", "GDXU", "HIBL", "HIBS", "JDST", "JNUG",
+    "KOLD", "KORU", "LABD", "LABU", "MEXX", "MIDU", "MZZ", "NAIL", "NRGD", "NRGU", "NVDS",
+    "OILD", "OILU", "PST", "QID", "RETL", "REW", "RXD", "SCC", "SCO", "SDD", "SDOW", "SDP",
+    "SDS", "SIJ", "SKF", "SMDD", "SMN", "SOXL", "SOXS", "SPXL", "SPXS", "SPXU", "SQQQ",
+    "SRTY", "TBT", "TECL", "TECS", "TMF", "TMV", "TNA", "TPOR", "TQQQ", "TWM", "TYD", "TYO",
+    "TZA", "UDOW", "UMDD", "UPRO", "URTY", "UTSL", "WANT", "WEBL", "WEBS", "WTID", "WTIU",
+    "YANG", "YINN", "ZSL",
+})
+
+_PROHIBITED_GT2X_LONG_RE = re.compile(
+    r"(ultrapro|\btriple\s+(?:bull|bear|long|short|inverse|leveraged|daily)\b"
+    r"|(?:^|[\s\-(+/])(?:2\.5|3(?:\.0+)?|4(?:\.0+)?|5(?:\.0+)?)x\b)",
+    re.I,
+)
+_PROHIBITED_GT1X_INV_RE = re.compile(
+    r"((?:^|[\s(+/])-\s*(?:1\.\d+|[2-9](?:\.\d+)?)\s*x\b"
+    r"|(?:^|[\s(+/])(?:1\.\d+|[2-9](?:\.\d+)?)\s*x\s*(?:short|bear|inverse)\b"
+    r"|\b(?:short|bear|inverse)\s*(?:1\.\d+|[2-9](?:\.\d+)?)\s*x\b"
+    r"|\bdouble\s+(?:short|bear|inverse)\b)",
+    re.I,
+)
+_BOND_ULTRASHORT_RE = re.compile(
+    r"\b(?:bond|income|municipal|tax-free|treasury|duration|maturity|cash|liquidity|govt|government|credit|fixed\s+income|floating|accumulator|tips)\b",
+    re.I,
+)
+_LEVERAGED_ASSET_TYPES: frozenset[str] = frozenset({"ETF", "ETV", "ETS", "ETN", "FUND"})
+
+
+def load_us_filter_overrides(*directories: Path) -> dict[str, set[str]]:
+    """Load optional local allow/deny ticker overrides from yuanta-us-filter-overrides.json."""
+    allow: set[str] = set()
+    deny: set[str] = set()
+    for base in directories:
+        if base is None:
+            continue
+        path = Path(base) / "yuanta-us-filter-overrides.json"
+        if not (path.exists() and path.is_file() and not path.is_symlink()):
+            continue
+        payload = strict_json(load_private(path))
+        if not isinstance(payload, dict):
+            raise ValueError(f"Invalid override format in {path.name}")
+        for target_set, key in ((allow, "allow"), (deny, "deny")):
+            raw = payload.get(key) or ()
+            if isinstance(raw, list):
+                target_set.update(str(item).strip().upper() for item in raw if str(item).strip())
+    return {"allow": allow, "deny": deny}
+
+
+def is_prohibited_us_leveraged_etp(
+    symbol: str,
+    name: str,
+    asset_type: str | None = None,
+    *,
+    overrides: Mapping[str, Collection[str]] | None = None,
+) -> tuple[bool, str | None]:
+    """Enforce Taiwan non-PI sub-brokerage limits (>2x long and >1x inverse ETPs excluded)."""
+    sym = symbol.strip().upper()
+    allow_set = {str(s).strip().upper() for s in (overrides or {}).get("allow", ())}
+    deny_set = {str(s).strip().upper() for s in (overrides or {}).get("deny", ())}
+    if sym in deny_set:
+        return True, "user_denied"
+    if sym in allow_set:
+        return False, None
+    if sym in PROHIBITED_US_LEVERAGED_SYMBOLS:
+        return True, "prohibited_symbol"
+    norm_type = (asset_type or "ETF").strip().upper()
+    if norm_type not in _LEVERAGED_ASSET_TYPES:
+        return False, None
+    clean_name = name or ""
+    if _PROHIBITED_GT2X_LONG_RE.search(clean_name):
+        if re.search(r"\b(short|bear|inverse)\b|-\s*[2345]x", clean_name, re.I):
+            return True, "inverse_gt_1x"
+        return True, "leveraged_gt_2x"
+    if _PROHIBITED_GT1X_INV_RE.search(clean_name):
+        return True, "inverse_gt_1x"
+    if "ultrashort" in clean_name.lower():
+        # ProShares UltraShort is always -2x inverse; unleveraged ultrashort bond ETFs stay allowed.
+        if "proshares" in clean_name.lower() or not _BOND_ULTRASHORT_RE.search(clean_name):
+            return True, "inverse_gt_1x"
+    return False, None
+
 
 DEFAULT_PRIORITY_TW_ETFS: tuple[str, ...] = (
     "0050", "0056", "00878", "00919", "006208", "00713", "00929", "00940",
@@ -125,6 +232,23 @@ def _validate_us_etf_page(payload: object) -> None:
     _next_us_etf_url(payload.get("next_url"))
 
 
+def _fetch_massive_ticker_pages(
+    dest: Path,
+    client: RawClient,
+    *,
+    prefix: str,
+    params: Mapping[str, str],
+) -> list[Path]:
+    next_url: str | None = ORIGIN + TICKER_PATH + "?" + urlencode(dict(params))
+    pages: list[Path] = []
+    while next_url is not None:
+        filename = f"{prefix}-{len(pages):03d}.json"
+        payload = cache_response(client, filename, next_url, _validate_us_etf_page)
+        pages.append(dest / filename)
+        next_url = _next_us_etf_url(payload.get("next_url"))
+    return pages
+
+
 def fetch_us_etf_metadata(
     destination: str | Path,
     key: str,
@@ -147,15 +271,9 @@ def fetch_us_etf_metadata(
     }
     if as_of:
         params["date"] = as_of
-    next_url: str | None = ORIGIN + TICKER_PATH + "?" + urlencode(params)
-    pages: list[Path] = []
     with _extras_lock(dest):
         client = RawClient(dest, key, transport, sleep, clock, provider="Massive")
-        while next_url is not None:
-            filename = f"tickers-etf-{len(pages):03d}.json"
-            payload = cache_response(client, filename, next_url, _validate_us_etf_page)
-            pages.append(dest / filename)
-            next_url = _next_us_etf_url(payload.get("next_url"))
+        pages = _fetch_massive_ticker_pages(dest, client, prefix="tickers-etf", params=params)
         save_private_json(
             dest / "etf-manifest.json",
             {
@@ -168,6 +286,67 @@ def fetch_us_etf_metadata(
             replace=True,
         )
     return pages
+
+
+def fetch_us_subbrokerage_metadata(
+    destination: str | Path,
+    key: str,
+    *,
+    as_of: str | None = None,
+    exchanges: Sequence[str] = ("ARCX", "BATS"),
+    transport=None,
+    sleep=time.sleep,
+    clock=time.time,
+) -> list[Path]:
+    """Fetch US ETF catalog plus active exchange listings (ARCX/BATS) for Yuanta sub-brokerage scope."""
+    dest = _private_dir(destination)
+    pages = list(
+        fetch_us_etf_metadata(
+            dest,
+            key,
+            as_of=as_of,
+            transport=transport,
+            sleep=sleep,
+            clock=clock,
+        )
+    )
+    ex_pages: list[Path] = []
+    with _extras_lock(dest):
+        client = RawClient(dest, key, transport, sleep, clock, provider="Massive")
+        for ex in exchanges:
+            ex_clean = ex.strip().upper()
+            params: dict[str, str] = {
+                "exchange": ex_clean,
+                "market": "stocks",
+                "locale": "us",
+                "active": "true",
+                "limit": "1000",
+                "sort": "ticker",
+                "order": "asc",
+            }
+            if as_of:
+                params["date"] = as_of
+            ex_pages.extend(
+                _fetch_massive_ticker_pages(
+                    dest,
+                    client,
+                    prefix=f"tickers-{ex_clean}",
+                    params=params,
+                )
+            )
+        save_private_json(
+            dest / "subbrokerage-manifest.json",
+            {
+                "schema": "us-subbrokerage-metadata-v1",
+                "as_of": as_of,
+                "exchanges": list(exchanges),
+                "pages": len(ex_pages),
+                "completed": True,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            },
+            replace=True,
+        )
+    return pages + ex_pages
 
 
 def _candidate_us_metadata_dirs(us_dir: Path, extra_metadata_dirs: Sequence[str | Path]) -> list[Path]:
@@ -186,6 +365,23 @@ def _candidate_us_metadata_dirs(us_dir: Path, extra_metadata_dirs: Sequence[str 
     return dirs
 
 
+def _cached_us_list_date(meta_dirs: Sequence[Path], symbol: str) -> date | None:
+    digest = hashlib.sha256(symbol.encode("utf-8")).hexdigest()
+    for mdir in meta_dirs:
+        dpath = mdir / f"details-{digest}.json"
+        if not dpath.is_file() or dpath.is_symlink():
+            continue
+        payload = _decode_cached_payload(dpath)
+        res = payload.get("results") if isinstance(payload, dict) else None
+        raw_ld = res.get("list_date") if isinstance(res, dict) else None
+        if isinstance(raw_ld, str):
+            try:
+                return date.fromisoformat(raw_ld[:10])
+            except ValueError:
+                pass
+    return None
+
+
 def load_us_etf_extras(
     us_dir: str | Path,
     sessions: Sequence[date],
@@ -194,13 +390,15 @@ def load_us_etf_extras(
     existing_symbols: AbstractSet[str] = frozenset(),
     extra_metadata_dirs: Sequence[str | Path] = (),
 ) -> list[ExtraInstrument]:
-    """Load US ETF metadata paired with cached grouped daily OHLCV closes."""
+    """Load Yuanta US sub-brokerage extras (ETF/ETV/ETS/ETN/FUND/SP/PFD/OS) paired with OHLCV closes."""
     if not sessions:
         return []
     session_isos = {d: d.isoformat() for d in sessions}
     first_session = sessions[0]
-    etf_records: dict[str, dict] = {}
-    for mdir in _candidate_us_metadata_dirs(Path(us_dir), extra_metadata_dirs):
+    meta_dirs = _candidate_us_metadata_dirs(Path(us_dir), extra_metadata_dirs)
+    overrides = load_us_filter_overrides(*meta_dirs)
+    etp_records: dict[str, dict] = {}
+    for mdir in meta_dirs:
         for pattern in ("tickers-etf-*.json", "tickers-*.json"):
             for path in sorted(mdir.glob(pattern)):
                 payload = _decode_cached_payload(path)
@@ -208,14 +406,28 @@ def load_us_etf_extras(
                 if not isinstance(results, list):
                     continue
                 for row in results:
-                    if not isinstance(row, dict) or row.get("type") != "ETF" or row.get("active") is False:
+                    if not isinstance(row, dict) or row.get("active") is False:
+                        continue
+                    asset_type = str(row.get("type") or "").strip().upper()
+                    if asset_type not in YUANTA_US_ASSET_KIND_MAP:
+                        continue
+                    ex_code = str(row.get("primary_exchange") or "").strip().upper()
+                    if ex_code not in YUANTA_US_EXCHANGES:
                         continue
                     sym = str(row.get("ticker") or "").strip()
-                    if sym and sym not in etf_records:
-                        etf_records[sym] = row
+                    if not sym:
+                        continue
+                    name = str(row.get("name") or sym)
+                    blocked, _reason = is_prohibited_us_leveraged_etp(
+                        sym, name, asset_type, overrides=overrides
+                    )
+                    if blocked:
+                        continue
+                    if sym not in etp_records:
+                        etp_records[sym] = row
 
     extras: list[ExtraInstrument] = []
-    for sym in sorted(etf_records):
+    for sym in sorted(etp_records):
         if sym in existing_symbols:
             continue
         sym_raw = raw_ohlcv_us.get(sym)
@@ -229,14 +441,23 @@ def load_us_etf_extras(
         if not closes:
             continue
         first_bar = min(closes)
-        listed_on = first_bar if first_bar > first_session else None
-        row = etf_records[sym]
+        listed_on = _cached_us_list_date(meta_dirs, sym)
+        if listed_on is None and first_bar > first_session:
+            listed_on = first_bar
+        row = etp_records[sym]
+        asset_type = str(row.get("type") or "ETF").strip().upper()
+        kind = YUANTA_US_ASSET_KIND_MAP[asset_type]
         ex_code = str(row.get("primary_exchange") or "")
-        sec_id, sec_name = US_ETF_EXCHANGES.get(ex_code, ("us_etf_other", "其他美股 ETF"))
+        if kind == "etf":
+            sec_id, sec_name = US_ETF_EXCHANGES.get(ex_code, ("us_etf_other", "其他美股 ETF"))
+        elif kind in US_SUBBROKERAGE_ASSET_SECTORS:
+            sec_id, sec_name = US_SUBBROKERAGE_ASSET_SECTORS[kind]
+        else:
+            sec_id, sec_name = ("us_other_equity", "美股其他普通股")
         extras.append(
             ExtraInstrument(
                 symbol=sym,
-                kind="etf",
+                kind=kind,
                 name=str(row.get("name") or sym),
                 exchange=ex_code,
                 listed_on=listed_on,
@@ -246,6 +467,9 @@ def load_us_etf_extras(
             )
         )
     return extras
+
+
+load_us_subbrokerage_extras = load_us_etf_extras
 
 
 def _latest_stock_info_by_symbol(tw_source_dir: Path) -> tuple[str, dict[str, dict]]:
@@ -320,7 +544,7 @@ def discover_tw_extra_targets(
     events_dir: str | Path | None = None,
     include_etfs: bool = True,
     include_emerging: bool = True,
-    emerging_symbols: Sequence[str] | None = DEFAULT_PRIORITY_EMERGING,
+    emerging_symbols: Sequence[str] | None = None,
 ) -> dict[str, dict]:
     """Return ordered metadata targets keyed by symbol for TW ETFs and ESB stocks."""
     src_dir = Path(tw_source_dir)
@@ -331,18 +555,27 @@ def discover_tw_extra_targets(
 
     targets: dict[str, dict] = {}
     if include_emerging:
+        active_twse_tpex = {sym for sym, row in active_rows.items() if row.get("type") in ("twse", "tpex")}
+        # Prefer authoritative active ESB roster (tpex_esb_companies.json) when available.
+        if esb_index:
+            candidate_syms = set(esb_index)
+        else:
+            candidate_syms = {
+                sym
+                for sym, row in active_rows.items()
+                if row.get("type") == "emerging" and sym not in active_twse_tpex
+            }
+        if allowed_emerging is not None:
+            candidate_syms = candidate_syms & allowed_emerging
         emerging_candidates: list[tuple[int, str, dict]] = []
-        for sym, row in active_rows.items():
-            if row.get("type") != "emerging":
-                continue
-            if allowed_emerging is not None and sym not in allowed_emerging:
-                continue
+        for sym in candidate_syms:
+            row = active_rows.get(sym) or {}
+            esb_row = esb_index.get(sym) or {}
             prio = (
                 DEFAULT_PRIORITY_EMERGING.index(sym)
                 if sym in DEFAULT_PRIORITY_EMERGING
                 else len(DEFAULT_PRIORITY_EMERGING)
             )
-            esb_row = esb_index.get(sym) or {}
             emerging_candidates.append(
                 (
                     prio,
@@ -439,13 +672,13 @@ def fetch_tw_extras(
     include_taiex: bool = True,
     include_etfs: bool = True,
     include_emerging: bool = True,
-    emerging_symbols: Sequence[str] | None = DEFAULT_PRIORITY_EMERGING,
+    emerging_symbols: Sequence[str] | None = None,
     max_requests: int | None = None,
     transport=None,
     sleep=time.sleep,
     clock=time.time,
 ) -> dict[str, object]:
-    """Fetch resumable TW extra OHLCV/volume caches (IX0001 OHLCV, ETFs, priority ESB)."""
+    """Fetch resumable TW extra OHLCV/volume caches (IX0001 OHLCV, ETFs, active ESB stocks)."""
     src_dir = Path(tw_source_dir)
     plan = strict_json(load_private(src_dir / "plan.json"))
     cal = plan["calendar"]

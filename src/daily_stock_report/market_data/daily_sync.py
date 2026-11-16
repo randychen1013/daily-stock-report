@@ -16,7 +16,7 @@ import time
 from urllib.parse import urlencode
 
 from .acquisition_io import RawClient, cache_response, load_private, read_cached_response, save_private_json, strict_json
-from .extras import copy_matching_tw_extras, fetch_tw_extras, fetch_us_etf_metadata
+from .extras import copy_matching_tw_extras, fetch_tw_extras, fetch_us_subbrokerage_metadata
 from .tw_history_supplement import build_supplement_plan
 from .tw_verification_fetch import collect as collect_tw, requests_for as tw_requests
 from .us_verification_fetch import EXCHANGES, NEW_YORK, acquire as acquire_us, us_sessions
@@ -314,11 +314,17 @@ def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep,
             if rate.exists():
                 save_private_json(previous_us/'rate.json', strict_json(load_private(rate)), replace=True)
     sources['us_dir'] = str(us_path)
-    if sources.get('us_etf_dir'):
-        us_etf_dest = _private_directory(root / ('US-ETF-' + us_date.isoformat()))
-        fetch_us_etf_metadata(us_etf_dest, keys['MASSIVE_API_KEY'], as_of=us_date.isoformat(),
-                              transport=transport, sleep=sleep, clock=clock)
-        sources['us_etf_dir'] = str(us_etf_dest)
+    if sources.get("us_etf_dir"):
+        us_etf_dest = _private_directory(root / f"US-ETF-{us_date.isoformat()}")
+        fetch_us_subbrokerage_metadata(
+            us_etf_dest,
+            keys["MASSIVE_API_KEY"],
+            as_of=us_date.isoformat(),
+            transport=transport,
+            sleep=sleep,
+            clock=clock,
+        )
+        sources["us_etf_dir"] = str(us_etf_dest)
     prev_tw_source = sources['tw_source_dir']
     with _source_lock(sources['tw_prices_dir']):
         sources = refresh_tw_source(sources, root/('TW-'+taiwan_candidate_date(now).isoformat()),

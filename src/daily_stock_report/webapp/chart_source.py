@@ -87,6 +87,7 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
     m_obj = chart_market(source, market)
     export = build_verification_export(source.snapshot)
     spr = sample_rankings(export).get(market, {})
+    equity_spr = sample_rankings(export, kinds=("common_stock", "adr", "reit", "stock")).get(market, {})
     v_mkt = next((item for item in export.markets if item.market == market), None)
     if v_mkt is None:
         raise ChartSelectionError("Select a market available in the current source.")
@@ -117,6 +118,10 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
         indicators["aligned"] = aligned
         indicators["rs_historical_high"] = row.rs_line.ever_new_high
         eff_pr = row.pr if row.pr is not None else spr.get(row.symbol)
+        is_eq = row.kind in ("common_stock", "adr", "reit", "stock")
+        eq_pr = row.equity_pr if is_eq else None
+        eq_sample_pr = equity_spr.get(row.symbol) if is_eq else None
+        eq_eff_pr = (eq_pr if eq_pr is not None else eq_sample_pr) if is_eq else None
         if eff_pr is not None:
             pr_values.append(eff_pr)
         rs_high = row.rs_line.ever_new_high
@@ -141,6 +146,9 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
                 "pr": row.pr,
                 "sample_pr": spr.get(row.symbol),
                 "eff_pr": eff_pr,
+                "equity_pr": eq_pr,
+                "equity_sample_pr": eq_sample_pr,
+                "equity_eff_pr": eq_eff_pr,
                 "rs_new_high": rs_high,
                 "rs_high_date": (
                     row.rs_line.latest_confirmed_date.isoformat()

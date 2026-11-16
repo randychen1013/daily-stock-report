@@ -14,7 +14,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .sectors import MarketSectorSummary, SectorTaxonomy
-from .verification import VerificationExport, VerificationMarket, VerificationSecurity
+from .verification import PURE_EQUITY_KINDS, VerificationExport, VerificationMarket, VerificationSecurity
+from .verification_mvp import sample_rankings
 
 SUMMARY_SHEET_NAME = "每日總覽＆前5強族群"
 STOCK_HEADERS: tuple[str, ...] = (
@@ -38,6 +39,8 @@ STOCK_HEADERS: tuple[str, ...] = (
     "63日窗口完整",
     "PR狀態",
     "資料說明",
+    "類型",
+    "純個股 PR（對照）",
 )
 
 _MARKET_PRIORITY = {"TW": 0, "US": 1}
@@ -48,9 +51,28 @@ _VENUE_LABELS = {
     "TPEx": "上櫃",
     "OTC": "上櫃",
     "TIB": "上市（創新板）",
+    "ESB": "興櫃",
+    "emerging": "興櫃",
     "XNAS": "Nasdaq",
     "XNYS": "NYSE",
     "XASE": "NYSE American",
+    "ARCX": "NYSE Arca",
+    "BATS": "Cboe BZX",
+}
+_KIND_LABELS = {
+    "common_stock": "個股",
+    "stock": "個股",
+    "adr": "ADR",
+    "reit": "REIT",
+    "etf": "ETF",
+    "etv": "ETV",
+    "ets": "ETS",
+    "etn": "ETN",
+    "fund": "基金",
+    "pfd": "特別股",
+    "sp": "結構債",
+    "emerging": "興櫃",
+    "index": "指數",
 }
 _PR_STATUS_LABELS = {
     "ranked": "已排名",
@@ -176,9 +198,9 @@ def _populate_summary_sheet(
         computed_n = sum(1 for r in market.rows if r.score.score_status == "computed")
         sample_n = len(sample_prs.get(market.market, {}))
         market_note = (
-            "正式全市場PR已完成"
+            "正式全市場混排PR已完成（全納排標的一併計入分母，工作表末欄附純個股 PR 對照）"
             if market.ranking_status == "ranked"
-            else "部分股票缺價／停牌／上市日待核對，正式全市場PR暫鎖；樣本PR僅在可計算池內排序"
+            else "部分標的缺價／停牌／上市日待核對，正式全市場PR暫鎖；樣本PR於可計算混排池內排序（工作表末欄附純個股 PR 對照）"
         )
         ws.append(
             [
@@ -262,7 +284,9 @@ def _populate_market_sheet(
     market_meta: Mapping[str, Mapping],
     taxonomy: SectorTaxonomy | None,
     sample_pr_map: Mapping[str, int],
+    equity_sample_pr_map: Mapping[str, int] | None = None,
 ) -> None:
+    equity_pr_lookup = equity_sample_pr_map or {}
     ws.append(list(STOCK_HEADERS))
     _style_header_row(ws, 1, len(STOCK_HEADERS))
 
@@ -289,6 +313,14 @@ def _populate_market_sheet(
             if row.ranking_status == "ranked" and row.score.periods and len(row.score.periods) < 4
             else _PR_STATUS_LABELS.get(row.ranking_status, row.ranking_status)
         )
+        equity_pr_cell: object
+        if row.kind not in PURE_EQUITY_KINDS:
+            equity_pr_cell = "非純個股"
+        else:
+            eq_pr = row.equity_pr if row.equity_pr is not None else equity_pr_lookup.get(row.symbol)
+            equity_pr_cell = eq_pr if eq_pr is not None else "資料不足"
+        kind_label = _KIND_LABELS.get(row.kind, row.kind)
+
         ws.append(
             [
                 _literal(row.symbol),
@@ -311,6 +343,8 @@ def _populate_market_sheet(
                 _flag(row.rs_line.window_complete),
                 _literal(pr_status_label),
                 _row_notes(row, market, info),
+                _literal(kind_label),
+                equity_pr_cell,
             ]
         )
         r_idx = ws.max_row
@@ -325,7 +359,7 @@ def _populate_market_sheet(
     end_col = get_column_letter(len(STOCK_HEADERS))
     ws.auto_filter.ref = f"A1:{end_col}{1 + len(market.rows)}"
 
-    col_widths = (12, 18, 16, 28, 12, 12, 12, 12, 11, 11, 11, 13, 18, 18, 18, 16, 12, 14, 16, 54)
+    col_widths = (12, 18, 16, 28, 12, 12, 12, 12, 11, 11, 11, 13, 18, 18, 18, 16, 12, 14, 16, 54, 14, 18)
     for col_idx, width in enumerate(col_widths, start=1):
         ws.column_dimensions[get_column_letter(col_idx)].width = width
 
@@ -338,6 +372,7 @@ def export_verification_xlsx(
     taxonomies: Mapping[str, SectorTaxonomy] | None = None,
     sector_summaries: Sequence[MarketSectorSummary] = (),
     sample_prs: Mapping[str, Mapping[str, int]] | None = None,
+    equity_sample_prs: Mapping[str, Mapping[str, int]] | None = None,
 ) -> dict[str, object]:
     """Export a three-sheet filterable .xlsx workbook atomically (Summary, 台股, 美股)."""
     if not isinstance(export, VerificationExport) or not export.markets:
@@ -350,6 +385,7 @@ def export_verification_xlsx(
     meta_map = metadata or {}
     tax_map = taxonomies or {}
     sample_map = sample_prs or {}
+    equity_sample_map = equity_sample_prs if equity_sample_prs is not None else sample_rankings(export, kinds=PURE_EQUITY_KINDS)
     summaries_by_market = {s.market: s for s in sector_summaries}
 
     wb = openpyxl.Workbook()
@@ -366,6 +402,7 @@ def export_verification_xlsx(
             market_meta=meta_map.get(market.market, {}),
             taxonomy=tax_map.get(market.market),
             sample_pr_map=sample_map.get(market.market, {}),
+            equity_sample_pr_map=equity_sample_map.get(market.market, {}),
         )
 
     out = Path(output_path)

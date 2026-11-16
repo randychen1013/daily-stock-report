@@ -13,6 +13,7 @@ import tempfile
 
 from .market_data.acquisition_io import load_private, save_private_json, strict_json
 from .market_data.extras import (
+    _load_esb_company_index,
     load_tw_extras,
     load_us_etf_extras,
     resolve_tw_extras_dir,
@@ -25,6 +26,7 @@ from .models import Market, Snapshot
 from .market_cap import tw_market_cap_metadata
 from .notifications.gmail_delivery import load_delivery_credentials, send_gmail_report
 from .notifications.gmail_oauth import GMAIL_OAUTH_AUTH_MODE, GmailOAuthCredentials, validate_email_addr
+from .rs import MIXED_EXCLUDED_KINDS
 from .sector_hierarchy import HIERARCHY_VERSION
 from .sectors import (
     MarketSectorSummary,
@@ -34,13 +36,21 @@ from .sectors import (
     sector_summary_to_dict,
 )
 from .technical_indicators import INDICATOR_VERSION
-from .verification import VerificationExport, VerificationMarket, VerificationSecurity, build_verification_export
+from .verification import (
+    PURE_EQUITY_KINDS,
+    VerificationExport,
+    VerificationMarket,
+    VerificationSecurity,
+    build_verification_export,
+)
 from .verification_mvp import sample_rankings
 from .web_bundle import (
     WEB_BUNDLE_FILENAME,
     export_web_bundle,
     extract_tw_raw_ohlcv,
     extract_us_raw_ohlcv,
+    merge_extras_into_snapshot,
+    merge_extras_into_taxonomy,
 )
 from .workbook_xlsx import export_verification_xlsx
 
@@ -164,6 +174,7 @@ def _format_daily_body(
     taxonomies: Mapping[str, SectorTaxonomy],
     summaries: Sequence[MarketSectorSummary],
     sample_prs: Mapping[str, Mapping[str, int]],
+    equity_sample_prs: Mapping[str, Mapping[str, int]] | None = None,
     xlsx_filename: str,
     xlsx_sha256: str,
     xlsx_bytes: int,
@@ -196,12 +207,14 @@ def _format_daily_body(
         rs_high_n = sum(1 for r in m.rows if r.rs_line.ever_new_high is True)
         computed_n = sum(1 for r in m.rows if r.score.score_status == "computed")
         sample_n = len(sample_prs.get(m_code, {}))
+        eq_n = len((equity_sample_prs or {}).get(m_code, {}))
+        eq_suffix = f"（混排；純個股對照 {eq_n} 檔）" if equity_sample_prs is not None else ""
         tax = taxonomies[m_code]
         mapped_n = m.stock_count - len(tax.unmapped_symbols)
         pr_desc = (
-            f"正式PR完成（{m.ranked_count} 檔）"
+            f"正式PR完成（{m.ranked_count} 檔{eq_suffix}）"
             if m.ranking_status == "ranked"
-            else f"正式PR暫鎖（{m.ranking_status}）；可計算樣本PR池 {sample_n} 檔（僅供研究參考）"
+            else f"正式PR暫鎖（{m.ranking_status}）；可計算樣本PR池 {sample_n} 檔{eq_suffix}（僅供研究參考）"
         )
         lines.append(
             f"- {labels[m_code]}（基準 {m.benchmark}，基準日 {m.as_of.isoformat()}）："
@@ -276,26 +289,59 @@ def run_daily_verification(
     us_bundle = load_us_verification_snapshot(us_path)
 
     combined_snapshot = _combine_snapshots(tw_bundle["snapshot"], us_bundle["snapshot"])
-    export = build_verification_export(combined_snapshot)
-    sample_prs = sample_rankings(export)
-
     metadata: dict[str, dict[str, dict]] = {
         "TW": dict(tw_bundle.get("metadata", {}).get("TW", {})),
         "US": dict(us_bundle.get("metadata", {}).get("US", {})),
     }
 
-    by_market = {m.market: m for m in export.markets}
-    tw_market = by_market["TW"]
-    us_market = by_market["US"]
-
     twse_companies = _load_optional_company_rows(tw_src / "twse-companies.json")
     tpex_companies = _load_optional_company_rows(tw_src / "tpex-companies.json")
+    esb_companies = list(_load_esb_company_index(tw_events).values())
+    all_tpex_and_esb = (*tpex_companies, *esb_companies)
     raw_ohlcv = {
         "TW": extract_tw_raw_ohlcv(tw_prices, tw_supp, tw_src, tw_extras),
         "US": extract_us_raw_ohlcv(us_path),
     }
-    for symbol, values in tw_market_cap_metadata(twse_companies, tpex_companies,
-                                                raw_ohlcv['TW'], as_of=tw_market.as_of).items():
+
+    snap_by_market = {m.market: m for m in combined_snapshot.markets}
+    tw_sessions = [s.date for s in snap_by_market["TW"].sessions[-1000:]]
+    us_sessions = [s.date for s in snap_by_market["US"].sessions[-1000:]]
+    extra_instruments = {
+        "TW": load_tw_extras(
+            tw_src,
+            tw_extras,
+            tw_sessions,
+            raw_ohlcv["TW"],
+            existing_symbols={inst.symbol for inst in snap_by_market["TW"].universe},
+            events_dir=tw_events,
+        ),
+        "US": load_us_etf_extras(
+            us_path,
+            us_sessions,
+            raw_ohlcv["US"],
+            existing_symbols={
+                inst.symbol
+                for inst in snap_by_market["US"].universe
+                if inst.kind != "index" and inst.symbol != snap_by_market["US"].benchmark
+            },
+            extra_metadata_dirs=us_etf_dirs,
+        ),
+    }
+
+    combined_snapshot, metadata, _ = merge_extras_into_snapshot(
+        combined_snapshot,
+        metadata,
+        extra_instruments,
+    )
+    export = build_verification_export(combined_snapshot, excluded_kinds=MIXED_EXCLUDED_KINDS)
+    sample_prs = sample_rankings(export)
+    equity_sample_prs = sample_rankings(export, kinds=PURE_EQUITY_KINDS)
+
+    by_market = {m.market: m for m in export.markets}
+    tw_market = by_market["TW"]
+    us_market = by_market["US"]
+
+    for symbol, values in tw_market_cap_metadata(twse_companies, all_tpex_and_esb, raw_ohlcv['TW'], as_of=tw_market.as_of).items():
         if symbol in metadata['TW']:
             metadata['TW'][symbol].update(values)
 
@@ -303,8 +349,9 @@ def run_daily_verification(
         universe_symbols=(r.symbol for r in tw_market.rows),
         ic_pages_dir=(tw_events / "ic_pages") if tw_events is not None else (out_path / "__missing_ic_pages__"),
         twse_companies=twse_companies,
-        tpex_companies=tpex_companies,
+        tpex_companies=all_tpex_and_esb,
     )
+    tw_tax = merge_extras_into_taxonomy("TW", tw_tax, extra_instruments["TW"])
     us_tax_path = us_path
     us_tax_date = us_market.as_of
     if (us_path / 'metadata-source.json').exists():
@@ -316,6 +363,7 @@ def run_daily_verification(
         metadata_dir=us_tax_path,
         as_of=us_tax_date,
     )
+    us_tax = merge_extras_into_taxonomy("US", us_tax, extra_instruments["US"])
     taxonomies = {"TW": tw_tax, "US": us_tax}
     source_quality = _daily_source_quality(tw_src, us_path)
 
@@ -326,7 +374,7 @@ def run_daily_verification(
                      'taxonomies': {code: asdict(taxonomy) for code, taxonomy in taxonomies.items()},
                      'daily_source_quality': source_quality, 'raw_ohlcv_sha256': ohlcv_digest,
                      'indicator_version': INDICATOR_VERSION, 'hierarchy_version': HIERARCHY_VERSION,
-                     'daily_generation_version': '2'}
+                     'daily_generation_version': '3'}
     result_digest = hashlib.sha256(json.dumps(identity_data, sort_keys=True, ensure_ascii=True,
                                               separators=(',', ':')).encode()).hexdigest()[:20]
     content_id = combined_snapshot.snapshot_id.rsplit('-', 1)[0] + '-' + result_digest
@@ -346,6 +394,7 @@ def run_daily_verification(
         taxonomies=taxonomies,
         sector_summaries=summaries,
         sample_prs=sample_prs,
+        equity_sample_prs=equity_sample_prs,
     )
 
     is_full_complete = (tw_market.ranking_status == "ranked" and us_market.ranking_status == "ranked"
@@ -358,6 +407,7 @@ def run_daily_verification(
         taxonomies=taxonomies,
         summaries=summaries,
         sample_prs=sample_prs,
+        equity_sample_prs=equity_sample_prs,
         xlsx_filename=xlsx_filename,
         xlsx_sha256=str(xlsx_receipt["sha256"]),
         xlsx_bytes=int(xlsx_receipt["size_bytes"]),
@@ -382,6 +432,7 @@ def run_daily_verification(
                 "ranking_status": m.ranking_status,
                 "ranked_count": m.ranked_count,
                 "sample_pr_count": len(sample_prs.get(m.market, {})),
+                "equity_sample_pr_count": len(equity_sample_prs.get(m.market, {})),
                 "sma200_available": sum(1 for r in m.rows if r.moving_averages.sma200 is not None),
                 "rs_line_new_high_3m": sum(1 for r in m.rows if r.rs_line.ever_new_high is True),
                 "strong_screened_matches": _strong_screened_rows(m, sample_prs.get(m.market, {}), limit=1)[1],
@@ -394,27 +445,6 @@ def run_daily_verification(
     summary_path = out_path / "daily-summary.json"
     save_private_json(summary_path, summary_payload, replace=True)
 
-    snap_by_market = {m.market: m for m in combined_snapshot.markets}
-    tw_sessions = [s.date for s in snap_by_market["TW"].sessions[-1000:]]
-    us_sessions = [s.date for s in snap_by_market["US"].sessions[-1000:]]
-    extra_instruments = {
-        "TW": load_tw_extras(
-            tw_src,
-            tw_extras,
-            tw_sessions,
-            raw_ohlcv["TW"],
-            existing_symbols={r.symbol for r in tw_market.rows},
-            events_dir=tw_events,
-        ),
-        "US": load_us_etf_extras(
-            us_path,
-            us_sessions,
-            raw_ohlcv["US"],
-            existing_symbols={r.symbol for r in us_market.rows},
-            extra_metadata_dirs=us_etf_dirs,
-        ),
-    }
-
     web_bundle_path = export_web_bundle(
         out_path / WEB_BUNDLE_FILENAME,
         snapshot=combined_snapshot,
@@ -423,8 +453,9 @@ def run_daily_verification(
         taxonomies=taxonomies,
         summaries=summaries,
         sample_prs=sample_prs,
+        equity_sample_prs=equity_sample_prs,
         raw_ohlcv_by_market=raw_ohlcv,
-        extra_instruments_by_market=extra_instruments,
+        extra_instruments_by_market=None,
         is_full_market_complete=is_full_complete,
     )
 
