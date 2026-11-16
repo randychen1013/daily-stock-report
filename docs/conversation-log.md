@@ -5,6 +5,22 @@
 
 ---
 
+## 2026-11-16 22:43–22:55（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：決定最佳解並備妥免依賴 Mac 私人雲端部署架構、Web-Only 免通知模式，並修復台股 364 檔 ETF 漏探缺陷
+- **使用者原文要求**：`幫我決定最棒的解法` ＆ `我不想依賴Mac 能不能把這個服務用到雲端？`
+- **架構決策與工程交付**：
+  1. **發現並修復真實資料缺陷（`extras.py`）**：檢查 22:29 完成的舊跑次輸出 `daily-update-status.json` 時發現 `TW` 僅剩 `2,359` 檔（缺 364 檔 ETF）。追蹤確認 FinMind `stock-info.json` 內 32 筆含字串 `"None"` 日期（ASCII `"None" > "2026-11-13"`），使 `plan.json` 推進至 `2026-11-16` 後 `_latest_stock_info_by_symbol` 誤選 `"None"` 為 `active_day`。已修為僅接受有效 ISO `YYYY-MM-DD`，並補齊單元回歸測試，隨即實測恢復 `737`（`373 emerging + 364 etf`）。
+  2. **免通知純網站模式（`daily_update.py`, `daily_schedule.py`）**：新增 `delivery_mode: "web_only"`（與 `daily_schedule.py --web-only`），使本機與雲端每日排程完成抓價與原子更新 SQLite 即回傳 `ready`/`complete`，並已將本機 `data/local/daily-update.json` 設為 `web_only`。
+  3. **免依賴 Mac 私人雲端一體部署（`Dockerfile`, `deploy/Caddyfile*`, `cloud_runtime.py`, `scripts/cloud_entrypoint.py`, `webapp/settings/private_cloud.py`, `/healthz/`）**：
+     - 實測本機全檔＋SQLite＋快取總磁碟約 **`1.0 GB`**（341 MB bundle ＋ 519 MB US ＋ 137 MB TW），單個帶 **Persistent Volume（5–10 GB）與 2 GB RAM** 的雲端容器即可同時承載每日 1–2 分鐘極速更新（`Asia/Taipei 08:30/15:30/17:30`）與 24 小時登入看盤。
+     - 刻意不改動 `settings.production`（保持預設 `demo` 以遵守免費 API 禁止公開再散布測試界線）；獨立提供 `settings.private_cloud`，需顯式設定 `STOCK_REPORT_PRIVATE_OWNER_USE=1`、`DJANGO_BEHIND_TLS_PROXY=1`、強金鑰、明確主機／CSRF 來源及會員帳密登入。
+     - 整理完整指南 [cloud-deployment.md](integrations/cloud-deployment.md)，並比較免維運 PaaS（Railway Southeast Asia Singapore＋Volume）與亞洲 VPS（東京／新加坡 Linux＋Docker/Caddy）。
+  4. **本機實盤修復重建**：透過極速 3 表架構自 `2026-11-13` 完整基底重產 `TW-2026-11-16-fast` 並執行 `sh scripts/run_daily_verification.sh --no-refresh`，產出 `complete` 狀態與完整 `TW 2,723`（`2026-11-16`）／`US 12,197`（`2026-11-13`）最新本機資料庫。
+- **全套實測**：`.venv/bin/pytest -q` **2,376 passed in 40.64s**、`check_frontend.sh` **32 passed**、`check_web_http.sh` 41 項通過、`private_cloud` `collectstatic`＋`manage check` 通過。
+
+---
+
 ## 2026-11-16 22:29–22:31（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：免通知純更新網站可行性，以及「讓手機／他人遠端看到網站」的架構與授權邊界說明（純諮詢，未改動程式碼）

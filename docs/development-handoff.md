@@ -1,29 +1,31 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-16T22:15+08:00`
+- **Updated at**: `2026-11-16T22:55+08:00`
 - **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
-- **Branch / Latest Commits**: `main`（接續 `1335a66`，本輪完成極速每日增量更新架構；請以 `git log -n 5 --oneline` 查最新 commit）
-- **Completed in Latest Phase（台股官方三表極速日批疊加 ＋ 同日 `us_etf_dir` 重用）**：
-  - **規格與測試先行**：更新 [specs/026-daily-screener-website/spec.md](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)、[daily-automation-mac.md](integrations/daily-automation-mac.md)；新增 [test_tw_daily_batch.py](../tests/test_tw_daily_batch.py)（6 tests）與 [test_daily_sync.py](../tests/test_daily_sync.py)（2 new tests）。
-  - **台股三表日批＋不可變歷史基底（`tw_daily_batch.py`, `tw_verification_snapshot.py`, `web_bundle.py`, `verification_runner.py`, `daily_sync.py`）**：
-    - `refresh_tw_source` 在確認既有 Fugle `base_plan` 完整後，保存 `base-plan.json` 並維持 `tw_prices_dir`／`tw_supplement_dir`／`tw_extras_dir` 不動，僅抓 1–2 次 `IX0001` 與證交所 `STOCK_DAY_ALL?response=open_data`、櫃買 `tpex_mainboard_quotes`、興櫃 `tpex_esb_latest_statistics` 寫入 `tw_daily_dir/day-YYYY-MM-DD.json`（`0600`、TLS 僅對 TWCA 關 `VERIFY_X509_STRICT` 而保留 CA＋主機驗證）；嚴格驗證民國日期等於目標交易日，零成交記為 `zero` 不前值填補，僅對少數三表缺報停牌股（或跨日補洞）選擇性單日補打 Fugle。
-    - `load_tw_verification_snapshot` 與 `extract_tw_raw_ohlcv` 支援讀入 `base-plan.json`＋`tw_daily_dir`，合併日批後統一套用除權息還原係數；`verification_runner.run_daily_verification` 支援可選參數 `tw_daily_dir`。
-  - **美股同日 ETF 中繼快取重用（`extras.py`, `daily_sync.py`）**：新增 `is_us_etf_dir_complete_for_date`，同日 `as_of == us_date` 完成時跳過 11 頁 Massive 重抓；Fast TW 日批同時免重抓 `1,476` 筆 `tw_extras` Fugle 請求。
-- **Untracked Local State（`data/local/`，請勿刪除／勿併發搶鎖）**：
-  - 本機 `21:37` 先前啟動的舊版 `data/local/daily-sources/TW-2026-11-16/prices/manifest.json` 執行至 `3,323 / 3,914`；本輪刻意**未觸碰**該目錄與 `.daily.lock`。
-  - 基線快取完好：`data/local/tw-prices-20261113-v1`（`_tw_base_prices_complete=True`）、`data/local/tw-extras-20261113-v1`（1,476/1,476）、`data/local/us-etf-metadata`（`2026-11-13 completed`）、`data/local/outputs/daily-web-bundle.sqlite3`（2026-11-13）。
+- **Branch / Latest Commits**: `main`（接續 `d03c93d`，本輪完成台股 ETF 探索修正、`web_only` 模式，以及免依賴 Mac 雲端容器部署方案；請以 `git log -n 5 --oneline` 查最新 commit）
+- **Completed in Latest Phase（免通知 `web_only` ＋ 私人雲端無 Mac 部署準備 ＋ 實盤 ETF 缺漏修正）**：
+  - **修正台股實盤 ETF 探索漏洞（[extras.py](file:///Users/randychen/randy_project/daily_stock_report/src/daily_stock_report/market_data/extras.py#L526-L560)）**：`_latest_stock_info_by_symbol` 原先未濾除 `stock-info.json` 內的字串 `"None"`（ASCII 大於 `"2026-11-13"`），導致 `plan.json` 推進至 `2026-11-16` 後漏掉全部 364 檔台股 ETF（實盤 `stock_count` 曾掉到 `2,359`）；現已嚴格驗證 ISO `YYYY-MM-DD`，並補齊回歸測試。
+  - **Web-Only 免通知模式（`daily_update.py`, `daily_schedule.py`）**：支援 `"delivery_mode": "web_only"` 與 `--web-only`，設定四通道為 `disabled` 且 `--preflight` 回傳 `ready`、執行成功即達 `complete`。
+  - **私人雲端容器一體包（`webapp/settings/private_cloud.py`, `cloud_runtime.py`, `scripts/cloud_entrypoint.py`, `Dockerfile`, `deploy/Caddyfile*`, `docs/integrations/cloud-deployment.md`）**：保留 `settings.production` 嚴守 `demo` 不誤洩未授權免費行情；私人自用環境使用 `settings.private_cloud`（需 `STOCK_REPORT_PRIVATE_OWNER_USE=1`、`DEBUG=False`、強制登入與 TLS Proxy 標頭支援）、免登入 `/healthz/`，並於單一容器內用 Caddy 提供靜態檔＋反向代理／HTTPS 與 `Asia/Taipei` 每日 `08:30 / 15:30 / 17:30` 自動極速更新，完全不必依賴個人 Mac 開機。
+- **Untracked Local State（`data/local/`，請勿刪除）**：
+  - 已更新 `data/local/daily-update.json` 為 `"delivery_mode": "web_only"`，並以極速三表日批自 `tw-prices-20261113-v1`／`tw-extras-20261113-v1` 重建 `data/local/daily-sources/TW-2026-11-16-fast`＋更新 `current-sources.json`；先前舊 `TW-2026-11-16` 保留未刪。
+  - 已完成重建 [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3) 與 [daily-update-status.json](../data/local/outputs/daily-update-status.json)：`status: "complete"`, `delivery_mode: "web_only"`, `TW 2026-11-16` 恢復完整 **`2,723`** 檔（含全部 `364` 檔 ETF＋`373` 檔興櫃＋`1,986` 普通股）、`US 2026-11-13` **`12,197`** 檔。實測總磁碟佔用約 `1.0 GB`。
 - **Verified Checks（於最終程式／測試編輯後實測）**：
-  - `.venv/bin/pytest -q`：**`2368 passed in 40.69s`**；`sh scripts/check_frontend.sh`：**`32 passed, 0 failed`**。
-  - `TMP_STATE=$(mktemp -d) && STOCK_REPORT_STATE_DIR="$TMP_STATE" sh scripts/check_web_http.sh`：**41 checks passed**（`synthetic_demo`）；Django `check`：`0 silenced`；`makemigrations --check --dry-run`：`No changes detected`。
-  - **非破壞性實盤三表速度與覆蓋實測**（於 `tempfile.TemporaryDirectory` 測 `2026-11-16` 實時官網 API＋實盤 `tw-prices-20261113-v1`，Fugle 補洞端點用空白替身免搶正在跑的 `.lock`）：3 張官網表合計僅耗 **`0.38 秒`** 取得 `2,788` 檔 bar（涵蓋預期 `2,723` 檔中的 `2,720` 檔、僅剩 `['1589', '1808', '4804']` 需選擇性 Fugle 補查，`table_errors: {}`），合併讀取全體 OHLCV 耗 **`1.89 秒`**。
+  - `.venv/bin/pytest -q`：**`2376 passed in 40.64s`**；`sh scripts/check_frontend.sh`：**`32 passed, 0 failed`**；`check_web_http.sh`：**41 checks passed**。
+  - `manage.py check` + `makemigrations --check --dry-run` 通過；`settings.private_cloud` 下 `collectstatic --noinput`（5 static files）與 `check` 通過；`sh scripts/run_daily_verification.sh --preflight` 回傳 `ready`、`--no-refresh` 重建通過並發佈完畢。
+  - （本機未安裝 Docker daemon / Tailscale / Cloud CLI，故尚未做 `docker build` 或實際上傳雲端空間，已留待使用者授權並選定 Railway 或亞洲 VPS 帳號後上線。）
 - **Pending / Next Tasks**：
-  - 待 `21:37` 背景 `run_daily_verification.sh` 完全結束（或確認 `.daily.lock` 釋放）後，日後每個平日交易日跑 `sh scripts/run_daily_verification.sh`（若從 `tw-prices-20261113-v1` 基線出發或下一個新交易日起由新版接手）皆會自動啟用 3 表極速增量通道。
-  - 若使用者建立任一通知憑證（Telegram Bot 推薦），即可實測推播＋`.xlsx`；手機外網存取與瀏覽器視覺檢視仍待後續安排。
-  - **併發警告**：絕對不可兩代理／兩排程同時啟動 Fugle／Massive 下載或同寫工作樹。
+  - 若使用者確認上線至 **Railway（推薦安裝 Marketplace Railway plugin＋Singapore 節點＋5 GB Volume）** 或 **亞洲 VPS（東京／新加坡 Linux＋Docker/Caddy）**，照 [cloud-deployment.md](integrations/cloud-deployment.md) 設定環境變數、補建成員帳密並複製 `data/local/` 基底至 `/data/local/` 即可 24 小時手機使用。
+  - 併發警告：不可兩代理／兩排程同時執行 Fugle／Massive 下載或改寫同一資料目錄。
 
 ---
 
 ## 歷史接續紀錄（以下為前版歸檔）
+
+### 2026-11-16 22:15 台股官方三表極速日批疊加 ＋ 同日 `us_etf_dir` 重用
+
+- **Updated at**: `2026-11-16T22:15+08:00`（`Antigravity`）
+- **Completed**：`tw_daily_batch.py` + `base-plan.json` + `tw_daily_dir` + `extract_tw_raw_ohlcv` / `run_daily_verification` 整合＋`is_us_etf_dir_complete_for_date`；官網三表實測 `0.38s` 覆蓋 `2,720 / 2,723` 檔；`.venv/bin/pytest -q` `2368 passed`。
 
 ### 2026-11-16 21:20 最小可用每日閉環初版 ＋ 新需求規範 snapshot
 
