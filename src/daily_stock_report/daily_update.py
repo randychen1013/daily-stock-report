@@ -18,6 +18,7 @@ import tempfile
 from .market_data.acquisition_io import load_private, save_private_json, strict_json
 from .notifications.gmail_delivery import load_delivery_credentials, send_gmail_report
 from .notifications.gmail_oauth import validate_email_addr
+from .notifications.telegram_delivery import deliver_telegram_report
 from .verification_runner import run_daily_verification
 
 
@@ -101,7 +102,9 @@ def _credential_fingerprint(path):
 
 def _gmail_delivery(config, result, state, sender):
     credentials = config.get('gmail_credentials')
-    if not credentials or not Path(credentials).is_file():
+    if not credentials:
+        return {'status': 'not_configured'}
+    if not Path(credentials).is_file():
         return {'status': 'missing_credentials'}
     try:
         parsed_credentials = load_delivery_credentials(credentials)
@@ -136,7 +139,7 @@ def _gmail_delivery(config, result, state, sender):
 
 
 def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=None,
-                     gmail_sender=None, channel_sender=None, now=None):
+                     gmail_sender=None, telegram_sender=None, channel_sender=None, now=None):
     """Run one locked daily update; preserve a recoverable status on every stage failure."""
     if not isinstance(config, Mapping) or config.get('schema') != 'daily-update-v1':
         raise ValueError('Invalid daily update configuration')
@@ -178,16 +181,31 @@ def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=No
             status['stage'] = 'notifications'; checkpoint()
             if send:
                 status['channels']['gmail'] = _gmail_delivery(config, result, state, gmail_sender or send_gmail_report)
+                tg_runner = telegram_sender or deliver_telegram_report
+                status['channels']['telegram'] = tg_runner(config.get('telegram_credentials'), result, state)
                 if channel_sender is None:
                     from .notifications.daily_channels import deliver_daily_channels
                     channel_sender = deliver_daily_channels
                 status['channels'].update(channel_sender(config, result, state))
+                configured_channels = {
+                    ch: val for ch, val in status['channels'].items() if val.get('status') != 'not_configured'
+                }
+                accepted = {'provider_accepted', 'already_accepted'}
+                channels_ok = bool(configured_channels) and all(
+                    s['status'] in accepted for s in configured_channels.values()
+                )
+                if not configured_channels:
+                    status['hint'] = 'no_notification_channels_configured'
             else:
-                status['channels'] = {channel: {'status': 'disabled'} for channel in ('gmail', 'line', 'notion')}
-            accepted = {'provider_accepted', 'already_accepted', 'disabled'}
-            status['status'] = ('complete' if status['website']['status'] == 'published_local'
-                                and all(s['status'] in accepted for s in status['channels'].values())
-                                else 'attention_required')
+                status['channels'] = {
+                    channel: {'status': 'disabled'} for channel in ('gmail', 'telegram', 'line', 'notion')
+                }
+                channels_ok = True
+            status['status'] = (
+                'complete'
+                if status['website']['status'] == 'published_local' and channels_ok
+                else 'attention_required'
+            )
             status['stage'] = 'finished'
             status['finished_at'] = datetime.now(timezone.utc).isoformat()
             checkpoint()
@@ -219,10 +237,17 @@ def main(argv=None):
                 isinstance(config['sources'].get(key), str) and bool(config['sources'][key])
                 and Path(config['sources'][key]).is_dir()
                 for key in ('tw_source_dir', 'tw_prices_dir', 'us_dir'))
-            checks = {channel: bool(config.get(channel+'_credentials') and Path(config[channel+'_credentials']).is_file())
-                      for channel in ('gmail', 'line', 'notion')}
+            checks = {
+                channel: (
+                    None
+                    if not config.get(channel + '_credentials')
+                    else Path(config[channel + '_credentials']).is_file()
+                )
+                for channel in ('gmail', 'telegram', 'line', 'notion')
+            }
             acquisition_ready = bool(config.get('market_data_credentials') and Path(config['market_data_credentials']).is_file())
-            ready = source_ready and (args.no_refresh or acquisition_ready) and (args.no_send or all(checks.values()))
+            channels_ready = any(val is True for val in checks.values()) and not any(val is False for val in checks.values())
+            ready = source_ready and (args.no_refresh or acquisition_ready) and (args.no_send or channels_ready)
             result = {'status': 'ready' if ready else 'attention_required', 'refresh_enabled': not args.no_refresh,
                       'source_directories_present': source_ready, 'market_data_credentials_present': acquisition_ready,
                       'notification_credentials_present': checks}

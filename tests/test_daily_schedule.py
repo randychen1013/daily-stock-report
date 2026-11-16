@@ -25,3 +25,16 @@ def test_schedule_does_not_overwrite_existing_or_follow_symlink(tmp_path):
 
 def test_invalid_schedule_time_rejected(tmp_path):
     with pytest.raises(ValueError):schedule_payload(tmp_path,hour_minutes=((24,0),))
+
+
+def test_web_schedule_writes_private_loopback_launchagent(tmp_path):
+    from daily_stock_report.daily_schedule import write_web_schedule
+
+    destination = write_web_schedule(tmp_path / 'web.plist', tmp_path / 'project', port=8000)
+    data = plistlib.loads(destination.read_bytes())
+    assert data['Label'] == 'local.daily-stock-report.web'
+    assert data['KeepAlive'] is True
+    assert data['RunAtLoad'] is True
+    assert data['EnvironmentVariables']['PORT'] == '8000'
+    assert data['ProgramArguments'][1].endswith('scripts/run_screener_web.sh')
+    assert destination.stat().st_mode & 0o777 == 0o600

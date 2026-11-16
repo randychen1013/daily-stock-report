@@ -123,7 +123,7 @@ def test_tw_refresh_preserves_old_source_and_builds_new_calendar_plan(tmp_path, 
     old['plan_sha256']=hashlib.sha256(json.dumps(old,sort_keys=True,ensure_ascii=True).encode()).hexdigest()
     source=tmp_path/'source';prices=tmp_path/'prices';source.mkdir(mode=0o700);prices.mkdir(mode=0o700)
     save_private_json(source/'plan.json',old)
-    for name in ('stock-info.json','twse-companies.json','tpex-companies.json'):
+    for name in ('stock-info.json','twse-companies.json','tpex-companies.json','tib-list.json'):
         save_private_json(source/name,[])
     first=requests_for(old,'prices')[0]
     save_private_json(prices/first['file'],{'immutable':'first-part'})
@@ -142,4 +142,5 @@ def test_tw_refresh_preserves_old_source_and_builds_new_calendar_plan(tmp_path, 
     new=json.loads((Path(updated['tw_source_dir'])/'plan.json').read_text())
     assert new['as_of']=='2026-11-16' and new['calendar'][-1]=='2026-11-16'
     assert new['plan_sha256']!=old['plan_sha256'] and len(collected)==1
+    assert (Path(updated['tw_source_dir'])/'tib-list.json').is_file()
     assert json.loads((source/'plan.json').read_text())==old

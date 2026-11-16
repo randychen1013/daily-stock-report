@@ -227,7 +227,7 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
             'universe_evidence_as_of': old.get('universe_evidence_as_of', old['as_of']),
             'capital_actions_evidence_as_of': old.get('capital_actions_evidence_as_of', old['as_of'])}
     plan['plan_sha256'] = _fingerprint_plan(plan)
-    for name in ('stock-info.json', 'twse-companies.json', 'tpex-companies.json'):
+    for name in ('stock-info.json', 'twse-companies.json', 'tpex-companies.json', 'tib-list.json'):
         if (old_source/name).exists():
             _copy_private(old_source/name, src/name)
     save_private_json(src/'plan.json', plan, replace=True)

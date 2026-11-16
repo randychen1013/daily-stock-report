@@ -151,6 +151,106 @@ def test_corrupt_or_wrong_identity_bundle_cannot_replace_website(tmp_path):
         publish_website_bundle(source, tmp_path/'site', snapshot_id='actual')
 
 
+def test_single_convenient_channel_telegram_succeeds_with_unused_channels_unset(tmp_path):
+    tg_creds = tmp_path / 'telegram.json'
+    save_creds = {'bot_token': '123456:fakeTokenABC', 'chat_ids': ['99887766']}
+    tg_creds.write_text(json.dumps(save_creds), encoding='utf-8')
+    tg_creds.chmod(0o600)
+    cfg = {
+        'schema': 'daily-update-v1',
+        'state_dir': str(tmp_path / 'state'),
+        'output_root': str(tmp_path / 'outputs'),
+        'sources': {'tw_source_dir': 'tw-source', 'tw_prices_dir': 'tw-prices', 'us_dir': 'us'},
+        'telegram_credentials': str(tg_creds),
+    }
+    sent = []
+
+    def tg_sender(credentials_path, result, state_dir):
+        sent.append((str(credentials_path), result['snapshot_id']))
+        return {'status': 'provider_accepted', 'snapshot_id': result['snapshot_id']}
+
+    status = run_daily_update(
+        cfg,
+        refresh=False,
+        builder=builder_for(tmp_path, []),
+        telegram_sender=tg_sender,
+    )
+    assert len(sent) == 1
+    assert status['status'] == 'complete'
+    assert status['website']['status'] == 'published_local'
+    assert status['channels']['telegram']['status'] == 'provider_accepted'
+    assert status['channels']['gmail']['status'] == 'not_configured'
+    assert status['channels']['line']['status'] == 'not_configured'
+    assert status['channels']['notion']['status'] == 'not_configured'
+
+
+def test_single_convenient_channel_gmail_succeeds_with_unused_channels_unset(tmp_path):
+    cfg = config(tmp_path)
+    credentials(Path(cfg['gmail_credentials']))
+    status = run_daily_update(
+        cfg,
+        refresh=False,
+        builder=builder_for(tmp_path, []),
+        gmail_sender=lambda **_: {'status': 'provider_accepted', 'attachment_sha256': 'a' * 64},
+    )
+    assert status['status'] == 'complete'
+    assert status['channels']['gmail']['status'] == 'provider_accepted'
+    assert status['channels']['telegram']['status'] == 'not_configured'
+
+
+def test_zero_configured_channels_with_send_requires_attention(tmp_path):
+    cfg = {
+        'schema': 'daily-update-v1',
+        'state_dir': str(tmp_path / 'state'),
+        'output_root': str(tmp_path / 'outputs'),
+        'sources': {'tw_source_dir': 'tw-source', 'tw_prices_dir': 'tw-prices', 'us_dir': 'us'},
+    }
+    status = run_daily_update(cfg, refresh=False, builder=builder_for(tmp_path, []))
+    assert status['website']['status'] == 'published_local'
+    assert status['status'] == 'attention_required'
+
+
+def test_preflight_cli_ready_with_single_configured_channel(tmp_path, capsys):
+    from daily_stock_report.daily_update import main as daily_main
+
+    for name in ('tw-source', 'tw-prices', 'us'):
+        (tmp_path / name).mkdir(mode=0o700)
+    keys = tmp_path / 'keys.json'
+    keys.write_text('{}', encoding='utf-8')
+    keys.chmod(0o600)
+    tg = tmp_path / 'telegram.json'
+    tg.write_text(json.dumps({'bot_token': '123:abc', 'chat_ids': ['1']}), encoding='utf-8')
+    tg.chmod(0o600)
+    cfg_path = tmp_path / 'daily-update.json'
+    cfg_path.write_text(
+        json.dumps(
+            {
+                'schema': 'daily-update-v1',
+                'state_dir': str(tmp_path / 'state'),
+                'output_root': str(tmp_path / 'outputs'),
+                'market_data_credentials': str(keys),
+                'telegram_credentials': str(tg),
+                'gmail_credentials': None,
+                'line_credentials': None,
+                'notion_credentials': None,
+                'sources': {
+                    'tw_source_dir': str(tmp_path / 'tw-source'),
+                    'tw_prices_dir': str(tmp_path / 'tw-prices'),
+                    'us_dir': str(tmp_path / 'us'),
+                },
+            }
+        ),
+        encoding='utf-8',
+    )
+    cfg_path.chmod(0o600)
+    rc = daily_main(['--config', str(cfg_path), '--preflight'])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out['status'] == 'ready'
+    assert out['notification_credentials_present']['telegram'] is True
+    assert out['notification_credentials_present']['gmail'] is None
+
+
 def test_symlink_destinations_are_rejected(tmp_path):
     source = bundle(tmp_path/'run'/'daily-web-bundle.sqlite3')
     target = tmp_path/'target'; target.mkdir()
