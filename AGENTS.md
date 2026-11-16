@@ -42,6 +42,23 @@ histories. Never rely on the user repeating previous chat context.
   sections; also keep the top summary in `docs/development-status.md` aligned
   when baseline test counts or active milestones advance.
 
+## New requirements triage (Specs & Tests)
+
+Whenever the user proposes a new requirement, changes product scope, or refines
+operational preferences:
+
+1. **Evaluate & record in specs first**: Assess whether the requirement belongs
+   in `docs/requirements-summary.md` and the active `specs/<feature>/spec.md`
+   (alongside plan/tasks when structural). Record confirmed rules and
+   acceptance criteria cleanly before or together with implementation; if an item
+   is deferred or blocked on external accounts/decisions, mark that boundary
+   explicitly instead of pretending it is delivered.
+2. **Design & verify corresponding tests**: Per `.specify/memory/constitution.md`
+   Principle II, add automated tests covering happy paths, error/missing-input
+   states, security boundaries, and failure isolation (adopting TDD for
+   deterministic core/delivery state transitions). Never treat code-only edits
+   without aligned specs and tests as complete.
+
 ## Continuous authorized work
 
 The user has explicitly asked the agent to keep developing without waiting for
