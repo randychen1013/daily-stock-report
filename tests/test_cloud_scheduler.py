@@ -358,4 +358,3 @@ def test_startup_configuration_error_does_not_prevent_web_process_start(schedule
     assert processes == ['gunicorn', 'caddy']
     assert records[0]['event'] == 'blocked' and records[0]['reason_code'] == 'configuration_unavailable'
     assert 'private-secret' not in json.dumps(records)
-
