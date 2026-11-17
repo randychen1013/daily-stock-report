@@ -1,6 +1,25 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
 - **Updated at**: `2026-11-17T10:43+08:00`
+- **Last Agent**: `Codex`
+- **Branch / Latest Commit**: `main`／`b4ff49a`（本輪接力補記提交見最新 Git log；問答反例已隨平行階段 `3af304c` 收錄）
+- **Completed（確認兩低點調參可能使符合檔數減少）**：
+  - 回覆「但放寬至少不會變少對吧」：目前不保證。用完整合成資料實際呼叫現有核心，固定基準100→90；擴窗±3→±5、左右2→1都可讓個股原50→55通過，重選第二低點45後變不符。詳細問答見 [conversation-log.md](conversation-log.md)。
+  - 先前「較寬鬆」僅指低點定義或時間容許，不表示結果只增不減。若要保證保留原結果，需另行定義規則與驗收；使用者尚未要求改算法，未改spec、程式、網站參數或雲端。
+- **Local / Concurrency**：
+  - 無行情API下載、`data/local/`讀寫、SQLite／XLSX重建或刪除，保留既有資料勿重抓。等待其他階段提交 `3af304c`／`b4ff49a` 後才補本交接；本輪未碰觸仍有修改的安全稽核報告，未自行推送或部署。
+- **Verified Checks**：
+  - 文件定稿前 `.venv/bin/python /private/tmp/check_swing_relaxation.py`：擴窗與減少左右根數兩反例assert通過；兩者皆 `status=complete`／`benchmark_state=pass`，結果 `((50.0, 55.0), True) -> ((50.0, 45.0), False)`。
+  - 最終文件編輯後 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 通過，並檢閱同兩檔diff。未重跑全套Python／JS／HTTP／build／瀏覽器／雲端驗證；其他階段 `b4ff49a` 的檢查數據見下方，非本輪實測。
+- **Next / Constraints**：
+  - 兩低點目前僅問答，沒有已定案新實作。CI修復已由另一階段推送，遠端綠燈／Railway自動部署、安全收尾、每日排程與正式全市場PR資料仍依下方交接續驗；本輪不另改動。
+  - 不可多代理同編工作樹或併發Fugle／Massive下載／快取寫入；本輪子代理僅唯讀。
+
+---
+
+### 2026-11-17 10:43 CI零秒失敗修復（Antigravity 前版快照）
+
+- **Updated at**: `2026-11-17T10:43+08:00`
 - **Last Agent**: `Antigravity`（先提交平行 `Codex` 安全稽核 `3af304c`，再完成 `checks.yml` 0 秒 `startup_failure` 修復、回歸測試與推送驗證；詳細見 [conversation-log.md](conversation-log.md)）
 - **Branch / Latest Commit**: `main`（本輪修復與紀錄提交後推送 `origin/main` 實測遠端 CI/CD）
 - **Completed in Latest Phase（`.github/workflows/checks.yml` 0 秒失敗修復）**：
