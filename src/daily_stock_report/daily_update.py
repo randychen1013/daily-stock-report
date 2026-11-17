@@ -7,6 +7,7 @@ An ambiguous delivery is recorded before another run can send the same result ag
 from argparse import ArgumentParser
 from collections.abc import Mapping
 from datetime import date, datetime, timezone
+import errno
 import fcntl
 import hashlib
 import json
@@ -16,10 +17,61 @@ import sqlite3
 import tempfile
 
 from .market_data.acquisition_io import load_private, save_private_json, strict_json
+from .daily_inputs import (
+    DailyInputError, inspect_daily_inputs, prepare_cloud_daily_inputs,
+    validate_cloud_input_layout,
+)
 from .notifications.gmail_delivery import load_delivery_credentials, send_gmail_report
 from .notifications.gmail_oauth import validate_email_addr
 from .notifications.telegram_delivery import deliver_telegram_report
 from .verification_runner import run_daily_verification
+
+
+class DailyUpdateAlreadyRunning(ValueError):
+    """Another updater holds the shared daily lock; no new run was started."""
+
+
+def _acquire_daily_lock(lock):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EAGAIN):
+            raise DailyUpdateAlreadyRunning('Daily update is already running') from None
+        raise
+
+
+def _safe_failure_reason(exc):
+    if isinstance(exc, DailyInputError):
+        return {'reason_code': exc.code, 'role': exc.role}
+    return {'reason_code': 'unexpected_failure'}
+
+
+def _require_ready_inputs(report):
+    if report['ready']:
+        return
+    issue = report['issue_codes'][0]
+    raise DailyInputError(issue['code'], issue['role'])
+
+
+def _prepare_inputs(config, *, refresh):
+    preparation = prepare_cloud_daily_inputs(config, refresh=refresh)
+    report = inspect_daily_inputs(config, refresh=refresh)
+    _require_ready_inputs(report)
+    return preparation, report
+
+
+def _prepare_inputs_command(config, *, refresh):
+    validate_cloud_input_layout(config)
+    state = _directory(config['state_dir'])
+    fd = os.open(state / '.daily.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'a') as lock:
+        _acquire_daily_lock(lock)
+        preparation, report = _prepare_inputs(config, refresh=refresh)
+    return {'schema': 'daily-update-preparation-v1', 'status': 'ready',
+            'refresh_enabled': refresh, 'repairs': preparation['repairs'],
+            **{key: report[key] for key in (
+                'issue_codes', 'source_directories_present', 'source_inputs_ready',
+                'market_data_credentials_present', 'market_data_credentials_valid')}}
 
 
 def _directory(path):
@@ -170,22 +222,28 @@ def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=No
     now = now or datetime.now(timezone.utc)
     if now.utcoffset() is None:
         raise ValueError('Daily execution time needs a UTC offset')
+    if 'cloud_import_root' in config:
+        validate_cloud_input_layout(config)
     state = _directory(config['state_dir'])
     root = _directory(config['output_root'])
     status_path = root / 'daily-update-status.json'
     fd = os.open(state / '.daily.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'a') as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise ValueError('Daily update is already running') from None
+        _acquire_daily_lock(lock)
+        cloud_inputs = 'cloud_import_root' in config
         status = {'schema': 'daily-update-status-v1', 'delivery_mode': mode, 'status': 'running',
-                  'started_at': now.astimezone(timezone.utc).isoformat(), 'stage': 'acquisition',
+                  'started_at': now.astimezone(timezone.utc).isoformat(),
+                  'stage': 'preparation' if cloud_inputs else 'acquisition',
                   'website': {'status': 'previous_result_retained'}, 'channels': {}}
         def checkpoint():
             save_private_json(status_path, status, replace=True)
         checkpoint()
         try:
+            if cloud_inputs:
+                preparation, _ = _prepare_inputs(config, refresh=refresh)
+                status['preparation'] = {'status': 'ready', 'repairs': preparation['repairs']}
+                status['stage'] = 'acquisition'
+                checkpoint()
             pointer = state / 'current-sources.json'
             sources = (dict(strict_json(load_private(pointer))['sources'])
                        if not refresh and pointer.is_file() else dict(config['sources']))
@@ -238,9 +296,10 @@ def run_daily_update(config, *, refresh=True, send=True, syncer=None, builder=No
             status['finished_at'] = datetime.now(timezone.utc).isoformat()
             checkpoint()
             return status
-        except Exception:
+        except Exception as exc:
             status['status'] = 'failed'
             status['error_code'] = status['stage'] + '_failed'
+            status.update(_safe_failure_reason(exc))
             status['finished_at'] = datetime.now(timezone.utc).isoformat()
             checkpoint()
             return status
@@ -252,20 +311,22 @@ def main(argv=None):
     parser.add_argument('--output-dir', type=Path, help='Override the published website/output root')
     parser.add_argument('--no-refresh', action='store_true', help='Explicit offline rebuild; does not fetch new market data')
     parser.add_argument('--no-send', action='store_true')
-    parser.add_argument('--preflight', action='store_true')
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument('--preflight', action='store_true', help='Inspect inputs without repairing or downloading')
+    operation.add_argument('--prepare-cloud-inputs', action='store_true',
+                           help='Repair and inspect bounded cloud imports under the daily lock; do not download or build')
     args = parser.parse_args(argv)
     try:
         config = strict_json(load_private(args.config))
         mode = _delivery_mode(config)
         if args.output_dir is not None:
             config = {**config, 'output_root': str(args.output_dir)}
-        if args.preflight:
+        if args.prepare_cloud_inputs:
+            result = _prepare_inputs_command(config, refresh=not args.no_refresh)
+        elif args.preflight:
             if config.get('schema') != 'daily-update-v1':
                 raise ValueError('Invalid daily configuration')
-            source_ready = isinstance(config.get('sources'), dict) and all(
-                isinstance(config['sources'].get(key), str) and bool(config['sources'][key])
-                and Path(config['sources'][key]).is_dir()
-                for key in ('tw_source_dir', 'tw_prices_dir', 'us_dir'))
+            report = inspect_daily_inputs(config, refresh=not args.no_refresh)
             checks = {
                 channel: (
                     None
@@ -274,21 +335,30 @@ def main(argv=None):
                 )
                 for channel in ('gmail', 'telegram', 'line', 'notion')
             }
-            acquisition_ready = bool(config.get('market_data_credentials') and Path(config['market_data_credentials']).is_file())
             channels_ready = any(val is True for val in checks.values()) and not any(val is False for val in checks.values())
             effective_send = (not args.no_send) and (mode != 'web_only')
-            ready = source_ready and (args.no_refresh or acquisition_ready) and (not effective_send or channels_ready)
+            ready = report['ready'] and (not effective_send or channels_ready)
             result = {'status': 'ready' if ready else 'attention_required', 'delivery_mode': mode,
                       'refresh_enabled': not args.no_refresh,
-                      'source_directories_present': source_ready, 'market_data_credentials_present': acquisition_ready,
+                      **{key: report[key] for key in (
+                          'issue_codes', 'source_directories_present', 'source_inputs_ready',
+                          'market_data_credentials_present', 'market_data_credentials_valid')},
                       'notification_credentials_present': checks}
         else:
             result = run_daily_update(config, refresh=not args.no_refresh, send=not args.no_send)
-        print(json.dumps(result, ensure_ascii=False))
-        return 0 if result['status'] in ('ready', 'complete') else 1
+    except DailyUpdateAlreadyRunning:
+        result = {'schema': 'daily-update-preparation-v1' if args.prepare_cloud_inputs else 'daily-update-status-v1',
+                  'status': 'skipped', 'reason_code': 'already_running'}
+    except DailyInputError as exc:
+        result = {'schema': 'daily-update-preparation-v1' if args.prepare_cloud_inputs else 'daily-update-status-v1',
+                  'status': 'attention_required' if args.prepare_cloud_inputs or args.preflight else 'failed',
+                  **_safe_failure_reason(exc), 'issue_codes': [{'code': exc.code, 'role': exc.role}]}
     except Exception:
-        print('{"status":"failed","error_code":"daily_configuration_or_lock_unavailable"}')
-        return 1
+        result = {'schema': 'daily-update-preparation-v1' if args.prepare_cloud_inputs else 'daily-update-status-v1',
+                  'status': 'attention_required' if args.prepare_cloud_inputs else 'failed',
+                  'error_code': 'daily_configuration_or_lock_unavailable', 'reason_code': 'unexpected_failure'}
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result['status'] in ('ready', 'complete', 'skipped') else 1
 
 
 if __name__ == '__main__':

@@ -2,12 +2,35 @@
 
 from datetime import datetime, timezone
 import json
+import hashlib
 from pathlib import Path
 import sqlite3
 
 import pytest
 
 from daily_stock_report.daily_update import publish_website_bundle, run_daily_update
+from daily_stock_report.market_data.acquisition_io import save_private_json
+
+
+def preflight_sources(tmp_path):
+    """Minimal private source identities, not existence-only empty placeholders."""
+    for name in ('tw-source', 'tw-prices', 'us', 'state', 'outputs'):
+        (tmp_path / name).mkdir(mode=0o700)
+    tw_plan = {'schema': 'tw-source-candidate-plan-v1', 'as_of': '2026-11-13',
+               'calendar': ['2026-11-13'], 'benchmark': 'IX0001',
+               'universe': [{'symbol': '2330', 'listed_on': '1962-02-09', 'name': 'fixture'}],
+               'full_market_verified': False}
+    tw_plan['plan_sha256'] = hashlib.sha256(json.dumps(tw_plan, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+    save_private_json(tmp_path / 'tw-source' / 'plan.json', tw_plan)
+    save_private_json(tmp_path / 'tw-prices' / 'identity.json', {
+        'schema': 'tw-raw-collection-v1', 'mode': 'prices', 'plan_sha256': tw_plan['plan_sha256']})
+    save_private_json(tmp_path / 'us' / 'identity.json', {
+        'schema': 'us-raw-verification-v1', 'as_of': '2026-11-13',
+        'sessions': ['2026-11-12', '2026-11-13'], 'exchanges': ['XNAS', 'XNYS', 'XASE'],
+        'adjusted': True, 'include_otc': False})
+    keys = tmp_path / 'keys.json'
+    save_private_json(keys, {'MASSIVE_API_KEY': 'fixture-massive-secret', 'FUGLE_API_KEY': 'fixture-fugle-secret'})
+    return keys
 
 
 def bundle(path, identity='result-1', *, complete=True, tw='2026-11-13', us='2026-11-13'):
@@ -213,11 +236,7 @@ def test_zero_configured_channels_with_send_requires_attention(tmp_path):
 def test_preflight_cli_ready_with_single_configured_channel(tmp_path, capsys):
     from daily_stock_report.daily_update import main as daily_main
 
-    for name in ('tw-source', 'tw-prices', 'us'):
-        (tmp_path / name).mkdir(mode=0o700)
-    keys = tmp_path / 'keys.json'
-    keys.write_text('{}', encoding='utf-8')
-    keys.chmod(0o600)
+    keys = preflight_sources(tmp_path)
     tg = tmp_path / 'telegram.json'
     tg.write_text(json.dumps({'bot_token': '123:abc', 'chat_ids': ['1']}), encoding='utf-8')
     tg.chmod(0o600)
@@ -262,11 +281,7 @@ def test_symlink_destinations_are_rejected(tmp_path):
 def test_web_only_delivery_mode_succeeds_and_passes_preflight_without_channels(tmp_path, capsys):
     from daily_stock_report.daily_update import main as daily_main
 
-    for name in ('tw-source', 'tw-prices', 'us'):
-        (tmp_path / name).mkdir(mode=0o700)
-    keys = tmp_path / 'keys.json'
-    keys.write_text('{}', encoding='utf-8')
-    keys.chmod(0o600)
+    keys = preflight_sources(tmp_path)
     cfg_dict = {
         'schema': 'daily-update-v1',
         'delivery_mode': 'web_only',
