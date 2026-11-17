@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T22:35+08:00`
+- **Last Agent**: `Codex`（使用者要求的程式預防修補已部署與線上驗收）
+- **Branch / Latest Commit**: `main`；正式code **aa04479**（fix merge0146e0d＋EOF空白修正），本輪結果文件commit見git log -1，純文件保留本機避免另觸發部署。程式fix分支已FF main；待審027/48ac4ec完全未動。
+- **Completed / Modules**: daily_inputs唯讀inspect與caller-locked cloud repair；明確root/layout＋來源/憑證角色白名單，全scope通過才no-follow fd修owner/600/700；檢查current/TW implicit/US全部companions與metadata同schema/date，缺證據blocked不下載。daily_update增加prepare CLI/stage、typed安全reason、busy skipped不覆status。cloud_runtime保留讀取失敗pointer與symlink可見性、marker升級。entrypoint startup/slot準備驗證、固定code/role/count JSON、bounded child輸出與單輪失敗隔離。spec/plan/tasks/requirements/guide同步，T010–T012完成。
+- **CI / Production**: GitHub [44103666569](https://github.com/randychen1013/daily-stock-report/actions/runs/44103666569)同SHA success；Railway production/web **629bdf3c-b50e-4002-b2f6-dc2ede6a529a SUCCESS**、commitHash=aa04479...。22:32+08實際cloud-scheduler-v1：preparing→ready(preparation, repairs全0)→ready(preflight)→waiting，**next_run 11/18 08:30+08**；startup沒有抓行情。HTTPShealthz200/body ok，login GET200且頁面build_ref吻合。
+- **Data / Security**: 雲端TW17/US16完整raw與18:23 active bundle保留，沒重抓／建包／發通知；cloud daily config僅由程式升級cloud_import_root，來源repair0無bytes變動。本機data/local只讀。無新SSH keys/agent／正式帳號／key變更；Git授權僅在記憶體做指定repo CI只讀查核，不輸出或保存token。所有合成fixture／本機HTTP隔離tmp，勿刪既有cache。
+- **Verification**: 最後行為程式修改後 `sh scripts/check.sh` **2471 Python＋37 JS＋Django/migration dry-run＋uv build全過**；本機隔離HTTP43過，同最終SHA遠端workflow亦跑checks＋HTTP成功。實際cache唯讀inspector ready=true(0.818sec)；`python3 /private/tmp/daily_stock_ci_status.py`取得CI success、public healthz200與login version。`railway status --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --json`及deployment629...日誌 `--filter '@schema:cloud-scheduler-v1'`取得上述ready/waiting。最後文件修改後指定四檔git diff --check與diff檢閱。真實登入browser／下次完整自動更新未驗；不冒充CSRF或full-market PR已解。
+- **Next / Constraints**: 本次程式修補/上線已完成；觀察11/18 08:30下輪完整結果，用 `@schema:cloud-scheduler-v1` 看等待/blocked/skip/finished。缺metadata需原證據，非root foreign owner需正確搬移身分，均不自動猜補／放寬權限。舊CSRF403、安全稽核、完整PR缺口維持；正式重構仍先具體方案＋本人同意。不可同編工作樹／併發資料下載，沒有本輪執行中worker或短期key需清。
+
+---
+
+### 2026-11-17 21:58 程式修補本機驗證與部署前快照
+
 - **Updated at**: `2026-11-17T21:58+08:00`
 - **Last Agent**: `Codex`（已獲准改程式，預防匯入/metadata/排程問題；本機檢查完成，準備CI/CD）
 - **Branch / Latest Commit**: `fix/cloud-import-readiness`，已FF整合runner9b68d5d、待完成scheduler46840c2的merge；本輪完成commit見git log。線上目前仍4debd9dd/c930723，尚未換新程式；待審027不動。

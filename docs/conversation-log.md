@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-11-17T22:35+08:00（Asia/Taipei）｜Agent：`Codex`｜預防修補已部署，線上準備／排程與版本驗收
+
+- **沿用使用者指示**：「還要幫我改程式 針對這種情況」／「繼續做」。本輪完成前輪預防程式的Git整合、CI/CD與production開機驗收，沒有新增重構、帳號或行情取得範圍。
+- **Git／正式版本**：本機檢查完成後提交0146e0d（整合隔離runner/scheduler與root helper／規格／測試），另以aa04479移除測試檔尾空白；`git diff 972f832 --check`乾淨。fix/cloud-import-readiness已FF main並推既有origin，正式程式 **`aa04479ecbfd38d36e26692fd58f826c4650b986`**。只整合指定code commits，沒有整合子代理獨立接力文件或待審027重構。此輪最後驗收文件再本機main提交，不為純結果紀錄另觸發一次部署。
+- **CI與部署證據**：[GitHub Checks run 44103666569](https://github.com/randychen1013/daily-stock-report/actions/runs/44103666569)對同SHA `completed/success`；workflow明確包含完整checks及隔離HTTP工作。Railway production/web deployment **`629bdf3c-b50e-4002-b2f6-dc2ede6a529a` `SUCCESS`**、commitHash吻合。GitHub connector對私人repo回404，gh未安裝；改用Git既有credential helper在記憶體取得授權，只讀指定repo/run API，不保存或輸出憑證。
+- **線上實際開機紀錄（22:32+08）**：`@schema:cloud-scheduler-v1`取得startup `preparing` → `ready phase=preparation`（ownership0／permissions0／metadata_locators0）→ `ready phase=preflight` → `waiting next_run=2026-11-18T08:30:00+08:00`。此輪startup沒有starting/update事件，符合只準備／驗證、不抓行情的程式與合成測試；原排程時點未改，下一slot完整下載／建包結果尚未發生。
+- **線上HTTP／資料／安全**：public HTTPS `/healthz/`實際 **200，body={status:ok}**；GET `/login/` **200、HTML有完整aa04479 build_ref**，不輸出表單／CSRF token、不做真實帳密POST。先前TW17／US16新raw與active bundle保留；本輪沒有下載／重建／通知或SSH金鑰／帳號變動。cloud config由新程式升級cloud_import_root；ready修復數全0，來源原始bytes未變。本機data/local僅只讀既有cache，沒有寫入。
+- **檢查與已知界線**：最後程式內容的 `sh scripts/check.sh` **2471 Python＋37 JS＋Django/migration checks＋uv build**通過，43項本機HTTP先過且同最終SHA遠端workflow的HTTP步驟亦成功。fixed-code／role／repair-count日誌白名單、missing metadata拒下載、fd/privacy/scope/lock等自動回歸納入；本機真cache只讀ready=true。最後文件編輯後 `git diff --check -- docs/conversation-log.md docs/development-handoff.md docs/development-status.md specs/026-daily-screener-website/tasks.md`及diff檢閱。沒有實測真實登入瀏覽器／下個slot完整自動完成，也不宣稱全市場PR認證或CSRF403根因已修。
+- **下一步／資源／交接**：精確共享額度未知；本輪要求的程式修補與上線驗收完成，T010–T012完成。觀察11/18 08:30+08下一輪實際結果；缺少原metadata仍需補原始證據，程式只會安全blocked、不猜造或重抓；非root無法adopt foreign owner時也安全blocked。仍保留待審重構與既有安全／PR／登入問題，不開競爭行情worker。最後文件commit與分支見Git log/status。
+
+---
+
 ## 2026-11-17T21:58+08:00（Asia/Taipei）｜Agent：`Codex`｜程式預防修補完成本機驗證，準備CI/CD
 
 - **使用者原文**：「還要幫我改程式 針對這種情況」，其後「繼續做」。本輪授權針對匯入owner／metadata locator／缺依賴／排程不可見做程式修補，不是全面重構或待審027分支批准。工具授權／子代理額度曾中斷，隔離工作保留後續整合，未丟棄成果。

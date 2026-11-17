@@ -2,7 +2,7 @@
 
 `2026-11-17` 最新操作規則：**正式重構前必須先說明方案並取得使用者明確同意**。既有重構分支（程式基線 `48ac4ec`）保留待審，未合主線/推送/部署；以下完成與測試紀錄不代表重構已獲批准，詳見最新交接。
 
-**2026-11-17 21:58+08 程式預防修補**：使用者另行要求改程式；cloud-only受限owner/權限修復、metadata/implicit companion檢查、readonly preflight、安全busy skip與可追蹤且單輪錯誤不中斷的scheduler已整合於fix/cloud-import-readiness。本機 **2471 Python＋37 JS＋Django/migration/build**通過、隔離HTTP43通過；正準備正式CI/CD與startup readiness驗收。未改篩選規則／排程時間／待審重構。下方18:26紀錄為先前手動雲端資料修復基線。
+**2026-11-17 22:35+08 程式預防修補已上線**：main／正式程式 **aa04479**，CI success、Railway **629bdf3c SUCCESS**；cloud-only受限owner/權限修復、metadata/implicit companion檢查、readonly preflight、安全busy skip與可追蹤且單輪錯誤不中斷的scheduler完成。本機 **2471 Python＋37 JS＋Django/migration/build**與HTTP43通過，最終SHA遠端workflow同樣成功。線上startup preparation/preflight ready、repair0、waiting至11/18 08:30+08，無開機行情下載；healthz200、login GET200/build_ref吻合。未改篩選／排程時點／待審重構；下次slot完整成功仍待觀察，下方18:26是先前手動雲端資料修復基線。
 
 最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。**`2026-11-17 18:26+08`：雲端匯入owner／US12 metadata依賴與指標／隱式ETF companion修復完成；完整取得新行情後離線建包，於18:23:22 `complete/finished/published_local`。已實測active bundle及overview：台股11/17、2719檔；美股11/16、12201檔；public HTTPS healthz200。** 17:30排程有觸發、因既有daily lock未開第二個下載；次日08:30完整自動成功仍待觀察。所有worker/watcher已結束、短期key已撤銷，無暫停部署需要。部署 `4debd9dd`（`c930723`）與app／安全loader均未改。
 
