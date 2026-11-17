@@ -1,22 +1,24 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T11:02+08:00`
+- **Last Agent**: `Antigravity`（先提交平行 `Codex` 稽核收尾 `ea55a30` ＋ 完成「兩日期大盤相對 RS 提高」專業評估與手機 UX／雲端預設方案整理；尚未動手改碼，待使用者確認選項）
+- **Branch / Latest Commit**: `main`（本機領先 `origin/main`，含 `ea55a30`＋本輪評估提交；線上維持 `b4ff49a` / `92788872` `SUCCESS`）
+- **Completed in Latest Phase（UX 定案方向 ＋ 兩日 RS 評估，未改程式）**：
+  - 整理「手機底部浮動換股＋鎖定下方基準＋`touch-action: pan-y`＋`localStorage`＋帳號私有 `ScreenerPreset`」完整實作方向。
+  - 深度對比 [swings.py](../src/daily_stock_report/swings.py) `strict-swing-v2` 與使用者提議之「選兩日看相對大盤 RS（`Close_stock/Close_bench`）有無提高」：分析免等確認日與圖表 RS 線一致之優勢，以及「空頭少跌誤入選／單日突波／不等於價格不破前底」三大盲點，提出選項 1（區間 RS 為主＋跑贏 `%`＋可選門檻與不破前價）、選項 2（極簡純 RS 比較）、選項 3（維持低點墊高）供使用者拍板。
+- **Verified / Untracked Local State**：
+  - 本輪僅唯讀檢視 [screener_views.py](../src/daily_stock_report/webapp/screener_views.py)、[web_bundle.py](../src/daily_stock_report/web_bundle.py)、[swings.py](../src/daily_stock_report/swings.py) 與 [rs.py](../src/daily_stock_report/rs.py)；未更動 `data/local/` 或雲端設定。編輯後執行 `git diff --check`。
+- **Next / Constraints**：
+  - 待使用者確認：(1) 按提出的最專業方案動工手機 UX＋雲端 `ScreenerPreset`；(2) 兩日期比較選擇選項 1／2／3。確認後先寫 spec 與 TDD 測試再改碼。
+  - 安全稽核補強項（本人 `/password/change/` 改密＋刪 bootstrap 變數等）、台北排程首跑與全市場 PR 缺口待辦不變；不可多代理同編或併發資料下載。
+
+---
+
+### 2026-11-17 10:58 CI/CD／key 安全稽核收尾（`Codex`，已於 `ea55a30` 提交）
+
 - **Updated at**: `2026-11-17T10:58+08:00`
 - **Last Agent**: `Codex`
-- **Branch / Latest Commit**: `main`／`0b6ef70`（本次稽核收尾文件以此為父提交，最終提交見 Git log；線上程式 `b4ff49a`）
-- **Completed（CI/CD／key 安全稽核收尾）**：
-  - [稽核報告](security/cicd-key-audit-2026-11-17.md) 已更新最新狀態。獨立GitHub API確認 `44004950480` completed/success，Railway確認 `92788872` SUCCESS／RUNNING、同版 `b4ff49a`；已成功跑通一次CI→自動CD，原job env context錯誤已由平行階段修復。
-  - 現用兩把key在初查141個可達提交／1,074 blobs及tracked worktree零命中；本機0700／0600且Git忽略。沒找到外洩證據，非絕對安全保證。HTTPS health200、登入302、所測.env／key網址404。
-  - Railway bootstrap帳密變數重查仍存在，須本人改密後刪除。Docker未用lock／未測image／root及共用key、bootstrap未驗強度／env殘留、代理IP共享鎖定與掃描等尚待補強，詳報告。
-  - 先前手機UX／篩選保存方案仍待拍板；兩低點放寬並不保證結果只增不減，均未被本輪稽核改動。
-- **Untracked `data/local/`**：
-  - 本輪僅記憶體讀key比對；未輸出值／片段／hash，無API抓價、快取／SQLite／XLSX重建或刪除。保留基底勿重抓。TW／US正式PR `blocked_incomplete` 與樣本排名口徑沿用，未重查bundle。
-- **Verified Checks**：
-  - 本輪 `.venv/bin/pytest -q tests/test_cloud_deployment.py tests/test_web_environments.py tests/test_acquisition_io.py tests/test_web.py tests/test_ci_smoke_setup.py`：131 passed in 4.12s（CI修復前基準）。平行階段 `b4ff49a` 的2,383 Python／33 JS／41 HTTP為其實測，非本輪重跑。
-  - 外部重查 `python3 /tmp/daily_stock_readonly_security_audit.py`（僅狀態／布林輸出）及上述 `railway status`：CI success／同版deployment SUCCESS；bootstrap仍存在。臨時腳本不入Git，勿輸出原始變數或憑證。
-  - 最終文件編輯後 `git diff --check -- docs/security/cicd-key-audit-2026-11-17.md docs/conversation-log.md docs/development-handoff.md` 通過，已檢閱差異。未驗雲端檔權限／日誌／MFA／provider使用／CVE／staging／rollback；分支保護403及secret-scanning404屬無法確認。
-- **Next / Constraints**：
-  - 優先本人改密清bootstrap，再完成其餘稽核補強；CI已轉綠，勿沿用舊失敗狀態。每日排程首跑、全市場PR、手機UX／帳號私有篩選方案依前輪邊界續作。
-  - 初版稽核已收錄 `3af304c`；本次只本機提交補充，不額外推送／部署。不可多代理同編工作樹或併發Fugle／Massive下載與快取寫入；兩個子代理均唯讀。
+- **Completed**: 獨立驗證 GitHub API `44004950480` completed/success 與 Railway `92788872` SUCCESS／RUNNING（`b4ff49a`），確認全自動 CI/CD 跑通並更新 [稽核報告](security/cicd-key-audit-2026-11-17.md)。
 
 ---
 
