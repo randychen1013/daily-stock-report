@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-11-17 10:49–10:52（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：實機 CI/CD 綠燈驗收（`92788872` `SUCCESS`）＋ 手機看盤操作「誤觸下方標的／滑動卡頓」與「篩選條件無法儲存」改善方案評估（尚未動手改碼）
+- **使用者回報**：「`操作介面不順 我要換標的都按到下面的 很卡 / 而且篩選條件沒辦法儲存 每次都要重用 / 幫我評估 說那我要怎麼改 再行動`」（附手機截圖：`1709 和益` 下方視窗誤被選成綠框且同樣顯示 `1709`，`RS 1`）。
+- **CI/CD 順帶驗收**：查詢 Railway `list-deployments` 確認前輪修復 `b4ff49a` 已自動通過 GitHub Actions `checks.yml` 並完成 **Wait for CI 自動部署**：Deployment **`92788872-eb16-47ba-9d02-762f8c081395`** **`[SUCCESS]`**，整條 `git push main → GitHub CI → Railway CD` 正式跑通。
+- **程式碼根因診斷**：
+  1. **換股誤觸下方標的**：[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs#L133) 對兩張圖都綁了 `canvas.addEventListener('pointerdown', ()=>activate(p))`；手機拇指上下捲頁碰到底下 K 線圖或想滑到底部點「下一檔」時，立即誤將操作對象切到 `lower`（原本基準如 `QQQ`／`IX0001` 跟著被改換成個股）。
+  2. **介面很卡**：[chart-renderer.mjs](../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs#L374-L391) 觸控即做 `setPointerCapture` 且缺 `touch-action: pan-y`，垂直滑頁會先觸發 2x DPR Canvas 重繪與事件搶佔；換股按鈕又藏在頁底；`activate()`／`selectSymbol()` 每次全數重洗重建最多 150 個按鈕 DOM。
+  3. **篩選條件無法儲存**：`/screener/` 目前全部條件（`filters`、`mode`、`kind`、`sectorId`、`sortBy`、`swing`）僅存於 JS 記憶體（[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs#L46)），未接 `localStorage` 也未接後端資料庫模型（[models.py](../src/daily_stock_report/webapp/models.py) 的 `Strategy` 僅存舊精簡設定）。
+- **已提出之評估與提案（待使用者拍板後再實作）**：
+  - 方案重點：(A) 移除 Canvas 碰觸自動切換下方視窗＋預設「鎖定下方基準（清單只換上方股）」開關；(B) 手機新增頂部固定／就近「`← 上一檔` / 目前股名進度 / `下一檔 →`」控制列＋預抓快取；(C) 圖表 `touch-action: pan-y`（垂直優先順滑捲頁，或顯式左右平移鎖）＋DOM 原地只改 active class；(D) **雙層篩選記憶**：`localStorage` 依市場自動記憶最後條件 ＋ 後端資料庫新增登入帳號私有的「常用篩選組合（Saved Screener Presets，含設為預設、手機電腦跨裝置同步）」。
+- **Git**：依使用者「先評估、說明怎麼改再行動」不改程式與線上設定，僅提交本輪紀錄於本機 `main`（保留未涉入之工作樹 `docs/security/cicd-key-audit-2026-11-17.md` 修改，且暫不 `push` 以免純文件觸發無謂雲端重啟）。
+
+---
+
 ## 2026-11-17 10:37–10:42（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：定位並修復 `.github/workflows/checks.yml` 0 秒 `Failure`（Job 層誤用 `runner.temp`），驗證並推送觸發遠端 CI/CD 實跑

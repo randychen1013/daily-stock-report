@@ -22,7 +22,9 @@
 - [acquisition_io.py](../../src/daily_stock_report/market_data/acquisition_io.py) 只接受本人持有、私有、非 symlink 的檔案；限定明確 HTTPS provider origin，透過 header 傳 key、禁止 redirect，拒絕反射 key 的回應落盤並遮蔽上游錯誤。相關測試本輪通過。
 - CI workflow 只使用 demo，沒有 `secrets.*`、`pull_request_target` 或 artifact upload；`contents: read`、完整 SHA pin 與 `persist-credentials: false` 是已有保護。GitHub API 亦確認預設 token 為 read、不能批准 PR。
 
-## 需處理的問題（尚未修復）
+## 查核基準上的問題（尚待遠端驗收）
+
+收尾時另一工作階段已在工作樹修改 workflow 與 `tests/test_ci_smoke_setup.py`，內容包含移動暫存路徑設定；本次未納入或提交該修復，也未驗收其遠端結果。以下是 `7622c14` 程式／原 workflow 的稽核發現。
 
 | 優先順序 | 發現／證據 | 影響及建議 |
 | --- | --- | --- |

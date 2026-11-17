@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17`：已修復 `.github/workflows/checks.yml` 在 `jobs.quality.env` 誤用 `runner.temp` 導致的 0 秒 `Failure` 並補上 [test_ci_smoke_setup.py](../tests/test_ci_smoke_setup.py) 檢核（全套 **2,383 Python＋33 JS＋41 HTTP checks** 通過後推上 `origin/main` 實測 CI/CD）；平行 [CI/CD 與金鑰稽核](security/cicd-key-audit-2026-11-17.md) 確認現用行情 key 於所掃 Git 歷史零命中，仍保留改密刪 bootstrap 變數、Docker 鎖檔與代理隔離等後續補強項。TW `2,723`／US `12,197` 檔仍為 `blocked_incomplete` 樣本排名口徑。詳細對話見 [conversation-log.md](conversation-log.md)。
+最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17`：commit `b4ff49a` 已實證通過 GitHub Actions `checks.yml` 並經 Wait for CI 自動部署至 Railway **`92788872` `[SUCCESS]`**（全套 **2,383 Python＋33 JS＋41 HTTP checks**）；目前正針對使用者回報手機看盤「換股誤觸下方、滑動卡頓、篩選條件無法儲存」提出改版方案待拍板後動工。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、改密刪 bootstrap 變數、每日排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 

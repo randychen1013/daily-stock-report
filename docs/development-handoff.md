@@ -1,19 +1,27 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T10:52+08:00`
+- **Last Agent**: `Antigravity`（確認 `b4ff49a` CI/CD 綠燈自動部署 `92788872` `SUCCESS` ＋ 手機看盤 UX 卡頓誤觸與篩選儲存方案評估，未改程式）
+- **Branch / Latest Commit**: `main`（領先 `origin/main` 含 `0fcf982`＋本輪紀錄；未推送以免純文件重啟線上容器）
+- **Completed in Latest Phase（CI/CD 實機全通驗收 ＋ 手機 UI/儲存條件評估）**：
+  - **CI/CD 全自動打通實證**：Railway `list-deployments` 確認 commit `b4ff49a` 已自行通過 GitHub Actions `Checks` 並經 Wait for CI 自動完成部署 **`92788872-eb16-47ba-9d02-762f8c081395`** `[SUCCESS]`。
+  - **手機 UX 三大痛點根因定位與方案提出（待使用者確認方案後動手）**：
+    1. [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs#L133) 對兩張 Canvas 綁 `pointerdown => activate(p)`，手機捲頁碰到底下 K 線即誤切去編輯 `lower`。
+    2. [chart-renderer.mjs](../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs#L374-L391) 缺 `touch-action: pan-y` 且觸控搶 capture 重繪 2x Canvas、`renderList()` 重建 DOM、上下檔按鈕置於頁底導致很卡。
+    3. `/screener/` 篩選只在 JS 記憶體未持久；提出「移除碰圖切換＋預設鎖定下方基準＋就近上下檔快速列＋`touch-action: pan-y`」與「瀏覽器即時記憶 ＋ 後端帳號私有篩選組合（可設預設、手機電腦同步）」雙層方案待拍板。
+- **Verified Checks / Live Cloud**：
+  - Railway `list-deployments`：`92788872` `[SUCCESS]`（`b4ff49a`）；本輪純評估文件未重跑全套測試（程式基準仍 `b4ff49a` 之 **2,383 Python＋33 JS＋41 HTTP checks**）；編輯後執行 `git diff --check`。
+- **Next / Constraints**：
+  - 待使用者回覆確認手機看盤 UX＋儲存篩選組合改版方向後，先補規格與 TDD 測試再實作。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 補強項、本人改密刪 bootstrap 變數、台北排程首跑與正式全市場 PR 缺口待辦維持不變。
+  - 工作樹另有未納入本次提交之 `docs/security/cicd-key-audit-2026-11-17.md` 修改，務必保留；不可多代理同編或併發資料下載。
+
+---
+
+### 2026-11-17 10:43 兩低點參數放寬問答（`Codex`，`0fcf982`）
+
 - **Updated at**: `2026-11-17T10:43+08:00`
 - **Last Agent**: `Codex`
-- **Branch / Latest Commit**: `main`／`b4ff49a`（本輪接力補記提交見最新 Git log；問答反例已隨平行階段 `3af304c` 收錄）
-- **Completed（確認兩低點調參可能使符合檔數減少）**：
-  - 回覆「但放寬至少不會變少對吧」：目前不保證。用完整合成資料實際呼叫現有核心，固定基準100→90；擴窗±3→±5、左右2→1都可讓個股原50→55通過，重選第二低點45後變不符。詳細問答見 [conversation-log.md](conversation-log.md)。
-  - 先前「較寬鬆」僅指低點定義或時間容許，不表示結果只增不減。若要保證保留原結果，需另行定義規則與驗收；使用者尚未要求改算法，未改spec、程式、網站參數或雲端。
-- **Local / Concurrency**：
-  - 無行情API下載、`data/local/`讀寫、SQLite／XLSX重建或刪除，保留既有資料勿重抓。等待其他階段提交 `3af304c`／`b4ff49a` 後才補本交接；本輪未碰觸仍有修改的安全稽核報告，未自行推送或部署。
-- **Verified Checks**：
-  - 文件定稿前 `.venv/bin/python /private/tmp/check_swing_relaxation.py`：擴窗與減少左右根數兩反例assert通過；兩者皆 `status=complete`／`benchmark_state=pass`，結果 `((50.0, 55.0), True) -> ((50.0, 45.0), False)`。
-  - 最終文件編輯後 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 通過，並檢閱同兩檔diff。未重跑全套Python／JS／HTTP／build／瀏覽器／雲端驗證；其他階段 `b4ff49a` 的檢查數據見下方，非本輪實測。
-- **Next / Constraints**：
-  - 兩低點目前僅問答，沒有已定案新實作。CI修復已由另一階段推送，遠端綠燈／Railway自動部署、安全收尾、每日排程與正式全市場PR資料仍依下方交接續驗；本輪不另改動。
-  - 不可多代理同編工作樹或併發Fugle／Massive下載／快取寫入；本輪子代理僅唯讀。
+- **Completed**: 實測 `compare_swing_lows` 反例證明放寬左右根數或配對窗口並不保證符合檔數只增不減（兩組反例 assert 通過，詳細見 [conversation-log.md](conversation-log.md)）。
 
 ---
 
