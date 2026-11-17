@@ -1,5 +1,19 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-18T00:20+08:00`
+- **Last Agent**: `Codex`（完成0050與全市場本機／Railway唯讀稽核；確認重大ETF漏載，尚未修復）
+- **Branch / Latest Commit**: `main`；稽核／規格commit **7877ede**，本輪補充證據與relay文件commit見git log -1；正式程式仍 **aa04479**／Railway629bdf3c。沒有push、部署或待審027變更。
+- **Critical Finding**: 本機0050 **336根**（TW11/16），雲端只有 **11/16、11/17兩根**。全部364TW ETF共 **107,434根**既有歷史未載入：360檔只剩1～2根，另00625K/00707R/00870B/00986B整檔不見。**先前ready／published_local驗的是可讀與發布狀態，不能當ETF歷史完整；歷史尚未恢復。**
+- **Root / Existing Recovery Evidence**: config/current錯選daily-sources/TW-EXTRAS-2026-11-16（746prices檔、無0050），是discovery舊bug只抓373興櫃的產物。cloud seed僅按名稱挑最新、fast daily沿用、single extras resolver不合併舊歷史；first_bar又被推成listed_on使缺335日錯報0。已唯讀重現。雲端舊tw-extras-20261113-v1仍在，0050兩chunk243＋92根payloadSHA與本機一致，可先驗證再復用，勿重抓。
+- **Full Audit / Files**: [資料報告](data-quality/2026-11-18-market-data-audit.md)；requirements／026 spec/plan/tasks對齊，T013完成，T014修復／T015防復發未做。兩邊各14921標的、SQLite quick_check ok，無invalid OHLCV/重複日期/orphans/close錯配。TW其他2360檔共同期OHLCV相同；US12178相同、19修訂（EP恢復＋18同根數價量待認證），無同類批量退縮。TW407檔基底尚有未解釋缺日，UScloud1010待分類；CMS/PCG身分衝突、SVA無有效價、TW6898/6938上市日隔離仍未解。
+- **Data / Security**: 本機與雲端data/local來源／pointer／bundle均未寫、未建包／取行情／通知，會員DB未讀。雲端現有bundle仍TW17/US16但ETF不完整，本機仍TW16/US13，勿刪。三次診斷SSH公鑰皆finally撤銷true、key目錄清除，無agent/worker；request_url在稽核副本全redacted，不輸出憑證。全量逐檔證據在/private/tmp/daily-stock-database-audit-20261117；33檔ZIP /private/tmp/daily-stock-market-data-audit-20261118.zip（9,483,388bytes），不是異機備份。
+- **Verification**: `python3 /private/tmp/daily_stock_database_audit.py local`、同檔`cloud`／`cloud --sources`／`cloud --inventory`；`PYTHONPATH=src .venv/bin/python /private/tmp/daily_stock_source_quality_audit.py data/local /private/tmp/daily_stock_source_quality_audit_local.json`；`python3 /private/tmp/daily_stock_compare_digest.py`；`python3 /private/tmp/package_daily_stock_audit.py`皆exit0。額外assert364／107434／0050缺335、TW2360/US12178 strict hash，ZIP33entries CRC與manifest各SHA全過。最後文件後git diff --check與diff檢閱；無程式改動，未重跑app Python/JS/HTTP/browser，2471/37基線維持；沒有驗次輪08:30。
+- **Next / Constraints**: T014先在daily lock內備份指標／bundle，驗舊extras覆蓋全targets→沿用TW17/US16離線重建，驗364ETF與0050應337根，再原子發布；不要為錯pointer重抓。T015需target/history preflight、真上市日與逐檔共同期歷史回退保護，先寫失敗fixture。未解釋停牌／身份／metadata缺口另分級，不造資料。正式重構仍須具體批准；禁止同編工作樹與競爭行情workers。精確額度未知，本輪已完成使用者要求的全庫稽核。
+
+---
+
+### 2026-11-17 22:35 程式預防修補部署驗收快照（ETF缺口後由上方稽核更新）
+
 - **Updated at**: `2026-11-17T22:35+08:00`
 - **Last Agent**: `Codex`（使用者要求的程式預防修補已部署與線上驗收）
 - **Branch / Latest Commit**: `main`；正式code **aa04479**（fix merge0146e0d＋EOF空白修正），本輪結果文件commit見git log -1，純文件保留本機避免另觸發部署。程式fix分支已FF main；待審027/48ac4ec完全未動。

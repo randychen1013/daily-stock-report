@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-11-18T00:20+08:00（Asia/Taipei）｜Agent：`Codex`｜0050與全市場資料庫唯讀稽核，確認364ETF雲端歷史漏載
+
+- **使用者原文**：「為什麼0050資料有缺 本機跟部署railway 狀況似乎不一樣 幫我做整個資料庫幫我檢查 還有其他資料有缺嗎」。可選釐清回覆：「只有近期的k線跟成交量」。本輪對行情資料庫全量稽核，沒有讀會員／密碼／session資料，也沒有把檢查當成已修復。
+- **Startup／分工**：先讀main status/log5與兩份接力文件；起點9d3e6db、main ahead1。三個唯讀子代理分別驗本機全bundle、0050/source/code因果、基底source quality；root用同一stdlib auditor在SQLite mode=ro/query_only比較Railway，沒有併發行情worker／下載。精確共享額度未知，採有界只讀＋可恢復JSONL／ZIP證據。
+- **已確證差異**：local TW11/16／US11/13，cloud TW11/17／US11/16，兩邊各14921標的。0050 local336根／cloud2根（11/16、11/17）；2025-07-01～2026-11-13共335根未被載入。全部364TW ETF舊歷史107434根未載入：360檔只剩1～2根、4檔00625K／00707R／00870B／00986B完全不見。精確總表對帳848924−107434＋2656=744146；未使用推定上市日排除既有歷史。
+- **根因證據**：cloud config/current tw_extras_dir都選daily-sources/TW-EXTRAS-2026-11-16，746pricefiles且無0050；同名本機舊manifest只373興櫃，是8bfca3d修ETFdiscovery前生成。seed只按名稱選最新、resolver只讀一份extras、fast日批不補歷史；loader把首根11/16推listed_on，造成缺335日仍報missing0。現有loader＋壞cache＋兩日overlay已唯讀重現。privacy readiness與發布日期保護沒有歷史回退檢查；前輪ready／published_local並非ETF完整驗收，這次修正接力狀態。
+- **可恢復資料仍在**：cloud舊tw-extras-20261113-v1有0050的243＋92根，payloadSHA與local完全吻合；wrapper因URL/time metadata不同hash不同。未為診斷抓行情或修改來源／pointer／SQLite/XLSX，不能宣稱已恢復。TW17／US16新raw與舊完整歷史均需保留。
+- **其餘全庫結果**：quick_check兩邊ok、無duplicate/unordered/off-calendar/invalid OHLCV/orphan/latest-close mismatch。TW其餘2360檔共同期OHLCV完全相同。US12178相同、19不同（EP恢復313共同歷史＋18檔同根數價量修訂待認證）；rolling8/18移除影響9499檔各1根，未見同類批量縮減。cloud全空TW6898/6938、USCMS/PCG/SVA；前二上市日證據隔離、CMS/PCG身分衝突、SVA無有效原始價。基底未解釋TW6772筆／407檔（另659官方停牌），US74710筆／1010檔仍需分類，不能一概稱下載失敗。cloud8個個股metadata未抓、正式PR仍blocked；細節在報告及全量逐檔清單。
+- **安全／工具**：以短期SSH公鑰三次連線（bundle、sourcequality、快取inventory），每次finally API撤銷true、本機key自動清除，無SSH agent／worker。只讀市場資料；quality副本5995／5992個request_url全部redacted並private化，不輸出secret、不保存帳號內容。暫存來源URL遮除不改data/local原證據。
+- **產物／規格／Git**：[完整報告](data-quality/2026-11-18-market-data-audit.md)，requirements與026 spec/plan/tasks同步；T013稽核完成，T014既有cache離線修復、T015target/history／listing／publish guard待辦，未寫可執行程式。結果commit7877ede，補充同輪source數字與本次relay另commit，main保留本機，不為文件push部署。全量33檔ZIP /private/tmp/daily-stock-market-data-audit-20261118.zip（9483388bytes）及364ETF Markdown／缺日JSONL在temp供使用者開啟，不是Git或異機備份。
+- **驗證／界線／下一步**：local/cloud相同audit、兩市場既有source loader、三次cloud probe、strict common-window digest、ZIP package皆exit0；額外assert364／107434／335缺日／2360及12178一致、ZIP CRC／各manifest SHA與33無重複entries全過。最後文件後diff-check與diff檢閱；應用程式未改，未重跑Python/JS/HTTP／browser，既有2471／37基線維持。外部官方逐筆原因、18US價量修訂、cloudsector引用與次輪08:30未全認證。修復應持daily lock驗舊extras全target覆蓋、備份再離線建包，驗0050應337根及364ETF恢復後才發布；不要重抓、別造上市日或補前值。待審027不動，正式重構需另具體同意。
+
+---
+
 ## 2026-11-17T22:35+08:00（Asia/Taipei）｜Agent：`Codex`｜預防修補已部署，線上準備／排程與版本驗收
 
 - **沿用使用者指示**：「還要幫我改程式 針對這種情況」／「繼續做」。本輪完成前輪預防程式的Git整合、CI/CD與production開機驗收，沒有新增重構、帳號或行情取得範圍。
