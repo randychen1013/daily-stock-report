@@ -1,5 +1,24 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T10:35+08:00`
+- **Last Agent**: `Codex`
+- **Branch / Latest Commit**: `main`／`befdecb`（本輪問答文件提交見最新 Git log；最新程式仍 `7622c14`）
+- **Completed（兩低點如何放寬之問答）**：
+  - 說明可先試左1／右1／±3，放寬單一低點判定、完整窗口等待由5降為4交易日；若±5／右1則等6交易日。最低優先重新選點使最終檔數不保證增加；嚴格破低／墊高仍固定，持平不算。未套用設定或改算法，詳見 [conversation-log.md](conversation-log.md) 最新 entry。
+  - 僅修改本輪兩份接力文件；Antigravity 原有 CI 問答已先提交 `befdecb`，未混入或覆寫其未提交工作。沒有新需求或應用程式變更。
+- **Untracked `data/local/`**：沒有讀寫快取、API下載、SQLite／XLSX重建或刪除；保留全部既有資料，不重抓。前輪TW `2,723`／US `12,197` 檔與 `blocked_incomplete` 樣本排名口徑未重新實測。
+- **Verified Checks（最終文件編輯後）**：
+  - `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 通過；`git diff -- docs/conversation-log.md docs/development-handoff.md` 已檢閱。
+  - 純問答文件，未執行Python／JS／HTTP／build／瀏覽器或雲端驗證；上一輪程式基準仍為 `7622c14` 的 `2,382` Python＋`33` JS＋`41` HTTP checks。
+- **Next / Constraints**：
+  - CI `checks.yml` 連續失敗：Antigravity 已請使用者提供最新 `quality` job 紅色錯誤段落，待依實際錯誤修復再推送，避免重複失敗通知；本輪不推送或部署。
+  - Railway 每日排程首跑／正式全市場PR資料缺口與安全收尾沿用前輪待辦；本輪未改雲端環境。
+  - 不可多代理同編同一工作樹，或併發Fugle／Massive下載及修改同一快取；子代理僅唯讀。
+
+---
+
+### 2026-11-17 10:34 GitHub checks 失敗通知確認（Antigravity 前版快照）
+
 - **Updated at**: `2026-11-17T10:34+08:00`
 - **Last Agent**: `Antigravity`（確認使用者 GitHub Inbox 截圖之 `checks.yml` 連續失敗通知；詳細問答見 [conversation-log.md](conversation-log.md)）
 - **Branch / Latest Commit**: `main`（本機領先 `origin/main`，含 `152183e` `Codex` 兩低點參數解釋＋本輪交接紀錄；為免在修通前重複寄失敗信，本輪暫不推送，待確認 CI 錯誤後一併修復推送）
