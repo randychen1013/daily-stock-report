@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-17 13:37–13:39（Asia/Taipei）｜Agent：`Codex`｜多人同時使用問答
+
+- **使用者原文**：「可以多個人同時用嗎」。
+- **回答／既有設計**：技術上支援多個帳號與各裝置獨立 session，沒有單帳號只能登入一處的程式限制。建議每人各自帳號；自選清單與雲端篩選組合以 owner 隔離。共用同帳號會共用及修改同一份雲端資料；舊 Strategy 成員設定仍是會員可讀、僅本人可改，不能泛稱所有資料私有。同瀏覽器 localStorage 草稿目前未按帳號分開，不適合作為跨會員隔離保證。
+- **與前輪 403 的關係**：不同裝置 cookie 獨立，另一裝置登入不會直接旋轉本裝置 CSRF cookie；同瀏覽器多分頁共用 cookie，重新登入可使其他舊表單失效（以 Django 官方 https://docs.djangoproject.com/en/5.2/ref/csrf/ 核對），仍不能將本次手機 403 斷言為多人登入造成。
+- **實測**：`.venv/bin/python /private/tmp/daily_stock_multiuser_check.py` 在測試 settings、記憶體 SQLite 與合成帳號上通過三項 assert 組：兩帳號三獨立 client 均持續登入；同帳號第二 client 登入後，第一 client 原有 CSRF token 仍可 POST 建立自選清單；另一帳號清單回應依 owner 分開。只驗證 session／CSRF 與基本清單隔離，非真正同時負載測試、非正式雲端建帳或實機驗收。
+- **界線**：需求原本以本人與朋友約 5–10 人為目標，並非已量測的同時容量。尚未壓測，無法承諾精確人數；目前私人研究行情向多名使用者提供的資料授權也仍未核實，不把技術可行當作授權已齊備。此輪問答不代表要求建帳、開放分享、重構或部署，不修改規格／應用程式。
+- **資源／Git**：有界唯讀核對與隔離測試，無精確共享額度資訊。唯讀子代理確認 session、owner 與草稿邊界；最後兩份文件編輯後執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 及差異檢閱，未跑全套、localhost 或雲端負載測試。起點 `main`／`ab56393`；僅提交兩份問答／交接文件，不 push／部署／改正式帳號／改 `data/local/` 或下載行情。重構事前同意規則與待審分支保持不變。
+
+---
+
 ## 2026-11-17T13:35+08:00（Asia/Taipei）｜Agent：`Codex`｜重構前必須先徵得同意
 
 - **使用者原文**：「正式重構前要問我」。

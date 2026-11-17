@@ -1,5 +1,20 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T13:39+08:00`
+- **Last Agent**: `Codex`（多人同時使用問答；僅隔離測試與文件）
+- **Branch / Latest Commit**: `main`｜起點 `ab56393`，本輪提交見 `git log -1`。功能基線仍 `483c689`，未改碼／push／部署。
+- **Completed / Key Files**：於 `docs/conversation-log.md` 記錄多人 session 與資料邊界。技術支援多人各自帳號／獨立裝置，同帳號另一裝置登入不踢掉舊 session，舊 CSRF token 在原裝置仍可寫入。自選清單／雲端篩選組合按 owner 分開，共用帳號則共用資料；舊 Strategy 仍會員可讀、本人可改；同瀏覽器 localStorage 草稿未按帳號分開。
+- **Untracked data/local state**：無行情讀寫、下載、SQLite/XLSX 重建或正式帳號／key／雲端設定變更。測試只用記憶體 SQLite 與合成帳號；保留既有快取，勿刪或重抓。
+- **Verification**：`.venv/bin/python /private/tmp/daily_stock_multiuser_check.py` 三組 assert 通過：兩帳號三獨立 client 持續登入、第二 client 同帳號登入後第一 client 原 CSRF token 可建清單、不同帳號清單按 owner 區分。為循序隔離功能測試，不能冒充同時負載測試或線上實機驗收。最後文件編輯後執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 及差異檢閱；未重跑全套／localhost／正式雲端負載測試。
+- **Next / Constraints**：
+  - 多人技術能力與行情使用授權分開；原需求 5–10 人是目標、非實測容量，對多人提供私人研究行情的授權仍未核實。本輪未授權建帳／開放分享。前輪手機登入 CSRF 403 原因尚未精確定位，不能歸因於多人使用；若新開登入頁仍失敗，後續補安全原因分類日誌。
+  - **正式重構必須先取得本人明確同意**，範圍／前後差別／風險／驗收需先提出。既有 `7f4763d`／`48ac4ec` 保留獨立分支待審，未批准前不得繼續改碼、整合 main、合併或部署。
+  - 前輪 `15:30 Asia/Taipei` 雲端排程首跑、正式全市場 PR 缺口、安全稽核補強仍待辦；不可同編工作樹或併發行情下載。
+
+---
+
+### 2026-11-17 13:35 重構事前同意規則快照
+
 - **Updated at**: `2026-11-17T13:35+08:00`
 - **Last Agent**: `Codex`（記錄使用者要求「正式重構前要問我」；只有文件更新，停止進一步重構）
 - **Branch / Latest Commit**: `main`，本輪起始`c930723`；文件提交見`git log -1`。重構成果仍在獨立工作樹`/private/tmp/daily-stock-refactor-20261117`（程式基線`48ac4ec`）。
