@@ -71,10 +71,14 @@ CLOUD_BOOTSTRAP_PASSWORD=<僅限一次性暫時強密碼；建好帳號改密後
 
 `load_private()` 同時要求 regular file、無 symlink、私人權限及 **檔案 UID 等於實際執行 UID**。`0600` 本身不足以證明可讀；例如 Mac UID 501 的檔案原封搬到 UID 0 的容器，會立即遭拒。首次解壓應在容器執行身分下進行、不保留原機 owner（GNU tar 可用 `--no-same-owner`），保留目錄 `0700`／檔案 `0600`。既有磁碟修復須先排除執行中的 downloader、持有 daily lock、驗證精準路徑範圍及拒絕 symlink/hardlink，再只對專案匯入的憑證／來源樹對齊 runtime UID/GID；不可為了通過檢查而放寬 private loader，也不要遞迴修改包含會員 DB／Django secret 的整個 `/data/local/web`。
 
-US `metadata-source.json` 是另一個需人工核對的內部指標：其 `directory` 必須指向雲端已存在、`as_of` 相符的原始公司 metadata 來源。`daily-update.json`／`current-sources.json` 的開機修正**不會自動修復這個指標**。若雲端缺原目錄，可從本機既有證據補上 `details-*.json`／absence、`tickers-*.json`、`identity.json`、`metadata-identity.json`、`metadata-manifest.json`、`ticker-types.json`，保留原始 bytes／日期／hash，再精準重定位指標；metadata 專用目錄無需複製 `day-*.json` 行情或冒充完整行情快取。
+US `metadata-source.json` 的 `directory` 必須指向雲端已存在、`as_of` 相符的原始公司 metadata 來源。準備階段只會在雲端同名來源的 schema／日期相符時重定位 Mac 指標；缺少證據會以 `metadata_source_missing` 阻擋。若雲端缺原目錄，可從本機既有證據補上 `details-*.json`／absence、`tickers-*.json`、`identity.json`、`metadata-identity.json`、`metadata-manifest.json`、`ticker-types.json`，保留原始 bytes／日期／hash；程式不會自行重建缺失證據或重抓整批歷史行情。
 
 修復範圍也須納入程式會隱式搜尋的 companion 目錄。`resolve_us_etf_metadata_dirs()` 會同時返回 explicit 目錄及 US 來源上一層／上兩層的 `us-etf-metadata`，不能只驗 config 列出的 `us_etf_dir`；建置會逐一讀它們的 ticker 清單。應核對 config 和 `current-sources.json` 兩組有效來源的全部 resolver 結果，以及 `metadata-source.json` 指標目標。
 
-修復後先用現有 private loader 驗證憑證與來源 identity／plan、所有 companion ticker 清單，並確認 `_tw_base_prices_complete(...)` 為 True，避免誤觸大量 Fugle 歷史重抓。再啟動單一 `web_only` updater，驗收到 `status=complete`、`stage=finished`、`website.status=published_local` 且網站 bundle 的 TW／US 日期正確。若 acquisition 已成功而後續建置失敗，保留 current-sources 與新快取，用 `--no-refresh` 只重建／發布。`--preflight ready` 目前只證明檔案／目錄存在，不涵蓋上述 ownership／JSON／來源依賴檢查；本段是操作與驗收規則，未新增開機自動修復功能。
+程式現在會在開機與每次排程前，先執行持 daily lock 的 `--prepare-cloud-inputs`，再執行只讀 `--preflight`；正式 updater 也會在下載前持鎖檢查。自動修復必須有與 state/sync/output 相符的 `cloud_import_root`，只涵蓋已知來源／憑證／實際 resolver companions；先完整驗證範圍，再以 no-follow fd 對齊 owner 與600/700。連結、特殊檔案、廣泛父根、會員資料或越界路徑一律拒絕；缺少權限回 `owner_repair_denied`，不放寬安全檢查。`--preflight` 本身不修檔、不下載，回固定 `issue_codes` 和資料角色；離線模式不驗 provider key，valid欄位為null。一般本機官方事件JSON/HTML維持既有公開regular-file讀取規則，cloud import才整樹收緊。
+
+先前手動匯入修復額外核對 `_tw_base_prices_complete(...)` 的歷史基底完整性，與一般 preflight 的檔案／JSON／identity／locator檢查分開，後者不是完整原始行情 checksum 認證。更新成功仍須看到 `complete/finished/published_local` 與正確市場日期。若 acquisition 已成功而後續建置失敗，保留 current-sources 與新快取，用 `--no-refresh` 只重建／發布。已有工作持鎖時回 `skipped/already_running`、不覆寫該工作的status，也不另開下載。
+
+Railway 日誌用 **`@schema:cloud-scheduler-v1`** 篩選：`waiting` 帶台北時間 `next_run`，`preparing/ready` 會記安全修復數量，`blocked/preflight_failed` 帶固定問題code／role，`starting/finished/skipped` 表示每次排程結果。單輪同步設定、子程序或preflight失敗後會繼續等待下一時點；開機準備失敗不關掉舊網站。子程序stdout限256KiB、stderr不轉印；準備／preflight限90秒，真正行情更新沒有這個短timeout。一般執行詳細狀態仍存於 `outputs/daily-update-status.json`。
 
 美股若發現新的拆併股事件，原更新器可能重新取得 314 日還原價，以維持歷史調整一致；免費 Massive client 的 12.5 秒節流使這種校對可超過一小時。這與沒有拆併股時的日常增量不同，不可為縮短執行時間跳過調整驗證。舊版原始證據與已發布網站在新結果完成前保留。

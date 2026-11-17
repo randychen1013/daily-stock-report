@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T21:58+08:00`
+- **Last Agent**: `Codex`（已獲准改程式，預防匯入/metadata/排程問題；本機檢查完成，準備CI/CD）
+- **Branch / Latest Commit**: `fix/cloud-import-readiness`，已FF整合runner9b68d5d、待完成scheduler46840c2的merge；本輪完成commit見git log。線上目前仍4debd9dd/c930723，尚未換新程式；待審027不動。
+- **Completed / Files**: 新daily_inputs.py：只讀inspect、明確cloud root且caller持daily lock的受限repair，先驗全scope/依賴再改owner/modes，no-follow fd、拒symlink/hardlink/特殊檔案/reserved/越界；同schema/date既有metadata才可改locator、缺來源不下載。daily_update增加prepare CLI/stage、安全reason與busy skip不覆status。cloud_runtime marker升級、保留讀取失敗的current pointer、保留symlink可見性。cloud_entrypoint增加startup/slot preparation、固定code/role/status日誌、單輪失敗隔離、bounded stdout與timeout。spec/plan/tasks/requirements/cloud guide同步。
+- **Verification**: 最後程式修改後 `sh scripts/check.sh` **2471 Python＋Django/migration checks＋37 JS＋uv build全過**；43 HTTP以獨立tmp/8772通過（其後只補scheduler log投影，不改HTTP routes）；本機真cache只讀inspect ready=true、0.818sec。TDD含18初始紅燈、fd mode race/public event相容紅→綠、mock foreign UID/非root、隱式來源/metadata、busy lock不改status、失敗不抓價且保舊bundle、offline無網路、子程序secret/超量/timeout/錯誤後繼續。最後文件編輯後git diff --check與差異檢閱；正式新版本CI/deploy/startup/live尚未驗。
+- **Data / Security**: 本機data/local只讀、沒有改cache/SQLite/XLSX；雲端18:23的TW17/US16 raw與bundle保留，無下載或worker。無新key/帳號/雲端設定改動。測試只用合成資料與隔離tmp。module保留一般本機public事件reader相容，沒有放寬原private loader。
+- **Next / Constraints**: 提交已驗證合併→FF main→push既有origin→核對CI、Railway新revision與cloud-scheduler-v1 startup ready/waiting，確認無開機下載且health200；將T012與本置頂/會話/status更新後commit。不要部署或合併待審重構027；不可同編工作樹／併發取行情。新程式不補造缺metadata、不會在startup重抓已收盤行情；下個slot實際完成仍需獨立觀察。
+
+---
+
+### 2026-11-17 18:26 手動資料修復與補跑驗收快照
+
 - **Updated at**: `2026-11-17T18:26+08:00`
 - **Last Agent**: `Codex`（owner／metadata／隱式ETF companion修復與新行情發布完成）
 - **Branch / Latest Commit**: `main`；階段起點 `990e37c`，本輪文件提交見 `git log -1`。應用程式與線上部署未改（功能483c689，部署4debd9dd/c930723），待審重構未動。

@@ -9,5 +9,8 @@
 - [ ] T007 Verify Gmail delivery using configured credentials/connected authorized account; enable a verified recurring task.
 - [ ] T008 Verify configured LINE/Notion destinations and remote/mobile access, or record the precise external setup still required.
 - [x] T009 Commit verified increments, merge accepted work to main, and record runnable commands and outstanding dependencies.
+- [x] T010 Implement cloud-only scoped import preparation and read-only input inspection before downloads, including current sources, prior metadata and implicit companions.
+- [x] T011 Verify ownership/mode repair, missing/invalid input isolation, filesystem and privacy boundaries, offline reuse, busy skip and scheduler recovery with synthetic regression tests.
+- [ ] T012 Deploy the verified prevention revision and confirm startup readiness/schedule logs without market downloads; record production revision and remaining next-slot verification.
 
 No task is complete merely because an agent reports code written. Runtime and external setup statuses will be recorded in validation.md.

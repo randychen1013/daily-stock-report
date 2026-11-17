@@ -2,6 +2,8 @@
 
 `2026-11-17` 最新操作規則：**正式重構前必須先說明方案並取得使用者明確同意**。既有重構分支（程式基線 `48ac4ec`）保留待審，未合主線/推送/部署；以下完成與測試紀錄不代表重構已獲批准，詳見最新交接。
 
+**2026-11-17 21:58+08 程式預防修補**：使用者另行要求改程式；cloud-only受限owner/權限修復、metadata/implicit companion檢查、readonly preflight、安全busy skip與可追蹤且單輪錯誤不中斷的scheduler已整合於fix/cloud-import-readiness。本機 **2471 Python＋37 JS＋Django/migration/build**通過、隔離HTTP43通過；正準備正式CI/CD與startup readiness驗收。未改篩選規則／排程時間／待審重構。下方18:26紀錄為先前手動雲端資料修復基線。
+
 最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。**`2026-11-17 18:26+08`：雲端匯入owner／US12 metadata依賴與指標／隱式ETF companion修復完成；完整取得新行情後離線建包，於18:23:22 `complete/finished/published_local`。已實測active bundle及overview：台股11/17、2719檔；美股11/16、12201檔；public HTTPS healthz200。** 17:30排程有觸發、因既有daily lock未開第二個下載；次日08:30完整自動成功仍待觀察。所有worker/watcher已結束、短期key已撤銷，無暫停部署需要。部署 `4debd9dd`（`c930723`）與app／安全loader均未改。
 
 程式功能基線 commit `483c689`（接續 `2acd8a4`）已完成台美股跨市場共用篩選條件／草稿（`ScreenerPreset.market` 支援 `ALL` 與遷移 `0007_alter_screenerpreset_market`）、看盤窄版左軸與圖內量能標示，以及三段式標籤／族群藥丸密度切換（`收起`／`重點`／`全開`），既有驗證 **2,390 Python＋37 JS＋43 HTTP checks** 與 GitHub Actions／Railway 自動部署紀錄維持，本輪未重跑。新bundle已為TW11/17／US11/16。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、下一輪完整自動完成觀察，以及正式全市場 PR（最新TW `2,719`／US `12,201`，仍 `blocked_incomplete`／樣本、非完整市場認證）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。

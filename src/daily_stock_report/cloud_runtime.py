@@ -108,7 +108,8 @@ def _discover_seed_sources(local_root: Path) -> dict[str, str]:
             latest_fast = tw_fast_dirs[-1]
             candidates["tw_source_dir"] = latest_fast / "source"
             candidates["tw_daily_dir"] = latest_fast / "daily"
-    return {key: str(path.resolve()) for key, path in candidates.items()}
+    # Keep imported aliases visible to readiness checks instead of resolving them away.
+    return {key: str(path.absolute()) for key, path in candidates.items()}
 
 
 def write_cloud_daily_config(
@@ -129,6 +130,7 @@ def write_cloud_daily_config(
         "prune_old_run_bundles": True,
         "refresh_adjusted_history": False,
         "market_data_credentials": str(Path(layout["creds_dir"]) / "keys.json"),
+        "cloud_import_root": str(lroot),
         "state_dir": layout["state_dir"],
         "sync_root": layout["sync_root"],
         "output_root": layout["outputs_dir"],
@@ -218,7 +220,9 @@ def sync_cloud_daily_config(local_root: str | Path, layout: Mapping[str, str]) -
                 if k in ("tw_source_dir", "tw_prices_dir", "tw_daily_dir", "us_dir", "us_etf_dir", "tw_extras_dir")
             )
         except Exception:
-            stale_pointer = True
+            # Privacy/JSON failures need explicit readiness diagnostics. Do not
+            # erase a current snapshot simply because its imported owner differs.
+            stale_pointer = False
         if stale_pointer:
             pointer.unlink()
 
@@ -244,6 +248,8 @@ def sync_cloud_daily_config(local_root: str | Path, layout: Mapping[str, str]) -
 
     if needs_write:
         write_cloud_daily_config(lroot, layout)
+    elif existing.get("cloud_import_root") != str(lroot):
+        save_private_json(config_path, {**existing, "cloud_import_root": str(lroot)}, replace=True)
     return config_path
 
 

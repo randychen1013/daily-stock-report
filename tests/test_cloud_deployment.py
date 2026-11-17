@@ -294,6 +294,45 @@ def test_sync_cloud_daily_config_discovers_fast_sources_and_heals_stale_paths(tm
     assert not pointer.exists()
 
 
+def test_cloud_sync_preserves_unreadable_current_pointer_and_upgrades_marker(tmp_path, monkeypatch):
+    import daily_stock_report.cloud_runtime as runtime
+    layout = ensure_cloud_layout(tmp_path / 'volume')
+    root = Path(layout['local_root'])
+    sources = {name: str(root / name) for name in ('tw_source_dir', 'tw_prices_dir', 'us_dir')}
+    for value in sources.values():
+        Path(value).mkdir(mode=0o700)
+    config_path = write_cloud_daily_config(root, layout, existing_sources=sources)
+    config = json.loads(config_path.read_text())
+    config.pop('cloud_import_root')
+    config['operator_note'] = 'keep-this-setting'
+    runtime.save_private_json(config_path, config, replace=True)
+    pointer = Path(layout['state_dir']) / 'current-sources.json'
+    runtime.save_private_json(pointer, {'schema': 'daily-current-sources-v1', 'sources': sources})
+    original = pointer.read_bytes()
+    load = runtime.load_private
+    def unreadable(path):
+        if Path(path) == pointer:
+            raise ValueError('Acquisition file is not private')
+        return load(path)
+    monkeypatch.setattr(runtime, 'load_private', unreadable)
+    sync_cloud_daily_config(root, layout)
+    updated = json.loads(config_path.read_text())
+    assert updated['cloud_import_root'] == str(root)
+    assert updated['operator_note'] == 'keep-this-setting' and updated['sources'] == sources
+    assert pointer.read_bytes() == original
+
+
+def test_seed_discovery_does_not_hide_source_symlinks(tmp_path):
+    layout = ensure_cloud_layout(tmp_path / 'volume')
+    root = Path(layout['local_root'])
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    alias = root / 'tw-prices-20261113-v1'
+    alias.symlink_to(outside, target_is_directory=True)
+    path = write_cloud_daily_config(root, layout)
+    assert json.loads(path.read_text())['sources']['tw_prices_dir'] == str(alias)
+
+
 def test_private_cloud_serves_verification_bundle_when_debug_is_false_and_production_stays_disabled(tmp_path):
     from tests.test_screener_web import _write_test_bundle
 

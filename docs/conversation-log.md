@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-11-17T21:58+08:00（Asia/Taipei）｜Agent：`Codex`｜程式預防修補完成本機驗證，準備CI/CD
+
+- **使用者原文**：「還要幫我改程式 針對這種情況」，其後「繼續做」。本輪授權針對匯入owner／metadata locator／缺依賴／排程不可見做程式修補，不是全面重構或待審027分支批准。工具授權／子代理額度曾中斷，隔離工作保留後續整合，未丟棄成果。
+- **程式行為**：新增 `daily_inputs.py` 無網路檢查與caller-locked cloud preparation。先驗cloud schema/root/state/sync/output，再完整收集config/current來源、TW implicit extras/daily、US所有companion與prior metadata；檢查全部範圍後才以no-follow fd修owner／600/700。拒絕symlink/hardlink/FIFO/越界/reserved roots；原始bytes不變，唯一可改的metadata locator只對應既有同schema/日期的雲端來源，future metadata也拒絕；缺證據明確blocked不下載。一般本機公開事件JSON/HTML保留原regular-reader權限規則，其他私人raw與keys不放寬。
+- **更新器／設定**：`daily_update`增加 `--prepare-cloud-inputs`、只讀preflight診斷與下載前preparation階段；cloud layout在任何mkdir/開鎖前驗證。只有EAGAIN/EACCES視為busy，回 `skipped/already_running` exit0，不改active status；未知例外不印原文。`cloud_runtime`產生/升級cloud_import_root而保留既有設定，owner/JSON讀取錯誤不再刪current pointer，也不提前resolve掉source symlink。
+- **排程**：開機只prepare/preflight、不抓行情，每個slot再準備/驗證/更新；固定 `cloud-scheduler-v1` JSON記waiting(next_run台北)、preparing/ready(安全repair counts)、blocked/preflight_failed(code/role)、starting/finished/skipped。單輪例外不終止daemon。stdout最多256KiB、stderr不轉印，準備/preflight90秒，實際長更新無短timeout；complete還須驗finished/published_local/合法TW-US日期，避免矛盾結果誤報成功。
+- **TDD／整合**：helper先18紅→18綠；新增fd權限race與本機public-events相容案例各先紅再綠。子代理各在獨立worktree實作runner/scheduler，整合code commits9b68d5d、550fe86、46840c2，沒有帶入其獨立接力文件或待審重構。實際helper+runner測試涵蓋修復後發布、缺metadata時syncer/builder皆不呼叫且舊bundle保留、離線沿current來源不取行情；mock只模擬foreign UID，不需CI root。安全白名單避免fixture秘密偽裝code/role進入status/log。
+- **最終驗證**：`sh scripts/check.sh`在最後程式修改後通過 **2471 Python＋Django checks＋migration dry-run＋37 JS＋uv build**；隔離HTTP命令 `env STOCK_REPORT_STATE_DIR=/private/tmp/daily-stock-readiness-http-20261117 STOCK_REPORT_SMOKE_PORT=8772 sh scripts/check_web_http.sh` **43 HTTP checks**（後續只補scheduler診斷投影，HTTP routes未改）；本機真實cache只讀inspector `ready=true/issue_codes=[]`，0.818秒、無下載或改檔。最後文件修改後 `git diff --check`與變更檢閱。正式CI／Railway新程式部署與startup readiness尚待本階段後續驗證。
+- **Git／資源／資料**：精確共享額度未知；root在 `fix/cloud-import-readiness`整合，程式/規格/操作文件與relay本輪提交後再FF main、推既有origin觸發既有CI/CD，hash見Git log。未改本機或雲端行情cache/SQLite/XLSX、正式帳號/key；僅只讀本機cache，測試使用synthetic tmp資料，沒有另開Fugle/Massive worker。已修雲端TW17/US16 bundle與所有來源必須保留。待審027分支未碰；部署前後核對版本與基本服務，不把本機測試當線上驗收。
+
+---
+
 ## 2026-11-17T18:26+08:00（Asia/Taipei）｜Agent：`Codex`｜補修隱式ETF目錄，新行情成功發布並驗收
 
 - **沿用使用者授權**：「幫我修改」。持續完成同一修復與驗證，沒有新重構／雲端方案變更授權；應用程式未改。
