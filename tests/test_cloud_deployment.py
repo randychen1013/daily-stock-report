@@ -292,3 +292,77 @@ def test_sync_cloud_daily_config_discovers_fast_sources_and_heals_stale_paths(tm
     assert cfg["sources"]["us_dir"] == str((daily_sources / "US-2026-11-13").resolve())
     assert cfg["sources"]["us_etf_dir"] == str((daily_sources / "US-ETF-2026-11-13").resolve())
     assert not pointer.exists()
+
+
+def test_private_cloud_serves_verification_bundle_when_debug_is_false_and_production_stays_disabled(tmp_path):
+    from tests.test_screener_web import _write_test_bundle
+
+    outputs_dir = (tmp_path / "outputs").resolve()
+    _write_test_bundle(outputs_dir)
+
+    base_clean = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("DJANGO_", "STOCK_REPORT_")) and key != "APP_BUILD_REF"
+    }
+    base_vals = {
+        **production_values(tmp_path),
+        "DJANGO_ALLOWED_HOSTS": "app.example.ts.net",
+        "DJANGO_CSRF_TRUSTED_ORIGINS": "https://app.example.ts.net",
+        "DJANGO_BEHIND_TLS_PROXY": "1",
+        "STOCK_REPORT_PRIVATE_OWNER_USE": "1",
+        "STOCK_REPORT_SOURCE": "verification-daily",
+        "STOCK_REPORT_OUTPUT_DIR": str(outputs_dir),
+    }
+
+    cloud_env = {**base_clean, **base_vals, "DJANGO_SETTINGS_MODULE": "daily_stock_report.webapp.settings.private_cloud"}
+    res = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import django; django.setup(); "
+                "from django.conf import settings as s; "
+                "assert s.DEBUG is False and s.PRIVATE_OWNER_USE is True; "
+                "from daily_stock_report.webapp.chart_source import bundle_mode_enabled; "
+                "assert bundle_mode_enabled() is True, 'bundle_mode_enabled must be True in private_cloud'; "
+                "from django.core.management import call_command; call_command('migrate', verbosity=0); "
+                "from django.contrib.auth import get_user_model; "
+                "u = get_user_model().objects.create_user(username='owner-cloud', password='LongStrongTestPass!99'); "
+                "from django.test import Client; c = Client(); c.force_login(u, backend='django.contrib.auth.backends.ModelBackend'); "
+                "hdrs = {'HTTP_HOST': 'app.example.ts.net', 'HTTP_X_FORWARDED_PROTO': 'https'}; "
+                "r1 = c.get('/screener/?market=TW', **hdrs); assert r1.status_code == 200, r1.status_code; "
+                "r2 = c.get('/screener/data/?market=TW', **hdrs); assert r2.status_code == 200 and len(r2.json()['stocks']) > 0; "
+                "r3 = c.get('/sectors/?market=TW&level=small', **hdrs); assert r3.status_code == 200, r3.status_code; "
+                "r4 = c.get('/charts/TW/?symbol=2330', **hdrs); assert r4.status_code == 200, r4.status_code; "
+                "print('private_cloud_bundle_ok')"
+            ),
+        ],
+        env=cloud_env,
+        capture_output=True,
+        text=True,
+        timeout=25,
+    )
+    assert res.returncode == 0, res.stderr
+
+    # Public production settings must never read verification-daily even when private flags are supplied.
+    prod_env = {**base_clean, **base_vals, "DJANGO_SETTINGS_MODULE": "daily_stock_report.webapp.settings.production"}
+    prod_res = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import django; django.setup(); "
+                "from django.conf import settings as s; "
+                "assert s.STOCK_REPORT_SOURCE == 'demo'; "
+                "from daily_stock_report.webapp.chart_source import bundle_mode_enabled; "
+                "assert bundle_mode_enabled() is False; "
+                "print('prod_locked')"
+            ),
+        ],
+        env=prod_env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert prod_res.returncode == 0, prod_res.stderr

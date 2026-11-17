@@ -39,10 +39,10 @@ class SourceChangedError(ValueError):
 
 
 def bundle_mode_enabled() -> bool:
-    """Only enable SQLite daily-bundle reading in debug/local mode."""
+    """Enable SQLite daily-bundle reading in debug/local mode or private owner cloud."""
     return (
         settings.STOCK_REPORT_SOURCE == "verification-daily"
-        and bool(settings.DEBUG)
+        and (bool(settings.DEBUG) or bool(getattr(settings, "PRIVATE_OWNER_USE", False)))
         and bool(getattr(settings, "STOCK_REPORT_OUTPUT_DIR", None))
     )
 
