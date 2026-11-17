@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
+import json
 import os
 from pathlib import Path
+import selectors
 import socket
 import subprocess
 import sys
@@ -16,6 +19,179 @@ from daily_stock_report.cloud_runtime import (
     resolve_cloud_runtime_env,
     sync_cloud_daily_config,
 )
+from daily_stock_report.market_data.acquisition_io import strict_json
+
+
+MAX_COMMAND_OUTPUT = 256 * 1024
+READINESS_TIMEOUT = 90
+SAFE_ISSUE_CODES = frozenset({
+    "invalid_result", "missing_dependency", "invalid_credentials", "unsafe_path",
+    "owner_mismatch", "invalid_permissions", "invalid_metadata_pointer",
+    "metadata_identity_mismatch", "cloud_source_preparation_failed",
+})
+SAFE_ERROR_CODES = frozenset({
+    "preparation_failed", "acquisition_failed", "build_failed", "website_failed",
+    "notifications_failed", "daily_configuration_or_lock_unavailable",
+})
+SAFE_STAGES = frozenset({"preparation", "acquisition", "build", "website", "notifications", "finished"})
+SAFE_WEBSITE_STATUSES = frozenset({
+    "published_local", "previous_result_retained", "held_older_data", "held_incomplete",
+})
+
+
+class SchedulerCommandError(Exception):
+    """A fixed diagnostic code; child output and exception messages stay private."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+def _scheduler_event(event: str, trigger: str, **fields) -> None:
+    print(json.dumps({"schema": "cloud-scheduler-v1", "event": event,
+                      "trigger": trigger, **fields}), flush=True)
+
+
+def _capture_daily_command(command, env, *, timeout):
+    """Capture bounded stdout, discard stderr, and reap an interrupted child."""
+    process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    output = bytearray()
+    deadline = None if timeout is None else time.monotonic() + timeout
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while selector.get_map():
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0:
+                    raise SchedulerCommandError("command_timeout")
+                for key, _ in selector.select(remaining):
+                    chunk = os.read(key.fd, min(8192, MAX_COMMAND_OUTPUT + 1 - len(output)))
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                        continue
+                    output.extend(chunk)
+                    if len(output) > MAX_COMMAND_OUTPUT:
+                        raise SchedulerCommandError("output_limit")
+        remaining = None if deadline is None else max(0, deadline - time.monotonic())
+        try:
+            code = process.wait(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            raise SchedulerCommandError("command_timeout") from None
+        try:
+            stdout = output.decode("utf-8")
+        except UnicodeDecodeError:
+            raise SchedulerCommandError("invalid_result") from None
+        return subprocess.CompletedProcess(command, code, stdout, "")
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        process.stdout.close()
+
+
+def _result_object(completed, *, schema=None):
+    try:
+        value = strict_json(completed.stdout)
+    except (ValueError, TypeError):
+        raise SchedulerCommandError("invalid_result") from None
+    if not isinstance(value, dict) or schema is not None and value.get("schema") != schema:
+        raise SchedulerCommandError("invalid_result")
+    return value
+
+
+def _safe_issue_codes(result):
+    codes = result.get("issue_codes", [])
+    issues = result.get("issues", [])
+    if not isinstance(codes, list) or not isinstance(issues, list):
+        return ["invalid_result"]
+    values = [code.get("code") if isinstance(code, dict) else code for code in codes]
+    values.extend(issue.get("code") if isinstance(issue, dict) else None for issue in issues)
+    return sorted({value if isinstance(value, str) and value in SAFE_ISSUE_CODES else "invalid_result"
+                   for value in values})
+
+
+def _readiness_result(completed, *, preparation):
+    result = _result_object(completed, schema="daily-update-preparation-v1" if preparation else None)
+    status = result.get("status")
+    if status == "skipped" and preparation and completed.returncode == 0 and result.get("reason_code") == "already_running":
+        return status, result
+    if status not in ("ready", "attention_required") or completed.returncode != (0 if status == "ready" else 1):
+        raise SchedulerCommandError("invalid_result")
+    return status, result
+
+
+def _update_summary(completed):
+    result = _result_object(completed, schema="daily-update-status-v1")
+    status = result.get("status")
+    if status == "skipped" and completed.returncode == 0 and result.get("reason_code") == "already_running":
+        return {"status": status, "reason_code": "already_running"}
+    if status not in ("complete", "failed", "attention_required") or completed.returncode != (0 if status == "complete" else 1):
+        raise SchedulerCommandError("invalid_result")
+    summary = {"status": status}
+    if isinstance(result.get("stage"), str) and result["stage"] in SAFE_STAGES:
+        summary["stage"] = result["stage"]
+    website = result.get("website")
+    if isinstance(website, dict) and isinstance(website.get("status"), str) and website["status"] in SAFE_WEBSITE_STATUSES:
+        summary["website_status"] = website["status"]
+    if isinstance(result.get("error_code"), str) and result["error_code"] in SAFE_ERROR_CODES:
+        summary["error_code"] = result["error_code"]
+    markets = result.get("markets")
+    dates = {}
+    if isinstance(markets, dict):
+        for name in ("TW", "US"):
+            market = markets.get(name)
+            stamp = market.get("as_of") if isinstance(market, dict) else None
+            try:
+                if isinstance(stamp, str) and date.fromisoformat(stamp).isoformat() == stamp:
+                    dates[name] = stamp
+            except ValueError:
+                pass
+    if dates:
+        summary["market_dates"] = dates
+    if status == "complete" and (summary.get("stage") != "finished"
+                                 or summary.get("website_status") != "published_local"
+                                 or set(dates) != {"TW", "US"}):
+        raise SchedulerCommandError("invalid_result")
+    return summary
+
+
+def _scheduler_cycle(python_exe, layout, env, *, trigger, run_update):
+    phase = "configuration"
+    try:
+        config_path = sync_cloud_daily_config(layout["local_root"], layout)
+        command = [python_exe, "-m", "daily_stock_report.daily_update", "--config", str(config_path)]
+        phase = "preparation"
+        _scheduler_event("preparing", trigger)
+        completed = _capture_daily_command([*command, "--prepare-cloud-inputs"], env, timeout=READINESS_TIMEOUT)
+        status, result = _readiness_result(completed, preparation=True)
+        if status == "skipped":
+            _scheduler_event("skipped", trigger, phase=phase, reason_code="already_running")
+            return
+        if status != "ready":
+            _scheduler_event("blocked", trigger, phase=phase, reason_code="inputs_not_ready",
+                             issue_codes=_safe_issue_codes(result))
+            return
+        _scheduler_event("ready", trigger, phase=phase)
+        phase = "preflight"
+        completed = _capture_daily_command([*command, "--preflight"], env, timeout=READINESS_TIMEOUT)
+        status, result = _readiness_result(completed, preparation=False)
+        if status != "ready":
+            _scheduler_event("preflight_failed", trigger, reason_code="inputs_not_ready",
+                             issue_codes=_safe_issue_codes(result))
+            return
+        _scheduler_event("ready", trigger, phase=phase)
+        if run_update:
+            phase = "update"
+            _scheduler_event("starting", trigger)
+            summary = _update_summary(_capture_daily_command(command, env, timeout=None))
+            _scheduler_event("skipped" if summary["status"] == "skipped" else "finished", trigger, **summary)
+    except Exception as error:
+        reason = "configuration_unavailable" if phase == "configuration" else "command_failed"
+        if isinstance(error, SchedulerCommandError) and error.code in {"invalid_result", "output_limit", "command_timeout"}:
+            reason = error.code
+        event = "finished" if phase == "update" else "preflight_failed" if phase == "preflight" else "blocked"
+        fields = {"status": "failed"} if phase == "update" else {}
+        _scheduler_event(event, trigger, phase=phase, reason_code=reason, **fields)
 
 
 def _bootstrap_owner_user(python_exe: str, env: dict[str, str]) -> None:
@@ -40,24 +216,21 @@ def _scheduler_loop(
     env: dict[str, str],
     stop_event: threading.Event,
 ) -> None:
+    if stop_event.is_set():
+        return
+    _scheduler_cycle(python_exe, layout, env, trigger="startup", run_update=False)
     while not stop_event.is_set():
-        _, delay = next_taipei_schedule_delay()
+        try:
+            next_run, delay = next_taipei_schedule_delay()
+            _scheduler_event("waiting", "schedule", next_run=next_run.isoformat())
+        except Exception:
+            _scheduler_event("blocked", "schedule", reason_code="schedule_unavailable")
+            if stop_event.wait(60):
+                break
+            continue
         if stop_event.wait(delay):
             break
-        config_path = sync_cloud_daily_config(layout["local_root"], layout)
-        preflight = subprocess.run(
-            [python_exe, "-m", "daily_stock_report.daily_update", "--config", str(config_path), "--preflight"],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if preflight.returncode == 0:
-            subprocess.run(
-                [python_exe, "-m", "daily_stock_report.daily_update", "--config", str(config_path)],
-                env=env,
-                check=False,
-            )
+        _scheduler_cycle(python_exe, layout, env, trigger="schedule", run_update=True)
 
 
 def _wait_for_gunicorn(host: str, port: int, proc: subprocess.Popen[bytes] | subprocess.Popen[str]) -> None:
@@ -73,7 +246,10 @@ def _wait_for_gunicorn(host: str, port: int, proc: subprocess.Popen[bytes] | sub
 def main() -> int:
     data_dir = os.environ.get("CLOUD_DATA_DIR", "/data")
     layout = ensure_cloud_layout(data_dir)
-    sync_cloud_daily_config(layout["local_root"], layout)
+    try:
+        sync_cloud_daily_config(layout["local_root"], layout)
+    except Exception:
+        _scheduler_event("blocked", "startup", phase="configuration", reason_code="configuration_unavailable")
     env = resolve_cloud_runtime_env(os.environ, layout)
 
     python_exe = sys.executable
@@ -93,6 +269,8 @@ def main() -> int:
             daemon=True,
         )
         t.start()
+    else:
+        _scheduler_event("disabled", "startup")
 
     gunicorn_proc = subprocess.Popen(
         [
