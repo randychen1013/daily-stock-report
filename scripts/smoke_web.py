@@ -56,7 +56,7 @@ def main():
 
     def session(): return build_opener(LocalRedirect(), HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def request(client, path, fields=None, *, json_value=None, csrf_token=None):
+    def request(client, path, fields=None, *, json_value=None, csrf_token=None, method=None):
         url = urljoin(base, path)
         if urlsplit(url).netloc != urlsplit(base).netloc or urlsplit(url).scheme != "http": raise RuntimeError("Nonlocal request refused.")
         headers = {"Referer": base + "/"}
@@ -67,7 +67,7 @@ def main():
             data = json.dumps(json_value, ensure_ascii=False).encode('utf-8')
         if csrf_token is not None:
             headers['X-CSRFToken'] = csrf_token
-        req = Request(url, data=data, headers=headers)
+        req = Request(url, data=data, headers=headers, method=method)
         try:
             with client.open(req, timeout=15) as response:
                 return response.status, response.geturl(), response.read().decode()
@@ -198,15 +198,41 @@ def main():
     for client in (owner, friend):
         code, _, screener_html = request(client, "/screener/?market=TW")
         assert code == 200 and "screener-app" in screener_html and "upper-symbol" in screener_html
+        assert "mobile-quick-nav" in screener_html and "rs-compare-first" in screener_html and "preset-select" in screener_html
         code, _, screener_json = request(client, "/screener/data/?market=TW")
         screener_payload = json.loads(screener_json)
         assert code == 200 and screener_payload["market"] == "TW" and screener_payload["stock_count"] > 0
         assert {s["level"] for s in screener_payload["sectors"]} == {"major", "middle", "small"}
+        _, _, tw_chart_json = request(client, f"/charts/TW/data/?symbol={screener_payload['stocks'][0]['symbol']}&benchmark={screener_payload['benchmark']}")
+        tw_sessions = json.loads(tw_chart_json)["sessions"]
+        rs_qs = urlencode({
+            "market": "TW",
+            "benchmark": screener_payload["benchmark"],
+            "first": tw_sessions[-30],
+            "second": tw_sessions[-1],
+            "source_id": screener_payload["source_id"],
+        })
+        code, _, rs_json = request(client, f"/screener/rs-compare/?{rs_qs}")
+        rs_payload = json.loads(rs_json)
+        assert code == 503 and rs_payload["error"] == "data_unavailable"
         for level in ("major", "middle", "small"):
             code, _, stats_html = request(client, f"/sectors/?market=TW&level={level}")
             assert code == 200 and "強勢族群觀察" in stats_html
-    for protected in ("/screener/", "/screener/data/", "/screener/lows/", "/sectors/"):
+    for protected in ("/screener/", "/screener/data/", "/screener/lows/", "/screener/rs-compare/", "/sectors/"):
         assert "/login/" in request(session(), protected)[1]
+    assert request(session(), "/api/v1/screener/presets/?market=TW")[0] == 401
+    _, _, owner_screener = request(owner, "/screener/?market=TW")
+    preset_token = Page(owner_screener).token("/logout/")
+    preset_cfg = {"kind": "stock", "mode": "all", "lock_lower": True, "lower_symbol": screener_payload["benchmark"], "sort_by": "rs_gain_desc"}
+    assert request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Smoke RS", "config": preset_cfg})[0] == 403
+    code, _, created_preset_json = request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Smoke RS", "config": preset_cfg, "is_default": True}, csrf_token=preset_token)
+    assert code == 201
+    preset_id = json.loads(created_preset_json)["preset"]["id"]
+    assert json.loads(request(friend, "/api/v1/screener/presets/?market=TW")[2])["presets"] == []
+    assert request(friend, f"/api/v1/screener/presets/{preset_id}/")[0] == 403
+    assert request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Missing Default", "config": preset_cfg}, csrf_token=preset_token)[0] == 400
+    assert request(owner, f"/api/v1/screener/presets/{preset_id}/", json_value={"name": "Smoke RS Updated", "config": preset_cfg, "is_default": True}, csrf_token=preset_token, method="PATCH")[0] == 200
+    assert request(owner, f"/api/v1/screener/presets/{preset_id}/", csrf_token=preset_token, method="DELETE")[0] == 200
     for client in (owner, friend):
         code, _, line_page = request(client, '/connections/line/')
         assert code == 200 and '我的 LINE 連結' in line_page and 'LINE 尚未設定' in line_page
@@ -243,7 +269,7 @@ def main():
                              "private_line_page", "line_form_csrf", "line_channel_disabled",
                              "anonymous_line_redirect", "line_callback_disabled_503",
                              "private_line_api_v1", "line_api_csrf", "line_api_disabled_409",
-                             "screener_and_sectors_pages"])
+                             "screener_and_sectors_pages", "screener_rs_compare_and_presets"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

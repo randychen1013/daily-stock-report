@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from .market_data.importer import DataSourceError
 from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
-from .rs import MIXED_EXCLUDED_KINDS
+from .rs import MIXED_EXCLUDED_KINDS, compare_two_date_rs
 from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member, rank_market_sectors
 from .verification import (
     PURE_EQUITY_KINDS,
@@ -1148,5 +1148,131 @@ def load_bundle_swing_comparison(
                 matches[row["symbol"]] = None
         result["matches"] = matches
         return result
+    finally:
+        conn.close()
+
+
+def _closes_on_two_dates(
+    raw_series_json: str,
+    first_iso: str,
+    second_iso: str,
+    listed_on: str | None,
+) -> tuple[Fraction | None, Fraction | None]:
+    if listed_on is not None and first_iso < listed_on:
+        return (None, None)
+    c1: Fraction | None = None
+    c2: Fraction | None = None
+    for bar in json.loads(raw_series_json):
+        day = bar[0]
+        if day != first_iso and day != second_iso:
+            continue
+        raw_close = bar[4] if len(bar) > 4 else None
+        if raw_close is None:
+            continue
+        try:
+            frac = Fraction(str(raw_close))
+        except (ValueError, TypeError):
+            continue
+        if frac <= 0:
+            continue
+        if day == first_iso:
+            c1 = frac
+        else:
+            c2 = frac
+    return (c1, c2)
+
+
+def load_bundle_rs_comparison(
+    bundle_path: Path,
+    market: str,
+    benchmark: str,
+    first: date,
+    second: date,
+    *,
+    min_gain_pct: Fraction | None = None,
+    require_stock_non_decline: bool = False,
+    expected_source_id: str | None = None,
+) -> dict[str, object]:
+    """Compare adjusted-close stock/benchmark RS ratio between two ordered market sessions."""
+    from .swings import SwingConfigurationError
+
+    if market not in ("TW", "US"):
+        raise ValueError("Invalid market")
+    if type(first) is not date or type(second) is not date or first >= second:
+        raise SwingConfigurationError("invalid_dates", "Choose ordered market-session dates.")
+    if min_gain_pct is not None and (
+        not isinstance(min_gain_pct, Fraction) or not (Fraction(-100) <= min_gain_pct <= Fraction(10000))
+    ):
+        raise ValueError("Invalid minimum RS gain percentage")
+
+    conn = _connect_readonly(bundle_path)
+    try:
+        meta = _load_meta(conn)
+        if expected_source_id is not None and expected_source_id != meta.get("snapshot_id"):
+            raise BundleSourceChangedError("Snapshot changed since overview loaded.")
+        if f"sessions_{market}" not in meta:
+            raise ValueError("Market unavailable")
+        sessions_list = json.loads(meta[f"sessions_{market}"])
+        first_iso, second_iso = first.isoformat(), second.isoformat()
+        session_set = set(sessions_list)
+        if first_iso not in session_set or second_iso not in session_set:
+            raise SwingConfigurationError("invalid_dates", "Both dates must be market sessions.")
+
+        b_row = conn.execute(
+            "SELECT s.listed_on, c.series_json FROM stocks s JOIN candles c ON s.market=c.market AND s.symbol=c.symbol "
+            "WHERE s.market=? AND s.symbol=?",
+            (market, benchmark),
+        ).fetchone()
+        if b_row is None:
+            raise SwingConfigurationError("invalid_benchmark", "Choose a benchmark from this market.")
+        b1, b2 = _closes_on_two_dates(b_row[1], first_iso, second_iso, b_row[0])
+        if b1 is None or b2 is None or b1 <= 0 or b2 <= 0:
+            raise SwingConfigurationError("benchmark_missing_price", "Benchmark lacks closing prices on selected dates.")
+
+        bench_change_pct = round(float(((b2 / b1) - 1) * 100), 2)
+        matches: dict[str, bool | None] = {}
+        rs_gains: dict[str, float | None] = {}
+        stock_changes: dict[str, float | None] = {}
+        known_count = 0
+        match_count = 0
+        rows = conn.execute(
+            "SELECT s.symbol, s.listed_on, c.series_json FROM stocks s JOIN candles c "
+            "ON s.market=c.market AND s.symbol=c.symbol WHERE s.market=? ORDER BY s.symbol",
+            (market,),
+        )
+        for symbol, listed_on, series_json in rows:
+            s1, s2 = _closes_on_two_dates(series_json, first_iso, second_iso, listed_on)
+            matched, rs_gain, stk_gain = compare_two_date_rs(
+                s1,
+                s2,
+                b1,
+                b2,
+                min_gain_pct=min_gain_pct,
+                require_stock_non_decline=require_stock_non_decline,
+            )
+            matches[symbol] = matched
+            rs_gains[symbol] = rs_gain
+            stock_changes[symbol] = stk_gain
+            if matched is not None:
+                known_count += 1
+                if matched:
+                    match_count += 1
+
+        return {
+            "status": "complete",
+            "market": market,
+            "benchmark": benchmark,
+            "first": first_iso,
+            "second": second_iso,
+            "benchmark_change_pct": bench_change_pct,
+            "min_gain_pct": None if min_gain_pct is None else float(min_gain_pct),
+            "require_stock_non_decline": require_stock_non_decline,
+            "source_id": meta["snapshot_id"],
+            "known_count": known_count,
+            "match_count": match_count,
+            "matches": matches,
+            "rs_gains": rs_gains,
+            "stock_changes": stock_changes,
+        }
     finally:
         conn.close()

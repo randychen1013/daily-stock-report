@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  adjacentSymbols,
   alignSeries,
   computeRSLine,
   computeSMA,
@@ -11,6 +12,7 @@ import {
   indexAt,
   makeViewport,
   pan,
+  sanitizeScreenerDraft,
   sortScreenerStocks,
   tradingViewUrl,
   visibleEntries,
@@ -334,4 +336,129 @@ test('filterScreenerStocks handles Minervini SMA200 rising and 52w high/low dist
     }).map(r => r.symbol),
     ['2330'],
   );
+});
+
+test('adjacentSymbols and sanitizeScreenerDraft support dock navigation and corrupt-safe drafts', () => {
+  const list = [{symbol: '2330'}, {symbol: '2317'}, {symbol: '2454'}];
+  assert.deepEqual(adjacentSymbols(list, '2317'), {prev: '2330', next: '2454', index: 1, total: 3});
+  assert.deepEqual(adjacentSymbols(list, '2330'), {prev: null, next: '2317', index: 0, total: 3});
+  assert.deepEqual(adjacentSymbols(list, '2454'), {prev: '2317', next: null, index: 2, total: 3});
+  assert.deepEqual(adjacentSymbols(list, 'UNKNOWN'), {prev: null, next: null, index: -1, total: 3});
+  assert.deepEqual(adjacentSymbols([], '2330'), {prev: null, next: null, index: -1, total: 0});
+
+  const clean = sanitizeScreenerDraft({
+    sector_id: 'sec-1',
+    kind: 'stock',
+    mode: 'rs_high',
+    sort_by: 'rs_gain_desc',
+    filters: [{key: 'eff_pr', op: 'gte', value: 85}, {bad: true}, {key: 'aligned', op: 'invalid'}, {key: 'sma200_rising_1m', op: 'true', value: 'ignored'}],
+    dual: false,
+    scale_mode: 'log',
+    show_volume: false,
+    bars: 1000,
+    sub_mode: 'rs_and_bench',
+    lock_lower: false,
+    lower_symbol: '0050',
+    rs_compare: {benchmark: 'TAIEX', first: '2026-10-01', second: '2026-11-16', min_gain_pct: '5', require_non_decline: true},
+  });
+  assert.equal(clean.mode, 'rs_high');
+  assert.equal(clean.sort_by, 'rs_gain_desc');
+  assert.equal(clean.bars, 1000);
+  assert.equal(clean.sub_mode, 'rs_and_bench');
+  assert.equal(clean.filters.length, 2);
+  assert.equal(clean.filters[1].value, undefined);
+  assert.equal(clean.rs_compare.benchmark, 'TAIEX');
+  assert.equal(clean.rs_compare.min_gain_pct, 5);
+  assert.equal(clean.rs_compare.require_non_decline, true);
+  assert.equal(clean.lock_lower, false);
+  assert.equal(clean.lower_symbol, '0050');
+  assert.equal(sanitizeScreenerDraft('not-an-object'), null);
+
+  assert.deepEqual(
+    sortScreenerStocks(
+      [{symbol: 'A', eff_pr: 99}, {symbol: 'B', eff_pr: 50}, {symbol: 'C', eff_pr: 80}],
+      'rs_gain_desc',
+      {A: 1.5, B: 12.4, C: null},
+    ).map(r => r.symbol),
+    ['B', 'A', 'C'],
+  );
+});
+
+test('touch gestures prioritize vertical scroll unless horizontal drag or touchPanLock', async () => {
+  const {createSyncChartController} = await import('../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs');
+  const savedWindow = globalThis.window, savedRaf = globalThis.requestAnimationFrame;
+  const queue = [];
+  globalThis.window = {devicePixelRatio: 1, addEventListener(){}, removeEventListener(){}};
+  globalThis.requestAnimationFrame = callback => queue.push(callback);
+  const makeCanvas = () => {
+    const listeners = {};
+    const captures = [];
+    const context = {
+      setTransform(){}, clearRect(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){}, save(){}, restore(){}, setLineDash(){},
+      fillRect(){}, fillText(){}, measureText: text => ({width: String(text).length * 6}),
+    };
+    return {
+      listeners,
+      captures,
+      getBoundingClientRect: () => ({width: 360, height: 220, left: 0}),
+      getContext: () => context,
+      addEventListener(type, fn){ listeners[type] = fn; },
+      removeEventListener(){},
+      setPointerCapture(id){ captures.push(id); },
+      hasPointerCapture(id){ return captures.includes(id); },
+      releasePointerCapture(id){ const i = captures.indexOf(id); if (i >= 0) captures.splice(i, 1); },
+    };
+  };
+  const top = makeCanvas(), bottom = makeCanvas();
+  const drawn = [];
+  try {
+    const controller = createSyncChartController({stockCanvas: top, subCanvas: bottom, defaultBars: 20, onDrawFrame: info => drawn.push(info)});
+    const sessions = Array.from({length: 40}, (_, idx) => `2026-08-${String(idx + 1).padStart(2, '0')}`).map((_, i) => {
+      const d = new Date(Date.UTC(2026, 7, 3 + i));
+      return d.toISOString().slice(0, 10);
+    });
+    const stock = alignSeries(sessions, sessions.map(d => ({date: d, open: '100', high: '105', low: '95', close: '102', volume: 1000})));
+    controller.setSeries({sessions, stock, benchmark: stock, scaleMode: 'linear', showVolume: false});
+    while (queue.length) queue.shift()();
+    const initialFirst = drawn.at(-1).view.first;
+
+    // 1. Vertical touch drag should cancel drag, skip capture, avoid panning, and avoid redraws.
+    top.listeners.pointerdown({pointerId: 1, pointerType: 'touch', button: 0, clientX: 200, clientY: 100});
+    assert.deepEqual(top.captures, []);
+    top.listeners.pointermove({pointerId: 1, pointerType: 'touch', clientX: 202, clientY: 135});
+    assert.equal(queue.length, 0);
+    top.listeners.pointerup({pointerId: 1, pointerType: 'touch', clientX: 202, clientY: 135});
+    assert.equal(drawn.length, 1);
+
+    // 2. Horizontal touch drag (>10px and >1.4 * |dy|) captures and pans chart into earlier bars.
+    top.listeners.pointerdown({pointerId: 2, pointerType: 'touch', button: 0, clientX: 120, clientY: 100});
+    top.listeners.pointermove({pointerId: 2, pointerType: 'touch', clientX: 220, clientY: 103});
+    assert.deepEqual(top.captures, [2]);
+    while (queue.length) queue.shift()();
+    assert.ok(drawn.at(-1).view.first < initialFirst);
+    top.listeners.pointerup({pointerId: 2, pointerType: 'touch', clientX: 220, clientY: 103});
+
+    // 3. touchPanLock: true activates capture immediately on touch pointerdown.
+    controller.updateOptions({touchPanLock: true});
+    while (queue.length) queue.shift()();
+    top.listeners.pointerdown({pointerId: 4, pointerType: 'touch', button: 0, clientX: 220, clientY: 100});
+    assert.deepEqual(top.captures, [4]);
+    top.listeners.pointerup({pointerId: 4, pointerType: 'touch', clientX: 220, clientY: 100});
+
+    // 4. Tap (<8px movement) updates hover crosshair readout without panning.
+    controller.updateOptions({touchPanLock: false});
+    while (queue.length) queue.shift()();
+    const drawsBeforeTap = drawn.length;
+    const firstBeforeTap = drawn.at(-1).view.first;
+    top.listeners.pointerdown({pointerId: 3, pointerType: 'touch', button: 0, clientX: 90, clientY: 100});
+    top.listeners.pointerup({pointerId: 3, pointerType: 'touch', clientX: 92, clientY: 101});
+    while (queue.length) queue.shift()();
+    assert.equal(drawn.length, drawsBeforeTap + 1);
+    assert.equal(drawn.at(-1).view.first, firstBeforeTap);
+
+    controller.destroy();
+  } finally {
+    globalThis.window = savedWindow;
+    globalThis.requestAnimationFrame = savedRaf;
+  }
 });

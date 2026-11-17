@@ -231,3 +231,38 @@ def test_changes_in_one_market_do_not_change_other_market_scores(payload_factory
     assert [score_security(original.markets[0], f"TW_S{i}") for i in range(4)] == [
         score_security(changed.markets[0], f"TW_S{i}") for i in range(4)
     ]
+
+
+def test_compare_two_date_rs_handles_gains_boundaries_non_decline_and_missing():
+    from daily_stock_report.rs import compare_two_date_rs
+
+    # Stock outperforms (+20% vs +10% benchmark) -> RS strictly raised (+9.09%)
+    matched, rs_gain, stock_gain = compare_two_date_rs(
+        Fraction(100), Fraction(120), Fraction(200), Fraction(220)
+    )
+    assert matched is True and rs_gain == pytest.approx(9.09, abs=0.01) and stock_gain == pytest.approx(20.0)
+
+    # Identical return (+10% vs +10%) -> default strict check fails, min_gain=0 passes
+    assert compare_two_date_rs(Fraction(100), Fraction(110), Fraction(200), Fraction(220))[0] is False
+    assert compare_two_date_rs(Fraction(100), Fraction(110), Fraction(200), Fraction(220), min_gain_pct=Fraction(0))[0] is True
+
+    # Minimum outperformance threshold (+5% vs +3% -> fails 5% gate, passes 2% gate)
+    assert compare_two_date_rs(Fraction(100), Fraction("109.2"), Fraction(100), Fraction(106), min_gain_pct=Fraction(5))[0] is False
+    assert compare_two_date_rs(Fraction(100), Fraction("109.2"), Fraction(100), Fraction(106), min_gain_pct=Fraction(2))[0] is True
+
+    # Bear market outperformance: benchmark -15%, stock -10% -> RS up, but stock declined
+    m_bear, rs_bear, stk_bear = compare_two_date_rs(
+        Fraction(100), Fraction(90), Fraction(100), Fraction(85)
+    )
+    assert m_bear is True and rs_bear > 0 and stk_bear == pytest.approx(-10.0)
+    assert compare_two_date_rs(
+        Fraction(100), Fraction(90), Fraction(100), Fraction(85), require_stock_non_decline=True
+    )[0] is False
+    assert compare_two_date_rs(
+        Fraction(100), Fraction(100), Fraction(100), Fraction(85), require_stock_non_decline=True
+    )[0] is True
+
+    # Missing or non-positive closes stay strictly unknown (None)
+    assert compare_two_date_rs(None, Fraction(110), Fraction(100), Fraction(105)) == (None, None, None)
+    assert compare_two_date_rs(Fraction(100), Fraction(0), Fraction(100), Fraction(105)) == (None, None, None)
+    assert compare_two_date_rs(Fraction(100), Fraction(110), None, Fraction(105)) == (None, None, None)

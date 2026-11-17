@@ -308,3 +308,61 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
     screener_html = client.get("/screener/?market=TW").content.decode("utf-8")
     assert "screener.mjs?v=" in screener_html
     assert "app.css?v=" in screener_html
+    for mobile_id in (
+        "lock-lower-pane",
+        "mobile-quick-nav",
+        "dock-prev-stock",
+        "dock-next-stock",
+        "rs-compare-first",
+        "rs-compare-second",
+        "preset-select",
+    ):
+        assert f'id="{mobile_id}"' in screener_html
+    # Regression guard: touching a canvas must never implicitly flip target to lower pane.
+    assert ".addEventListener('pointerdown',()=>activate(p))" not in screener_js
+    assert '.addEventListener("pointerdown", () => activate(p))' not in screener_js
+
+
+@pytest.mark.django_db
+def test_rs_compare_endpoint_validates_inputs_and_computes_exact_gains(client, tmp_path, settings):
+    assert client.get("/screener/rs-compare/").status_code == 302
+    _write_test_bundle(tmp_path)
+    user = get_user_model().objects.create_user("rs-compare-viewer")
+    client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+
+    chart = client.get("/charts/TW/data/", {"symbol": "2330", "benchmark": "IX0001"}).json()
+    first, second = chart["sessions"][-30], chart["sessions"][-1]
+    valid = {
+        "market": "TW",
+        "benchmark": "IX0001",
+        "first": first,
+        "second": second,
+        "source_id": chart["source_id"],
+    }
+    resp = client.get("/screener/rs-compare/", valid)
+    assert resp.status_code == 200, resp.content
+    payload = resp.json()
+    assert payload["status"] == "complete"
+    assert payload["source_id"] == chart["source_id"]
+    assert payload["benchmark"] == "IX0001"
+    assert payload["known_count"] > 0
+    assert payload["matches"]["2330"] is not None
+    assert isinstance(payload["rs_gains"]["2330"], float)
+    assert isinstance(payload["stock_changes"]["2330"], float)
+
+    # Filtering with huge min_gain_pct filters out ordinary moves without turning unknown into False
+    strict_resp = client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "5000", "non_decline": "1"})
+    assert strict_resp.status_code == 200
+    assert strict_resp.json()["match_count"] == 0
+
+    # Validation / security checks
+    assert client.get("/screener/rs-compare/", {**valid, "first": second}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "first": "bad-date"}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "NaN"}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "non_decline": "maybe"}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "source_id": "stale"}).status_code == 409
+    assert client.get("/screener/rs-compare/?market=TW&market=US").status_code == 400
+    assert client.post("/screener/rs-compare/", valid).status_code == 405

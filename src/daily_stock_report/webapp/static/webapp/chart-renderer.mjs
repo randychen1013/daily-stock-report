@@ -202,6 +202,7 @@ export function createSyncChartController({
   let hover = null;
   let drag = null;
   let scheduled = false;
+  let touchPanLock = false;
 
   function schedule() {
     if (scheduled || !state || !view) return;
@@ -372,22 +373,68 @@ export function createSyncChartController({
       schedule();
     };
     const onDown = event => {
-      if (!view || event.button !== 0) return;
-      drag = { id: event.pointerId, x: event.clientX, view };
-      canvas.setPointerCapture(event.pointerId);
+      if (!view || (event.button !== undefined && event.button !== 0)) return;
+      const isTouch = event.pointerType === 'touch';
+      const id = event.pointerId ?? 'mouse';
+      drag = {
+        id,
+        x: event.clientX ?? 0,
+        y: event.clientY ?? 0,
+        view,
+        isTouch,
+        activePan: !isTouch || touchPanLock,
+        moved: false,
+      };
+      if (drag.activePan && canvas.setPointerCapture && event.pointerId !== undefined) {
+        canvas.setPointerCapture(event.pointerId);
+      }
     };
     const onMove = event => {
       if (!view) return;
-      if (drag?.id === event.pointerId) {
-        const delta = Math.round((event.clientX - drag.x) / (canvasGeometry(canvas).plotWidth / drag.view.count));
-        view = pan(drag.view, -delta);
+      const id = event.pointerId ?? 'mouse';
+      if (drag?.id === id) {
+        if (drag.isTouch && !drag.activePan) {
+          const dx = (event.clientX ?? 0) - drag.x;
+          const dy = (event.clientY ?? 0) - drag.y;
+          if (Math.hypot(dx, dy) < 8) return;
+          drag.moved = true;
+          if (Math.abs(dy) >= Math.abs(dx)) {
+            drag = null;
+            return;
+          }
+          if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            drag.activePan = true;
+            if (canvas.setPointerCapture && event.pointerId !== undefined) {
+              canvas.setPointerCapture(event.pointerId);
+            }
+          } else {
+            return;
+          }
+        }
+        if (drag?.activePan) {
+          drag.moved = true;
+          const delta = Math.round(((event.clientX ?? 0) - drag.x) / (canvasGeometry(canvas).plotWidth / drag.view.count));
+          view = pan(drag.view, -delta);
+          hover = indexAt(view, pointerRatio(canvas, event));
+          schedule();
+          return;
+        }
       }
+      if (event.pointerType === 'touch') return;
       hover = indexAt(view, pointerRatio(canvas, event));
       schedule();
     };
     const onUp = event => {
-      if (drag?.id === event.pointerId) drag = null;
-      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      const id = event.pointerId ?? 'mouse';
+      if (drag?.id === id) {
+        const dist = Math.hypot(((event.clientX ?? drag.x) - drag.x), ((event.clientY ?? drag.y) - drag.y));
+        if (drag.isTouch && !drag.moved && dist < 8) {
+          hover = indexAt(view, pointerRatio(canvas, event));
+          schedule();
+        }
+        drag = null;
+      }
+      if (canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id);
     };
     const onLeave = () => {
       if (!drag) {
@@ -435,8 +482,9 @@ export function createSyncChartController({
   }
 
   return {
-    setSeries({ sessions, stock, benchmark, overlays = [], rsLine = null, volumeSma = null, benchVolumeSma = null, subMode = 'benchmark', scaleMode = 'linear', showVolume = true, hasGaps = false, preserveBars = null, showSubPane = true }) {
+    setSeries({ sessions, stock, benchmark, overlays = [], rsLine = null, volumeSma = null, benchVolumeSma = null, subMode = 'benchmark', scaleMode = 'linear', showVolume = true, hasGaps = false, preserveBars = null, showSubPane = true, touchPanLock: nextTouchPanLock }) {
       const targetBars = preserveBars ?? (view ? view.count : defaultBars);
+      if (nextTouchPanLock !== undefined) touchPanLock = Boolean(nextTouchPanLock);
       state = { sessions, stock, benchmark, overlays, rsLine, volumeSma, benchVolumeSma, subMode, scaleMode, showVolume, hasGaps, showSubPane };
       view = makeViewport(sessions.length, Math.min(sessions.length, Math.max(10, targetBars)));
       hover = null;
@@ -453,7 +501,8 @@ export function createSyncChartController({
         surface.ctx.fillText(message, surface.g.width / 2, surface.g.height / 2);
       }
     },
-    updateOptions({ overlays, subMode, scaleMode, showVolume, showSubPane }) {
+    updateOptions({ overlays, subMode, scaleMode, showVolume, showSubPane, touchPanLock: nextTouchPanLock }) {
+      if (nextTouchPanLock !== undefined) touchPanLock = Boolean(nextTouchPanLock);
       if (!state) return;
       if (overlays !== undefined) state = { ...state, overlays };
       if (subMode !== undefined) state = { ...state, subMode };

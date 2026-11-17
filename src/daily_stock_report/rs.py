@@ -85,3 +85,36 @@ def rank_scores(scores: Mapping[str, Fraction]) -> Mapping[str, RankResult]:
                                         "ranked" if rating is not None else "insufficient_population")
         lower += equal
     return {symbol: result[symbol] for symbol in sorted(result)}
+
+
+def compare_two_date_rs(
+    stock_close_1: Fraction | None,
+    stock_close_2: Fraction | None,
+    bench_close_1: Fraction | None,
+    bench_close_2: Fraction | None,
+    *,
+    min_gain_pct: Fraction | None = None,
+    require_stock_non_decline: bool = False,
+) -> tuple[bool | None, float | None, float | None]:
+    """Compare relative strength ratio (stock / benchmark) between two ordered sessions.
+
+    Returns ``(matched, rs_change_pct, stock_change_pct)`` with ``None`` when any
+    required positive close is missing; never fabricates values for zero-trade sessions.
+    """
+    if min_gain_pct is not None:
+        if not isinstance(min_gain_pct, Fraction) or not (Fraction(-100) <= min_gain_pct <= Fraction(10000)):
+            raise ValueError("min_gain_pct must be a bounded Fraction between -100 and 10000")
+    closes = (stock_close_1, stock_close_2, bench_close_1, bench_close_2)
+    if any(not isinstance(val, Fraction) or val <= 0 for val in closes):
+        return (None, None, None)
+
+    rs_ratio = (stock_close_2 * bench_close_1) / (stock_close_1 * bench_close_2)
+    rs_gain_pct_frac = (rs_ratio - 1) * 100
+    stock_gain_pct_frac = ((stock_close_2 / stock_close_1) - 1) * 100
+    rs_pass = (rs_ratio > 1) if min_gain_pct is None else (rs_gain_pct_frac >= min_gain_pct)
+    price_pass = (stock_close_2 >= stock_close_1) if require_stock_non_decline else True
+    return (
+        bool(rs_pass and price_pass),
+        round(float(rs_gain_pct_frac), 2),
+        round(float(stock_gain_pct_frac), 2),
+    )

@@ -189,4 +189,8 @@
   - **當天收盤比五十二週高點在 25% 以內（`within_52w_high_25pct`／`pct_below_52w_high`）**：取近 252 個交易日還原盤中高點之 52 週最高點 `high_52w`，精確分數比較 `close >= high_52w * 0.75`（回落 `<= 25%`，恰好 -25% 計為符合）。以上條件同時提供前端篩選器布林／數值控制項與個股狀態標籤。
 - **2026-11-16 深夜追加（遠端 CI/CD ＋ Railway 上線調校）**：
   - 本機修改 → `git push origin main` → GitHub Actions `checks.yml`（Python 測試＋Django checks＋JS 測試＋wheel build＋HTTP smoke）→ Railway Wait-for-CI 自動建置部署，並對應 `RAILWAY_GIT_COMMIT_SHA`、`RAILWAY_PUBLIC_DOMAIN` 與健康檢查網域 `healthcheck.railway.app`。
-  - 新增 `prune_old_run_bundles`（清理舊版 `runs/*/daily-web-bundle.sqlite3`，保留最新 1 份與歷次 `.xlsx`／JSON 報表，避免數日內佔滿雲端磁碟）、雲端啟動自動修正本機複製之 `daily-update.json` / `current-sources.json` 跨機路徑，以及 Caddy `auto_https off` 以配合邊緣 TLS 代理穩定存活。
+  - 新增 `prune_old_run_bundles`（清理舊版 `runs/*/daily-web-bundle.sqlite3`，保留最新 1 份與歷次 `.xlsx`／JSON 報表，避免數日內佔滿雲端磁碟）、雲端啟動自動修正本機複製之 `daily-update.json` / `current-sources.json` 跨機路徑、Caddy `auto_https off` 以配合邊緣 TLS 代理穩定存活，並修復 `.github/workflows/checks.yml` 0 秒驗證失敗通過 GitHub CI + Railway Wait-for-CI 自動部署。
+- **2026-11-17 授權改版（手機看盤流暢度與防誤觸 ＋ 帳號私有儲存篩選組合 ＋ 兩日大盤相對 RS 比較）**：
+  - **手機防誤觸與流暢操作**：移除兩張圖表 Canvas 碰觸自動切換下方標的（`pointerdown => activate`），預設鎖定下方基準（清單只換上方個股，除非顯式切換鎖／點下方按鈕／輸入下方代碼）；手機底部固定單手操作列（`‹ 上一檔` / 標的進度 / `下一檔 ›` / 清單 / 篩選）搭配背景預抓相鄰圖表、圖表 `touch-action: pan-y`（垂直捲頁與水平平移分離）及原地清單高亮。
+  - **雙層條件儲存**：瀏覽器 `localStorage` 依台／美股即時記憶草稿條件 ＋ 後端帳號私有 `ScreenerPreset`（命名組合、設為預設開頁自動套用、手機電腦跨裝置同步，嚴格 `owner` 存取隔離與 CSRF 驗證）。
+  - **兩日期大盤相對強弱（RS）比較（選項 1 專業版）**：網站主操作介面改為選「基準 ＋ 起始日 ＋ 結束日」比較調整後收盤比值 `RS(t2) > RS(t1)`（並顯示跑贏大盤幅度 `ΔRS (%)`、可選「至少跑贏 X%」與「且個股收盤不破起點價」），缺日／零成交／未上市嚴格維持未知（`None`）；原 `strict-swing-v2` 核心與 `/screener/lows/` 保留不破壞相容性。

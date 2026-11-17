@@ -1,6 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
-from . import chart_views, screener_views, views, run_views, report_views, api_views, api_write_views, api_line_views, line_views, line_webhook_view
+from . import chart_views, screener_views, views, run_views, report_views, api_views, api_write_views, api_line_views, api_screener_views, line_views, line_webhook_view
 
 urlpatterns = [
     path('api/v1/line/connections/', api_line_views.connections, name='api-line-connections'),
@@ -37,6 +37,9 @@ urlpatterns = [
     path("screener/", screener_views.screener_view, name="screener"),
     path("screener/data/", screener_views.screener_data, name="screener-data"),
     path("screener/lows/", screener_views.screener_lows, name="screener-lows"),
+    path("screener/rs-compare/", screener_views.screener_rs_compare, name="screener-rs-compare"),
+    path("api/v1/screener/presets/", api_screener_views.screener_presets, name="api-screener-presets"),
+    path("api/v1/screener/presets/<uuid:preset_id>/", api_screener_views.screener_preset_detail, name="api-screener-preset-detail"),
     path("sectors/", screener_views.sector_statistics, name="sector-statistics"),
     path("charts/<str:market>/", chart_views.chart_view, name="chart-view"),
     path("charts/<str:market>/data/", chart_views.chart_data, name="chart-data"),

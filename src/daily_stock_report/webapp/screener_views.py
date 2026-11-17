@@ -1,6 +1,8 @@
 """Session-protected, read-only quick screener views for TW + US markets and fine sectors."""
 
 from datetime import date
+from fractions import Fraction
+import math
 from urllib.parse import urlencode
 import re
 
@@ -13,7 +15,12 @@ from django.views.decorators.http import require_GET
 from daily_stock_report.market_data import DataSourceError
 
 from .chart_source import ChartSelectionError, bundle_mode_enabled, load_screener_overview_for_web
-from daily_stock_report.web_bundle import (BundleSourceChangedError, load_bundle_swing_comparison, resolve_bundle_path)
+from daily_stock_report.web_bundle import (
+    BundleSourceChangedError,
+    load_bundle_rs_comparison,
+    load_bundle_swing_comparison,
+    resolve_bundle_path,
+)
 from daily_stock_report.swings import SwingConfigurationError
 
 
@@ -40,6 +47,8 @@ def screener_view(request):
             "overview": overview,
             "overview_url": reverse("screener-data") + "?" + urlencode({"market": market}),
             "chart_base_url": reverse("chart-data", args=[market]),
+            "rs_compare_url": reverse("screener-rs-compare"),
+            "presets_url": reverse("api-screener-presets"),
             "initial_symbol": initial_symbol,
             "initial_sector": initial_sector,
         },
@@ -131,4 +140,63 @@ def screener_lows(request):
         return JsonResponse({"error": "invalid_selection", "message": "請確認基準、先後日期及低點參數；左右根數 1–20，配對範圍 0–20。"}, status=400)
     except DataSourceError:
         return JsonResponse({"error": "data_unavailable", "message": "目前低點行情尚未就緒。"}, status=503)
+    return JsonResponse(result, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def screener_rs_compare(request):
+    """Compare stock/benchmark relative strength ratio across two ordered market dates."""
+    fields = ("market", "benchmark", "first", "second", "min_gain_pct", "non_decline", "source_id")
+    if any(len(request.GET.getlist(key)) > 1 for key in fields):
+        return JsonResponse({"error": "invalid_selection", "message": "每個參數只能提供一次。"}, status=400)
+    market = (request.GET.get("market") or "TW").upper()
+    if market not in ("TW", "US"):
+        return JsonResponse({"error": "invalid_selection", "message": "請選擇台股或美股市場。"}, status=400)
+    if not bundle_mode_enabled():
+        return JsonResponse({"error": "data_unavailable", "message": "此比較需要已產生的每日行情快照。"}, status=503)
+    try:
+        first, second = request.GET.get("first", ""), request.GET.get("second", "")
+        if not all(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) for value in (first, second)):
+            raise ValueError("dates")
+        first_day, second_day = date.fromisoformat(first), date.fromisoformat(second)
+        benchmark = request.GET.get("benchmark", "").strip()
+        source_id = request.GET.get("source_id")
+        if not benchmark or len(benchmark) > 80 or (source_id is not None and len(source_id) > 200):
+            raise ValueError("symbol")
+
+        raw_min = request.GET.get("min_gain_pct", "").strip()
+        min_gain_pct = None
+        if raw_min:
+            parsed = float(raw_min)
+            if not math.isfinite(parsed):
+                raise ValueError("min_gain")
+            min_gain_pct = Fraction(raw_min)
+
+        raw_nd = request.GET.get("non_decline", "").strip().lower()
+        if raw_nd in ("", "0", "false"):
+            require_non_decline = False
+        elif raw_nd in ("1", "true"):
+            require_non_decline = True
+        else:
+            raise ValueError("non_decline")
+
+        result = load_bundle_rs_comparison(
+            resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR),
+            market,
+            benchmark,
+            first_day,
+            second_day,
+            min_gain_pct=min_gain_pct,
+            require_stock_non_decline=require_non_decline,
+            expected_source_id=source_id,
+        )
+    except BundleSourceChangedError:
+        return JsonResponse({"error": "source_changed", "message": "結果版本已更新，請重新整理資料。"}, status=409)
+    except (ValueError, SwingConfigurationError):
+        return JsonResponse(
+            {"error": "invalid_selection", "message": "請確認基準、先後交易日期與合法跑贏門檻。"},
+            status=400,
+        )
+    except DataSourceError:
+        return JsonResponse({"error": "data_unavailable", "message": "目前行情尚未就緒。"}, status=503)
     return JsonResponse(result, json_dumps_params={"ensure_ascii": False})

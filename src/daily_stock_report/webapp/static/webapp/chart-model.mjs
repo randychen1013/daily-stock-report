@@ -189,11 +189,16 @@ export function filterScreenerStocks(stocks, { kind = '', mode = 'strong', secto
   });
 }
 
-export function sortScreenerStocks(stocks, sortBy = 'strong_pr') {
+export function sortScreenerStocks(stocks, sortBy = 'strong_pr', rsGains = null) {
   if (!Array.isArray(stocks)) return [];
   const copy = [...stocks];
   copy.sort((a, b) => {
     if (sortBy === 'symbol_asc') return String(a.symbol || '').localeCompare(String(b.symbol || ''));
+    if (sortBy === 'rs_gain_desc' && rsGains) {
+      const aGain = typeof rsGains[a.symbol] === 'number' && Number.isFinite(rsGains[a.symbol]) ? rsGains[a.symbol] : -Infinity;
+      const bGain = typeof rsGains[b.symbol] === 'number' && Number.isFinite(rsGains[b.symbol]) ? rsGains[b.symbol] : -Infinity;
+      if (bGain !== aGain) return bGain - aGain;
+    }
     if (sortBy === 'pr_desc') {
       const dPr = (b.eff_pr ?? -1) - (a.eff_pr ?? -1);
       if (dPr !== 0) return dPr;
@@ -206,6 +211,85 @@ export function sortScreenerStocks(stocks, sortBy = 'strong_pr') {
     return dPr !== 0 ? dPr : String(a.symbol || '').localeCompare(String(b.symbol || ''));
   });
   return copy;
+}
+
+export function adjacentSymbols(stocks, currentSymbol) {
+  if (!Array.isArray(stocks) || stocks.length === 0) {
+    return { prev: null, next: null, index: -1, total: 0 };
+  }
+  const index = stocks.findIndex(item => item?.symbol === currentSymbol);
+  if (index < 0) {
+    return { prev: null, next: null, index: -1, total: stocks.length };
+  }
+  return {
+    prev: index > 0 ? stocks[index - 1].symbol : null,
+    next: index + 1 < stocks.length ? stocks[index + 1].symbol : null,
+    index,
+    total: stocks.length,
+  };
+}
+
+const ALLOWED_FILTER_OPS = new Set(['true', 'false', 'known', 'unknown', 'eq', 'gte', 'lte', 'gt', 'lt']);
+
+export function sanitizeScreenerDraft(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const str = (v, max = 80) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
+  const filters = Array.isArray(raw.filters)
+    ? raw.filters
+        .filter(item => item && typeof item === 'object' && typeof item.key === 'string' && /^[a-z0-9_]{1,64}$/.test(item.key.trim()) && ALLOWED_FILTER_OPS.has(item.op))
+        .slice(0, 80)
+        .flatMap(item => {
+          const key = item.key.trim();
+          const op = item.op;
+          if (op === 'eq') {
+            const v = str(item.value, 40);
+            return v ? [{ key, op, value: v }] : [];
+          }
+          if (['gte', 'lte', 'gt', 'lt'].includes(op)) {
+            const n = Number(item.value);
+            return item.value !== '' && item.value !== null && Number.isFinite(n) ? [{ key, op, value: n }] : [];
+          }
+          return [{ key, op }];
+        })
+    : [];
+  const rawRs = raw.rs_compare ?? raw.rsCompare;
+  let rsCompare = null;
+  if (rawRs && typeof rawRs === 'object' && !Array.isArray(rawRs)) {
+    const benchmark = str(rawRs.benchmark, 40);
+    const first = str(rawRs.first, 16);
+    const second = str(rawRs.second, 16);
+    if (benchmark && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(first) && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(second) && first < second) {
+      const mg = rawRs.min_gain_pct;
+      const mgNum = mg === '' || mg === null || mg === undefined ? null : Number(mg);
+      rsCompare = {
+        benchmark,
+        first,
+        second,
+        min_gain_pct: mgNum !== null && Number.isFinite(mgNum) && mgNum >= -100 && mgNum <= 10000 ? mgNum : null,
+        require_non_decline: Boolean(rawRs.require_non_decline ?? rawRs.non_decline),
+      };
+    }
+  }
+  const barsNum = Number(raw.bars);
+  return {
+    kind: pick(raw.kind, ['', 'stock', 'etf', 'fund_other', 'emerging'], ''),
+    mode: pick(raw.mode, ['all', 'strong', 'rs_high', 'aligned'], 'all'),
+    sector_id: str(raw.sector_id ?? raw.sector, 80),
+    sort_by: pick(raw.sort_by ?? raw.sort, ['strong_pr', 'pr_desc', 'rs_gain_desc', 'symbol_asc'], 'strong_pr'),
+    pr_scope: pick(raw.pr_scope, ['', 'formal', 'sample', 'unknown'], ''),
+    exchange: str(raw.exchange, 40),
+    pr_min_operator: pick(raw.pr_min_operator, ['gte', 'gt'], 'gte'),
+    dual: typeof raw.dual === 'boolean' ? raw.dual : true,
+    lock_lower: typeof (raw.lock_lower ?? raw.lockLower) === 'boolean' ? Boolean(raw.lock_lower ?? raw.lockLower) : true,
+    lower_symbol: str(raw.lower_symbol ?? raw.lowerSymbol, 40),
+    scale_mode: pick(raw.scale_mode ?? raw.scaleMode, ['linear', 'log'], 'linear'),
+    show_volume: typeof (raw.show_volume ?? raw.showVolume) === 'boolean' ? Boolean(raw.show_volume ?? raw.showVolume) : true,
+    bars: Number.isInteger(barsNum) && barsNum >= 10 && barsNum <= 1000 ? barsNum : 126,
+    sub_mode: pick(raw.sub_mode ?? raw.subMode, ['benchmark', 'rs', 'rs_and_bench', 'volume'], 'benchmark'),
+    filters,
+    rs_compare: rsCompare,
+  };
 }
 
 export function tradingViewUrl(market, symbol, exchange = '') {

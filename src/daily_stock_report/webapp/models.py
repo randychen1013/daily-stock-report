@@ -73,5 +73,25 @@ class ScreeningRun(models.Model):
         constraints = [models.UniqueConstraint(fields=["revision", "run_day", "result_digest"],
                                                name="unique_screening_run_result")]
 
+
+class ScreenerPreset(models.Model):
+    """Owner-private saved quick-screener filters and chart workspace preferences."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="screener_presets")
+    market = models.CharField(max_length=2, choices=[("TW", "台股"), ("US", "美股")])
+    name = models.CharField(max_length=80)
+    config = models.JSONField()
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "-updated_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "market", "name"], name="unique_owner_market_preset_name"),
+        ]
+
+
 # Register provider-specific private models with this app.
 from .line_models import LineConnection, LineIdentity, LineLinkIntent, LineLinkReceipt, LineReauthGuard
