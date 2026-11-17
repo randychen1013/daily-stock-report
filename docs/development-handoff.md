@@ -1,18 +1,28 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-17T09:59+08:00`
-- **Last Agent**: `Antigravity`（補記先前記錄之 `Codex` 評估提交 `6eeed4f` ＋ 本輪密碼環境變數資安說明；詳細問答見 [conversation-log.md](conversation-log.md)）
-- **Branch / Latest Commits**: `main`（最後程式基準 `9e1c7e7`，`6eeed4f` 已先乾淨提交前輪 `Codex` 評估四檔，本輪文件更新後一併推送 `origin/main`）
-- **Completed in Latest Phase（資安釐清 ＋ 接續提交整理，未改程式）**：
-  - 依 `Codex` 前輪交接核對差異並先提交 `market-alternatives.md` 等 4 份文件（`6eeed4f`）。
-  - 回覆使用者對 `CLOUD_BOOTSTRAP_PASSWORD` 放進 Railway Variables 的資安疑慮，並更新 [cloud-deployment.md](integrations/cloud-deployment.md) 警語：明示雖然 [cloud_entrypoint.py](../scripts/cloud_entrypoint.py#L15-L29) 會在啟動前 `env.pop()` 移除變數避免 `gunicorn`/排程讀取，但明文仍會留在 Railway Dashboard／`list-variables` 介面；建議改在開機後以 `railway ssh` 跑 `createsuperuser` 互動輸入，或僅填一次性暫時密碼並在登入 `/password/change/` 改密後立即刪除變數。
-- **Untracked Local State（`data/local/`，沿用既有未變動）**：
-  - [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)：TW `2026-11-16`（`2,723` 檔，`pr` 全為 `0`，樣本 `sample_pr` `2,093` 檔）、US `2026-11-13`（`12,197` 檔，`pr` 全為 `0`，樣本 `sample_pr` `10,182` 檔），兩市場仍為 `blocked_incomplete`／`is_full_market_complete=0`，網站以「部分資料・樣本排名」揭露。本輪未寫入、下載或重建快取。
-- **Verified Checks**：
-  - `git diff --check`（本輪編輯後檢查）；程式基準仍為 `9e1c7e7`（`2,381` Python／`33` JS／`41` HTTP checks passed；本輪未重跑應用程式測試）。
+- **Updated at**: `2026-11-17T10:21+08:00`
+- **Last Agent**: `Antigravity`（詳細對話與實機驗證見 [conversation-log.md](conversation-log.md) 最上方）
+- **Branch / Latest Commits**: `main`（最新程式 `7622c14`，本輪交接紀錄隨後提交並推送 `origin/main`）
+- **Completed in Latest Phase（Railway 實機上線 ＋ 1.0 GB 實盤快取移植 ＋ `private_cloud` 讀包 Bug 修復）**：
+  - **關鍵修復（`7622c14`）**：[chart_source.py](../src/daily_stock_report/webapp/chart_source.py) `bundle_mode_enabled()` 原強制 `settings.DEBUG` 才讀 SQLite bundle，已更新為 `(bool(settings.DEBUG) or bool(getattr(settings, "PRIVATE_OWNER_USE", False)))`，使正式防錯模式（`DEBUG=False`）的 `settings.private_cloud` 可安全讀取 `daily-web-bundle.sqlite3`（`settings.production` 仍強制 `demo` 封鎖），補齊 [spec.md](../specs/026-daily-screener-website/spec.md) 與 [test_cloud_deployment.py](../tests/test_cloud_deployment.py) 回歸測試。
+  - **雲端 `/data` 搬移與實測**：透過本機剛裝好授權的 `~/.railway/bin/railway`（`5.74.1`）以加密 SSH 傳入精簡後 `250 MB` 壓縮種包至 `/data/local/`（占 `1.1G / 4.4G`，含 `TW-2026-11-16-fast`、`TW-EXTRAS-2026-11-16`、`US-2026-11-13`、`US-ETF-2026-11-13`、台股基底、`keys.json` 及 `daily-web-bundle.sqlite3`），隨即清除暫用 SSH key 與本地壓縮檔。
+  - **區域說明**：已依要求保留新加坡（`asia-southeast1-eqsg3a`）未更動，並確認容器內直連 TWSE／TPEx 三張表皆 `HTTP 200`。
+- **Live Cloud & Local State**：
+  - **Railway Live**: `https://web-production-19dd57b3.up.railway.app`｜Deployment **`6601c783-85be-41c7-9538-894d9dff1584`** `[SUCCESS]`（`7622c14`）；`/healthz/` `200 {"status": "ok"}`、`/static/webapp/screener.mjs` `200`、`/screener/` 匿名 `302`；容器內 `load_screener_overview_for_web` 實測 TW `2,723` 檔（`2026-11-16`）／US `12,197` 檔（`2026-11-13`），`daily_update --preflight` 回傳 `{"status": "ready", "delivery_mode": "web_only"}`。
+  - **資料完整性口徑未變**：`daily-web-bundle.sqlite3` 兩市場 `pr` 全為 `0`、`sample_pr` 分別為 `2,093`／`10,182`，維持 `blocked_incomplete`／`is_full_market_complete=0` 與網站「部分資料・樣本排名」揭露。
+- **Verified Checks（於 `7622c14` 編輯後實測）**：
+  - `sh scripts/check.sh`：**`2,382` Python＋`33` JS＋Django checks＋`uv build`** 全過；`check_web_http.sh`：**41 checks** 通過；`git diff --check` 通過。
 - **Pending / Next Tasks**：
-  - Railway 待辦不變：專案 `daily-stock-report`（`2eec6278-cad7-4bae-8278-70039455f96b`）／網址 `https://web-production-19dd57b3.up.railway.app` 仍待使用者綁定 GitHub `randychen1013/daily-stock-report`＋Wait for CI、升級 Hobby 將 `stock-data`（`/data`）擴至 `5 GB`、搬移 `~1.0 GB` `data/local/` 與 `keys.json`，再以 `createsuperuser`（或一次性暫時密碼後立即改密刪變數）建帳號。
+  - **GitHub Actions `Wait for CI`**：commit `7622c14` 之自動部署 `98c88804` 在等候 GitHub `Checks` 約 100 秒後被 Railway 跳為 `SKIPPED`（現線上 `6601c783` 為手動觸發），需向使用者確認 GitHub Actions 頁面實際錯誤並修通，才能達成免手動全自動 CD。
+  - **安全與日用收尾**：提醒使用者登入後於 `/password/change/` 改密並從 Railway Variables 刪除 `CLOUD_BOOTSTRAP_USERNAME`／`CLOUD_BOOTSTRAP_PASSWORD`；待驗收台北 `15:30`／`17:30` 自動增量抓價首次跑完。
   - **Concurrency constraints**：不可多代理同時編輯同一工作樹，或併發執行 Fugle／Massive 下載與修改同一資料快取。
+
+---
+
+### 2026-11-17 09:59 密碼變數資安釐清 ＋ `Codex` 評估提交（前版快照）
+
+- **Updated at**: `2026-11-17T09:59+08:00`
+- **Last Agent**: `Antigravity`；已先將前輪 `Codex` 四份評估文件乾淨提交為 `6eeed4f`，再補記 [cloud-deployment.md](integrations/cloud-deployment.md) 建帳號改密警語（`c300012`）。
 
 ---
 

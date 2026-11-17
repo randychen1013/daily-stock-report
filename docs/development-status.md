@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 置頂（`2026-11-17`：已於 `6eeed4f` 提交[市售工具替代性重評／長期個人價值建議](market-alternatives.md)，並補充 [cloud-deployment.md](integrations/cloud-deployment.md) 首次登入密碼避免留置環境變數之安全建議。本機正式全市場 PR 仍為 `blocked_incomplete`（TW／US 現有為明示樣本排名）。程式基準仍為 `9e1c7e7`（**2,381 Python＋33 JS＋41 HTTP checks**）；Railway 專案與網址 `https://web-production-19dd57b3.up.railway.app` 已備，尚無實際 deployment，待授權／擴容／資料搬移驗收。詳細問答見 [conversation-log.md](conversation-log.md)）。
+最新交接請先看 [development-handoff.md](development-handoff.md) 置頂（`2026-11-17`：Railway 網站 `https://web-production-19dd57b3.up.railway.app` 已以 `7622c14`／Deployment `6601c783` `SUCCESS` 正式上線並完成 `~1.0 GB` 實盤快取＋`keys.json`＋最新 SQLite 搬移；修復 `bundle_mode_enabled()` 讓 `settings.private_cloud` 安全讀取實盤 bundle，最新程式基準 `7622c14` 通過 **2,382 Python＋33 JS＋41 HTTP checks**；TW `2,723`／US `12,197` 檔已可讀取但正式全市場 `pr` 仍為 `blocked_incomplete` 樣本排名口徑，且 GitHub Actions `Wait for CI` 跳轉問題仍待排查。詳細問答見 [conversation-log.md](conversation-log.md)）。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 

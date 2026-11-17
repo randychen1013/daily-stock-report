@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-11-17 09:59–10:21（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：Railway 實機上線（`80754790` → `6601c783` `SUCCESS`）、1.0 GB 實盤快取上傳、`private_cloud` 讀包修復與新加坡機房說明
+- **使用者對話脈絡**：
+  1. 「`三個步驟都搞定了`」：確認 Railway 專案已綁定 GitHub `randychen1013/daily-stock-report@main`、`stock-data`（`/data`）擴至 `5000 MB`、並以環境變數預建帳號，隨即觸發 Deployment `80754790-5a38-4d6e-b64d-ee81ae2bde99` 達到 `SUCCESS`。
+  2. 「`為啥沒資料`」（附手機登入成功後截圖 `目前無法顯示圖表 / 資料尚未就緒`）：安裝本機 Railway CLI（`~/.railway/bin/railway 5.74.1`），採 `login --browserless` 裝置碼連結由使用者在手機按授權登入，隨後將篩選後的 `250 MB` 壓縮檔（SHA-256 `d9fb9aa91916013762fdd2878641f9781e90e55759054784c564b8e311ef0f9d`，解壓約 `1.1 GB`：含基底快取、`TW-2026-11-16-fast`、`TW-EXTRAS-2026-11-16`、`US-2026-11-13`、`US-ETF-2026-11-13`、`keys.json` 及 `daily-web-bundle.sqlite3`）經加密 SSH 管道原子放入 `/data/local/`（未覆蓋 `web/` 與雲端帳號），並立即移除暫時性 SSH key（`SHA256:nM6+g5lLHuyA2XGCgkXBDE8e+R0LAG1QF8DBBl3DHBY`）與本機暫存壓縮檔。
+  3. **關鍵線上除錯（[chart_source.py](../src/daily_stock_report/webapp/chart_source.py#L41-L47)）**：實測雲端容器內呼叫 `load_screener_overview_for_web()` 時發現 `bundle_mode_enabled()` 原強制 `bool(settings.DEBUG)`，導致安全性要求 `DEBUG=False` 的 `settings.private_cloud` 拒絕讀取已上傳之 `daily-web-bundle.sqlite3`。已於 [spec.md](../specs/026-daily-screener-website/spec.md)、[chart_source.py](../src/daily_stock_report/webapp/chart_source.py) 與 [test_cloud_deployment.py](../tests/test_cloud_deployment.py) 改為允許 `bool(settings.DEBUG) or bool(getattr(settings, "PRIVATE_OWNER_USE", False))`（`settings.production` 仍維持完全封鎖），通過全套 `2,382` Python＋`33` JS＋`41` HTTP checks＋`uv build` 後於 commit `7622c14` 推送上線，並確認新 Deployment `6601c783-85be-41c7-9538-894d9dff1584` 達成 **`SUCCESS`**。
+  4. 「`為什麼要新加坡連線 我在台灣耶 解釋就好要改要跟我確認`」：明確不變動區域；說明 Railway 全球僅 4 個運算區域（`us-west2`、`us-east4-eqdc4a`、`europe-west4-drams3a`、`asia-southeast1-eqsg3a`），無台灣／日本機房，新加坡已是離台灣最近的唯一亞洲節點且邊緣經香港 `hkg1` POP 轉發；並從新加坡容器內實測 `www.twse.com.tw`、`tpex_mainboard_quotes`、`tpex_esb_latest_statistics` 全回 `HTTP 200`。
+- **雲端與待處理驗證項**：
+  - 雲端 `/data` 現用量 `1.1G / 4.4G`（剩 `3.4G`）；容器內實測 `bundle_mode_enabled() is True`、`LIVE_TW` `2,723` 檔（`2026-11-16`）／`LIVE_US` `12,197` 檔（`2026-11-13`）、`daily_update --preflight` 回傳 `{"status": "ready", "delivery_mode": "web_only"}`、`/healthz/` 回 `200 {"status": "ok"}`、`/static/webapp/screener.mjs` 回 `200`、`/screener/` 未登入回 `302`。
+  - **開放待追蹤**：(1) 觀察 GitHub Actions `checks.yml` 為何於 commit `7622c14`（Deployment `98c88804`）導致 Railway Wait-for-CI 跳轉 `SKIPPED`（現階段 `6601c783` 為手動觸發 `SUCCESS`）；(2) 提醒使用者至 `/password/change/` 改密並移除 Railway Variables 的 `CLOUD_BOOTSTRAP_USERNAME`／`CLOUD_BOOTSTRAP_PASSWORD`；(3) 每日自動排程實盤收盤後首跑與正式全市場 PR 資料補齊（兩市場現況仍為 `blocked_incomplete`／`sample_pr`）。
+
+---
+
 ## 2026-11-17 09:56–09:59（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：釐清 Railway 環境變數設定首次登入密碼之資安風險與更安全替代方案
