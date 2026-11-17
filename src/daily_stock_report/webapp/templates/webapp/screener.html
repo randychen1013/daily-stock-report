@@ -54,15 +54,22 @@
         <p id="filter-summary" class="filter-summary" role="status"></p>
       </section>
       <datalist id="instrument-options"></datalist>
+      <div id="mobile-sticky-stock" class="mobile-sticky-stock" aria-live="polite">
+        <button type="button" id="sticky-scroll-top" class="sticky-stock-summary">
+          <strong id="sticky-stock-title">載入標的</strong>
+          <span id="sticky-stock-meta"></span>
+        </button>
+        <span id="sticky-stock-pos" class="sticky-stock-pos"></span>
+      </div>
       <div id="upper-pane" class="instrument-pane active-pane"><header class="instrument-header"><div class="instrument-select"><button id="activate-upper" class="pane-label active" type="button" aria-pressed="true">上方標的</button><label class="sr-only" for="upper-symbol">更換上方標的</label><input id="upper-symbol" type="text" list="instrument-options" autocomplete="off" aria-label="更換上方標的"><span id="upper-name" class="instrument-name"></span></div><a id="tv-link" class="chart-external" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView ↗</a></header><div class="instrument-quote"><h2 id="active-stock-title">載入標的</h2><span id="active-stock-subtitle"></span></div><div id="active-metrics" class="active-metrics"></div><div id="active-sectors" class="active-sectors"></div><div class="chart-pane"><p id="screener-stock-quote" class="candle-quote"></p><canvas id="screener-stock-canvas" tabindex="0" aria-label="上方標的日K線；左右方向鍵平移，加減鍵縮放">需要支援 Canvas 的瀏覽器。</canvas></div></div>
-      <div id="lower-pane" class="instrument-pane"><header class="instrument-header"><div class="instrument-select"><button id="activate-lower" class="pane-label" type="button" aria-pressed="false">下方標的</button><label class="sr-only" for="lower-symbol">更換下方標的</label><input id="lower-symbol" type="text" list="instrument-options" autocomplete="off" aria-label="更換下方標的"><span id="lower-name" class="instrument-name"></span><label class="lock-lower-pill"><input id="lock-lower-pane" type="checkbox" checked>鎖定基準</label></div><select id="subpane-mode" aria-label="下方圖表顯示方式"><option value="benchmark">標的 K 線</option><option value="rs">上方 ÷ 下方 RS 線</option><option value="rs_and_bench">K 線 + RS（獨立刻度）</option><option value="volume">上方標的成交量（含 20MA）</option></select></header><h3 id="screener-sub-title" class="lower-title">比較標的</h3><div class="chart-pane"><p id="screener-sub-quote" class="candle-quote"></p><canvas id="screener-sub-canvas" tabindex="0" aria-label="下方標的日K線，與上方時間軸同步">需要支援 Canvas 的瀏覽器。</canvas></div></div>
+      <div id="lower-pane" class="instrument-pane"><header class="instrument-header"><div class="instrument-select"><button id="activate-lower" class="pane-label" type="button" aria-pressed="false">下方標的</button><label class="sr-only" for="lower-symbol">更換下方標的</label><input id="lower-symbol" type="text" list="instrument-options" autocomplete="off" aria-label="更換下方標的"><span id="lower-name" class="instrument-name"></span></div><div class="lower-mode-controls"><label class="lock-lower-pill" title="鎖定下方基準，點選清單僅切換上方標的"><input id="lock-lower-pane" type="checkbox" checked><span>鎖定基準</span></label><select id="subpane-mode" aria-label="下方圖表顯示方式"><option value="benchmark">標的 K 線</option><option value="rs">上方 ÷ 下方 RS 線</option><option value="rs_and_bench">K 線 + RS（獨立刻度）</option><option value="volume">上方標的成交量（含 20MA）</option></select></div></header><h3 id="screener-sub-title" class="lower-title">比較標的</h3><div class="chart-pane"><p id="screener-sub-quote" class="candle-quote"></p><canvas id="screener-sub-canvas" tabindex="0" aria-label="下方標的日K線，與上方時間軸同步">需要支援 Canvas 的瀏覽器。</canvas></div></div>
       <div class="chart-bottom-bar"><p id="screener-chart-status" role="status">讀取中…</p><div class="tool-group"><button id="screener-zoom-in" type="button" class="quiet" aria-label="放大圖表">＋</button><button id="screener-zoom-out" type="button" class="quiet" aria-label="縮小圖表">−</button><button id="screener-reset" type="button" class="quiet">重置</button></div></div><p class="chart-legend-note">紅漲綠跌・SMA 50 / 150 / 200・成交量與 20MA・常態 / 對數刻度・收盤資料。下方基準預設鎖定，清單或 ↑ ↓ / J K 直接切換上方個股；橫向拖曳平移、點選視窗上方按鈕才切換比較基準。</p>
     </section>
   </div>
   <div id="mobile-quick-nav" class="mobile-quick-nav" aria-label="手機快捷換股與導覽">
-    <button id="dock-prev-stock" type="button" class="quiet" aria-label="上一檔標的">← 上一檔</button>
-    <span id="dock-stock-pos" class="dock-pos" role="status">- / -</span>
-    <button id="dock-next-stock" type="button" class="quiet" aria-label="下一檔標的">下一檔 →</button>
+    <button id="dock-prev-stock" type="button" class="quiet" aria-label="上一檔標的">‹ 上檔</button>
+    <div class="dock-center"><strong id="dock-stock-name">—</strong><span id="dock-stock-pos" class="dock-pos" role="status">- / -</span></div>
+    <button id="dock-next-stock" type="button" class="quiet" aria-label="下一檔標的">下檔 ›</button>
     <button id="dock-toggle-list" type="button" class="quiet">清單</button>
     <button id="dock-toggle-filters" type="button" class="quiet">篩選</button>
   </div>

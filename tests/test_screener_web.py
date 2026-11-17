@@ -310,14 +310,18 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
     assert "app.css?v=" in screener_html
     for mobile_id in (
         "lock-lower-pane",
+        "mobile-sticky-stock",
+        "sticky-stock-title",
         "mobile-quick-nav",
         "dock-prev-stock",
+        "dock-stock-name",
         "dock-next-stock",
         "rs-compare-first",
         "rs-compare-second",
         "preset-select",
     ):
         assert f'id="{mobile_id}"' in screener_html
+    assert 'class="lower-mode-controls"' in screener_html
     # Regression guard: touching a canvas must never implicitly flip target to lower pane.
     assert ".addEventListener('pointerdown',()=>activate(p))" not in screener_js
     assert '.addEventListener("pointerdown", () => activate(p))' not in screener_js

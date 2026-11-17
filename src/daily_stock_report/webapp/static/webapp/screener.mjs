@@ -583,14 +583,25 @@ async function initialize() {
     const row = bySymbol(state.upper);
     $('upper-symbol').value = state.upper;
     $('lower-symbol').value = state.lower;
-    $('upper-name').textContent = rowName(state.upper);
-    $('lower-name').textContent = rowName(state.lower);
+    const upperLabel = rowName(state.upper);
+    const lowerLabel = rowName(state.lower);
+    $('upper-name').textContent = upperLabel === state.upper ? '' : upperLabel;
+    $('lower-name').textContent = lowerLabel === state.lower ? '' : lowerLabel;
+    $('lower-name').hidden = lowerLabel === state.lower;
     const badge = KIND_BADGES[row?.kind] || '';
     const eqText = row?.equity_eff_pr !== null && row?.equity_eff_pr !== undefined ? ` · 純個股 PR ${row.equity_eff_pr}` : '';
     const kindLabel = `${badge ? `${badge} · ` : ''}${formatPrText(row)}${eqText}`;
-    $('active-stock-title').textContent = row ? `${row.symbol} ${row.name && row.name !== row.symbol ? row.name : ''}` : state.upper || '沒有符合條件的標的';
+    const displayTitle = row ? `${row.symbol} ${row.name && row.name !== row.symbol ? row.name : ''}`.trim() : state.upper || '沒有符合條件的標的';
+    $('active-stock-title').textContent = displayTitle;
     $('active-stock-subtitle').textContent = row ? `收盤 ${num(row.close)} · ${kindLabel}` : '';
-    $('screener-sub-title').textContent = `${state.lower} ${rowName(state.lower) === state.lower ? '' : rowName(state.lower)}`;
+    if ($('sticky-stock-title')) $('sticky-stock-title').textContent = displayTitle;
+    if ($('dock-stock-name')) $('dock-stock-name').textContent = displayTitle;
+    const rsGain = state.rsCompare?.rs_gains?.[row?.symbol];
+    const rsMeta = typeof rsGain === 'number' && Number.isFinite(rsGain) ? ` · ΔRS ${rsGain >= 0 ? '+' : ''}${num(rsGain, 1)}%` : '';
+    if ($('sticky-stock-meta')) {
+      $('sticky-stock-meta').textContent = row ? `收 ${num(row.close)} · ${formatPrText(row)}${row.aligned ? ' · 多頭' : ''}${rsMeta}` : '';
+    }
+    $('screener-sub-title').textContent = `${state.lower} ${lowerLabel === state.lower ? '' : lowerLabel}`;
     $('active-metrics').replaceChildren();
     $('active-sectors').replaceChildren();
     if (!row) return;
@@ -643,11 +654,11 @@ async function initialize() {
     const hasNext = Boolean(adj.next);
     $('prev-stock').disabled = !hasPrev;
     $('next-stock').disabled = !hasNext;
-    for (const id of ['chart-prev', 'dock-prev-stock']) if ($(id)) $(id).disabled = !hasPrev;
-    for (const id of ['chart-next', 'dock-next-stock']) if ($(id)) $(id).disabled = !hasNext;
-    if ($('dock-stock-pos')) {
-      $('dock-stock-pos').textContent = adj.index >= 0 ? `${adj.index + 1} / ${adj.total}` : `0 / ${adj.total}`;
-    }
+    if ($('dock-prev-stock')) $('dock-prev-stock').disabled = !hasPrev;
+    if ($('dock-next-stock')) $('dock-next-stock').disabled = !hasNext;
+    const posText = adj.index >= 0 ? `${adj.index + 1} / ${adj.total}` : `0 / ${adj.total}`;
+    if ($('dock-stock-pos')) $('dock-stock-pos').textContent = posText;
+    if ($('sticky-stock-pos')) $('sticky-stock-pos').textContent = posText;
   }
 
   function syncActiveListItem() {
@@ -1186,16 +1197,12 @@ async function initialize() {
     else mobileList();
   });
   $('dock-toggle-filters')?.addEventListener('click', () => toggleFilters(true));
-
-  const chartNav = el('div', 'tool-group mobile-chart-nav');
-  for (const [id, text, delta] of [['chart-prev', '↑ 上一檔', -1], ['chart-next', '↓ 下一檔', 1]]) {
-    const button = el('button', 'quiet', text);
-    button.type = 'button';
-    button.id = id;
-    button.addEventListener('click', () => move(delta));
-    chartNav.append(button);
-  }
-  $('screener-chart-status').parentElement.append(chartNav);
+  $('sticky-scroll-top')?.addEventListener('click', () => {
+    $('upper-pane')?.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  });
 
   // Two-date RS compare and legacy swing lows
   $('apply-rs-compare').addEventListener('click', () => applyRsCompare());
