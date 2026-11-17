@@ -19,16 +19,13 @@ from daily_stock_report.cloud_runtime import (
     resolve_cloud_runtime_env,
     sync_cloud_daily_config,
 )
+from daily_stock_report.daily_inputs import INPUT_ISSUE_CODES
 from daily_stock_report.market_data.acquisition_io import strict_json
 
 
 MAX_COMMAND_OUTPUT = 256 * 1024
 READINESS_TIMEOUT = 90
-SAFE_ISSUE_CODES = frozenset({
-    "invalid_result", "missing_dependency", "invalid_credentials", "unsafe_path",
-    "owner_mismatch", "invalid_permissions", "invalid_metadata_pointer",
-    "metadata_identity_mismatch", "cloud_source_preparation_failed",
-})
+SAFE_ISSUE_CODES = INPUT_ISSUE_CODES | {"invalid_result"}
 SAFE_ERROR_CODES = frozenset({
     "preparation_failed", "acquisition_failed", "build_failed", "website_failed",
     "notifications_failed", "daily_configuration_or_lock_unavailable",

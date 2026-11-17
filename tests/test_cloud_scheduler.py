@@ -226,16 +226,32 @@ def test_safe_failed_update_keeps_stage_and_error_code(scheduler, monkeypatch, c
 
 
 @pytest.mark.parametrize('fields', [
-    {'issues': [{'code': 'missing_dependency', 'role': 'private-secret'}]},
-    {'issue_codes': ['missing_dependency']},
-    {'issue_codes': [{'code': 'missing_dependency', 'role': 'private-secret'}]},
+    {'issues': [{'code': 'file_missing', 'role': 'private-secret'}]},
+    {'issue_codes': ['file_missing']},
+    {'issue_codes': [{'code': 'file_missing', 'role': 'private-secret'}]},
 ])
 def test_fixed_issue_code_is_preserved_but_role_and_extras_are_ignored(scheduler, monkeypatch, capsys, fields):
     blocked = (1, preparation('attention_required', **fields))
     harness(monkeypatch, scheduler, [blocked, blocked])
     records = events(capsys)
     assert 'private-secret' not in json.dumps(records)
-    assert all(record['issue_codes'] == ['missing_dependency'] for record in records if record['event'] == 'blocked')
+    assert all(record['issue_codes'] == ['file_missing'] for record in records if record['event'] == 'blocked')
+
+
+def test_actual_input_inspector_codes_reach_scheduler_without_private_paths(scheduler, monkeypatch, capsys, tmp_path):
+    from daily_stock_report.daily_inputs import inspect_daily_inputs
+    config = {'state_dir': str(tmp_path / 'private-secret-state'),
+              'market_data_credentials': str(tmp_path / 'private-secret-key.json'),
+              'sources': {role: str(tmp_path / ('private-secret-' + role))
+                          for role in ('tw_source_dir', 'tw_prices_dir', 'us_dir')}}
+    report = inspect_daily_inputs(config)
+    assert not report['ready']
+    blocked = (1, preparation('attention_required', **report))
+    commands, _ = harness(monkeypatch, scheduler, [blocked, blocked])
+    assert len(commands) == 2
+    records = events(capsys)
+    assert 'private-secret' not in json.dumps(records)
+    assert all(record['issue_codes'] == ['file_missing'] for record in records if record['event'] == 'blocked')
 
 
 def test_stopped_scheduler_does_not_launch_startup_preparation(scheduler, monkeypatch):
