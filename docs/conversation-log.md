@@ -5,6 +5,29 @@
 
 ---
 
+## 2026-11-17 10:40（Asia/Taipei）｜Agent：`Codex`
+
+- **使用者原文**：「但放寬至少不會變少對吧」。
+- **回答／澄清**：目前算法沒有這個保證，原本通過的股票可以退出；先前「較寬鬆」僅指單一低點認定或日期容許變寬，不能解讀為最終結果只增不減。原因是每窗先重新選最低合格低點，再比較前後高低。
+- **實證**：以完整50日合成交易日資料呼叫目前 `compare_swing_lows`，固定基準100→90且皆有效；個股原50→55通過。配對±3→±5會選到第二窗新增45而變50→45不符；固定±3、左右2→1也能因新增合格45而由通過變不符。兩例都 `status=complete`／`benchmark_state=pass`，排除缺資料與基準變動原因。執行 `.venv/bin/python /private/tmp/check_swing_relaxation.py`：兩組assert通過，輸出皆 `((50.0, 55.0), True) -> ((50.0, 45.0), False)`；暫存腳本不入Git。
+- **需求邊界**：使用者本輪在確認現有行為，尚未指示修改規則；未改spec／算法／網站設定。若後續要求「放寬後結果必須包含原結果」，需先定義調參範圍及選點／配對驗收，再調整算法與測試，不能聲稱目前已具備。
+- **資源／驗證／Git**：有界問答與合成反例，無精確共享額度資訊；唯讀子代理核對擴窗例子。程式反例驗證於文件定稿前執行；最後兩份文件以 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 及diff檢閱驗證，未重跑全套測試／HTTP／瀏覽器／雲端。從 `main`／`fc784e5` 續作；觀察到既有CI檔案及 `docs/security/` 其他工作，未碰觸或暫存。沒有推送、部署、下載或行情快取變更；本輪提交編號見最新Git log。
+
+---
+
+## 2026-11-17 10:22–10:42（Asia/Taipei）｜Agent：`Codex`
+
+- **使用者原文**：「幫我確認這個專案的cicd 狀態 安全嗎 我的key 安全嗎」。本輪為唯讀稽核與結果紀錄，未改程式、線上設定、密碼或 key，未推送／部署。
+- **範圍／資源**：先核對 status／log／兩份置頂交接。使用兩個唯讀子代理檢視 CI 與應用安全；無精確共享額度資訊，工作限為有界查核與文件。期間其他工作階段提交 `7622c14`／`1a5131b` 及純問答文件，已重新同步至 `fc784e5` 並在工作樹無其他修改後才寫本輪接力文件，保留前輪內容。
+- **實測結論**：GitHub repo 是 private，最近五筆 main push CI 全 failure；最新 [run 44002394844](https://github.com/randychen1013/daily-stock-report/actions/runs/44002394844) 零 jobs／零 check runs、開始與結束同時，修正前輪「應已啟動 Runner」的推測。確認 `checks.yml:21–23` job env 使用不允許的 `runner.temp`，與驗證階段失敗一致；尚未取得 run validation 原文，不稱已排除其他原因。Railway 仍有 `7622c14` 的成功執行實例，較新 `1a5131b` 查詢時在 WAITING；目前不等於全自動 CD 正常。
+- **key 證據**：本機憑證目錄 `0700`、key 檔 `0600`、Git 不追蹤且忽略；於 `1a5131b` 時掃 141 個可達提交／1,074 blobs，現用兩把 key 精確比對與 tracked worktree 命中均 0，常見其他 token／private key 格式候選亦 0；未輸出值、片段或雜湊。這不涵蓋未知／已撤銷憑證、遠端未取 refs、不可達物件、私人聊天與雲端日誌等。
+- **線上驗證／風險**：HTTPS `/healthz/` 200 且有 HSTS／CSP、`/screener/` 302 至登入，`/.env` 與私有 key 路徑 404。以本機既有授權唯讀查 API，僅輸出布林值，確認 Railway bootstrap 帳密變數仍存在；建議本人改密再刪變數。另確認 bootstrap 未驗密碼強度、只 pop env 副本，Docker 未用 CI 鎖檔／未測 image／預設 root，代理共用 IP 可能全站鎖定；細節、嚴重度與未驗邊界見 [安全稽核](security/cicd-key-audit-2026-11-17.md)。沒有金鑰已外洩的證據，不宣稱絕對安全。
+- **官方查核**：GitHub context availability 確認 job env 不支援 runner；Railway 官方 11/10 事件報告涉及 10 月部分憑證。本專案 11/16 建立、11/17 搬 key 晚於事件，不能推定本專案受影響。分支保護／rulesets API 403、secret-scanning 404，無法確認其設定；未驗 MFA／成員權限、雲端檔權限、provider 使用紀錄或依賴 CVE。
+- **測試／文件**：`.venv/bin/pytest -q tests/test_cloud_deployment.py tests/test_web_environments.py tests/test_acquisition_io.py tests/test_web.py tests/test_ci_smoke_setup.py` → **131 passed in 4.12s**；另記憶體合成 probe 驗證密碼 validator 與 axes filters。非全套或 Linux／image 驗證。最後文件編輯後 `git diff --check` 並檢閱差異；應用程式無修改，不新增產品要求／spec。純文件提交至 main，最終 hash 見 Git log。
+- **下一步**：先改密清 bootstrap，修 workflow context 並驗遠端綠燈後自動部署；再補 image 鎖檔／安全測試／代理隔離與掃描。這些仍是待修，沒有擅自關 CI 或 rotation。data/local 無寫入、重抓、重建或刪除；不可多代理同編工作樹或併發 Fugle／Massive worker。
+
+---
+
 ## 2026-11-17 10:35（Asia/Taipei）｜Agent：`Codex`
 
 - **使用者原文**：「那怎麼調會比較寬鬆？」（接續兩低點參數問答）。

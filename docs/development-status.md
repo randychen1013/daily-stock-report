@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 置頂（`2026-11-17`：Railway 網站 `https://web-production-19dd57b3.up.railway.app` 已以 `7622c14`／Deployment `6601c783` `SUCCESS` 正式上線並完成 `~1.0 GB` 實盤快取＋`keys.json`＋最新 SQLite 搬移；修復 `bundle_mode_enabled()` 讓 `settings.private_cloud` 安全讀取實盤 bundle，最新程式基準 `7622c14` 通過 **2,382 Python＋33 JS＋41 HTTP checks**；TW `2,723`／US `12,197` 檔已可讀取但正式全市場 `pr` 仍為 `blocked_incomplete` 樣本排名口徑，且 GitHub Actions `Wait for CI` 跳轉問題仍待排查。詳細問答見 [conversation-log.md](conversation-log.md)）。
+最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17` [CI/CD 與金鑰稽核](security/cicd-key-audit-2026-11-17.md)：Railway `7622c14`／`6601c783` 正在運行，但最近五筆 GitHub CI 全失敗；確認 job env 的 `runner.temp` context 不合法，仍待修復及遠端驗收。現用兩把行情 key 在所掃 Git 歷史中0命中，本機私有權限正常；Railway bootstrap 密碼變數仍殘留，另有部署依賴與安全補強待辦。此次131項相關測試通過，不取代前輪 **2,382 Python＋33 JS＋41 HTTP checks** 全套基準。TW `2,723`／US `12,197` 檔仍是 `blocked_incomplete` 樣本排名；每日排程首跑待驗。兩低點放寬建議只是問答，未套用設定。詳細對話見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 
