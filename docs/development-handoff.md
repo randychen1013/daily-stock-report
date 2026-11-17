@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T16:22+08:00`
+- **Last Agent**: `Codex`（Railway 更新／排程操作問答與唯讀線上查核）
+- **Branch / Latest Commit**: `main`；本輪起點 `64871ed`，本輪文件提交見 `git log -1`。線上仍 `c930723`／部署 `4debd9dd-62b7-4653-b582-03145df10359`，程式功能基線 `483c689`；待審重構分支未動。
+- **Completed / Evidence**: 雲端 web instance `RUNNING`、deployment `SUCCESS`；**今日 15:30:01+08 排程已觸發但失敗**：`status=failed`、`stage=acquisition`、`error_code=acquisition_failed`、`website.status=previous_result_retained`，本次未發布新行情。不能再寫「等待首跑」或把部署成功當更新成功。詳細根因未出現在日誌，尚未定位。更新 conversation 與 development-status；無產品／程式更動。
+- **How to inspect**: Railway → web → Deployments → 目前部署 → Deploy Logs，或 Observability，篩選 `@schema:daily-update-status-v1`（純文字本輪空結果）。完成須見 `status=complete`／`stage=finished`／`website.status=published_local`。網站快速看盤的「行情日期」可看各市場資料日；「更新狀態」只是覆蓋完整度。排程為 web 容器內每日台北 `08:30/15:30/17:30`，不是 Railway Cron，`cronSchedule=null` 預期正常。
+- **Untracked data/local state**: 本輪未主動抓行情／重試／本機 cache 讀寫或 SQLite/XLSX 重建；雲端自動工作已失敗並保留舊網站結果，不能保證來源 cache 完全無部分變更（未進容器）。既有快取保留，勿刪／重抓；未建立／註冊 key、未改帳號／雲端設定。
+- **Verification**: `railway status --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --json`；`railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --service web --environment production --since 8h --lines 240 --json`；同服務 `--since 2h --lines 10 --filter '@schema:daily-update-status-v1' --json`。SSH 唯讀嘗試因沒有本機 SSH key 未連線，遠端狀態檔 `/data/local/outputs/daily-update-status.json` 未讀。最後文件編輯後執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md docs/development-status.md` 與內容檢閱；未重跑 Python/JS/HTTP/build／瀏覽器，未重新驗證市場日期。
+- **Next / Constraints**: 先定位 acquisition_failed，並驗收成功發布；下次預定今日 17:30+08，尚未發生／未驗收。現有 preflight 失敗不印、無 heartbeat／開機補抓等限制維持。重構須先列具體範圍並取得本人明確同意，待審分支不改碼／整合／合併／部署。登入 403 根因、安全稽核與全市場 PR 缺口沿歷史交接；不可同編工作樹或併發 Fugle/Massive 下載。
+
+---
+
+### 2026-11-17 13:52 維護性判斷快照
+
 - **Updated at**: `2026-11-17T13:52+08:00`
 - **Last Agent**: `Codex`（回答是否需重構；純評估/接力文件，未改程式）
 - **Branch / Latest Commit**: `main`，本輪起點`ee549c0`；功能基線仍`483c689`，本輪文件提交見`git log -1`。重構分支仍`9a0bdf7`（程式基線`48ac4ec`），保留待審。

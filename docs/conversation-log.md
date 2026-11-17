@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-11-17T16:22+08:00（Asia/Taipei）｜Agent：`Codex`｜Railway 更新與排程實際運作查核
+
+- **使用者原文**：「Raily 要怎麼看有沒有更新 更新排程有沒有在運作」。屬操作問答與唯讀查核，未要求新增功能或批准重構。
+- **即時雲端證據**：Railway `production/web` 部署 `4debd9dd-62b7-4653-b582-03145df10359` 為 `SUCCESS`、instance `RUNNING`，部署對應 `c930723`（建立於台灣時間 12:58，容器 13:00 啟動）。但部署日誌已記錄 **2026-11-17 15:30:01+08** 的每日更新：`schema=daily-update-status-v1`、`delivery_mode=web_only`、`status=failed`、`stage=acquisition`、`error_code=acquisition_failed`、`website.status=previous_result_retained`。因此首次 15:30 排程確實觸發，資料取得失敗，本次沒有發布新行情；不能再描述為「尚待首跑」或「更新已成功」。例外細節未輸出，尚不能判定根因。
+- **使用者可自行查看**：Railway 專案 → `web` → `Deployments` → 目前部署 → `Deploy Logs`，或頂部 `Observability` 查看環境日誌，時間範圍涵蓋排程時點。JSON 已被 Railway 拆成欄位，使用 **`@schema:daily-update-status-v1`** 篩選；純文字 `daily-update-status-v1` 本輪查不到，不能將空結果判成未執行。正常完成應為 `status=complete`、`stage=finished`、`website.status=published_local`；失敗看 `stage`／`error_code`。
+- **日期與狀態的區別**：網站登入後「快速看盤」分別選台股／美股，看上方「行情日期」。頁旁「更新狀態」目前僅表示資料覆蓋／樣本排名完整度，並非排程執行結果；「重新整理資料」只讀既有 bundle，不觸發抓行情。頁尾版本對照程式部署，行情更新不一定產生部署。
+- **排程與限制**：程式內建每日 Asia/Taipei `08:30`、`15:30`、`17:30`，由 web 容器 thread 執行；線上 `cronSchedule=null` 是預期，非 Railway 原生 Cron。下次預定 17:30，未提前執行／重試，結果仍待觀察。開機不補錯過時段，preflight 失敗時目前不印輸出，沒有 heartbeat；Running／健康檢查不保證更新成功。
+- **查核命令與邊界**：`railway status --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --json`；`railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --service web --environment production --since 8h --lines 240 --json`；及同服務 `--since 2h --lines 10 --filter '@schema:daily-update-status-v1' --json`。唯讀 `railway ssh ... -- python -c ...` 因本機無 SSH key 未連線，沒有建立／註冊 key、未讀到遠端狀態檔；正確狀態檔路徑由程式核對為 `/data/local/outputs/daily-update-status.json`。本輪未重新驗證網站各市場實際行情日，沿用前輪日期只能視為歷史證據。官方操作來源：[Railway Logs](https://docs.railway.com/observability/logs)、[Deployments reference](https://docs.railway.com/deployments/reference)。
+- **操作／資源／Git**：有界唯讀與文件階段，精確共享額度未知；一名代理只讀查排程與 UI 語意。未改程式／規格／測試／雲端設定／key，未主動抓行情、重試或改本機 `data/local/`。同步本檔、handoff、development-status 後檢閱差異並執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md docs/development-status.md`，本機 main 提交，hash 見 Git log；未 push／部署。後續先診斷取得資料失敗，再驗證更新成功與下次時點；既有重構事前批准限制維持。
+
+---
+
 ## 2026-11-17T13:52+08:00（Asia/Taipei）｜Agent：`Codex`｜是否需要重構或可繼續開發的判斷
 
 - **使用者原文**：「所以是需不需要重構 還是現在程式碼足夠穩定可以繼續開發 不用整理」。本輪為判斷說明，不構成同意重構。
