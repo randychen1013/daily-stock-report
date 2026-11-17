@@ -79,7 +79,7 @@ class ScreenerPreset(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="screener_presets")
-    market = models.CharField(max_length=2, choices=[("TW", "台股"), ("US", "美股")])
+    market = models.CharField(max_length=3, choices=[("ALL", "台美共用"), ("TW", "台股"), ("US", "美股")])
     name = models.CharField(max_length=80)
     config = models.JSONField()
     is_default = models.BooleanField(default=False)

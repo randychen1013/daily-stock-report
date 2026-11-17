@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  adaptConfigForMarket,
   adjacentSymbols,
   alignSeries,
   computeRSLine,
@@ -456,6 +457,95 @@ test('touch gestures prioritize vertical scroll unless horizontal drag or touchP
     assert.equal(drawn.length, drawsBeforeTap + 1);
     assert.equal(drawn.at(-1).view.first, firstBeforeTap);
 
+    controller.destroy();
+  } finally {
+    globalThis.window = savedWindow;
+    globalThis.requestAnimationFrame = savedRaf;
+  }
+});
+
+test('adaptConfigForMarket preserves shared rules across TW/US while adapting market-specific fields', () => {
+  const twConfig = sanitizeScreenerDraft({
+    kind: 'stock',
+    mode: 'aligned',
+    sector_id: 'tw_pcb',
+    exchange: '上市',
+    sort_by: 'rs_gain_desc',
+    pr_scope: 'sample',
+    dual: true,
+    lock_lower: true,
+    lower_symbol: 'IX0001',
+    scale_mode: 'log',
+    bars: 126,
+    filters: [
+      {key: 'eff_pr', op: 'gte', value: 85},
+      {key: 'sma200_rising_1m', op: 'true'},
+      {key: 'exchange', op: 'eq', value: '上市'},
+    ],
+    rs_compare: {benchmark: 'IX0001', first: '2026-07-30', second: '2026-11-06', min_gain_pct: 5, require_non_decline: true},
+  });
+
+  const adaptedUs = adaptConfigForMarket(twConfig, {
+    defaultBenchmark: 'QQQ',
+    validSectorIds: new Set(['us_ai_compute']),
+    validExchanges: new Set(['NASDAQ', 'NYSE']),
+    validSymbols: new Set(['QQQ', 'NVDA', 'AVGO']),
+  });
+  assert.equal(adaptedUs.sector_id, '');
+  assert.equal(adaptedUs.exchange, '');
+  assert.equal(adaptedUs.lower_symbol, 'QQQ');
+  assert.equal(adaptedUs.rs_compare.benchmark, 'QQQ');
+  assert.equal(adaptedUs.rs_compare.first, '2026-07-30');
+  assert.equal(adaptedUs.rs_compare.min_gain_pct, 5);
+  assert.deepEqual(adaptedUs.filters.map(f => f.key), ['eff_pr', 'sma200_rising_1m']);
+
+  const keptTw = adaptConfigForMarket(twConfig, {
+    defaultBenchmark: 'IX0001',
+    validSectorIds: new Set(['tw_pcb']),
+    validExchanges: new Set(['上市', '上櫃']),
+    validSymbols: new Set(['IX0001', '2330', '1303']),
+  });
+  assert.equal(keptTw.sector_id, 'tw_pcb');
+  assert.equal(keptTw.exchange, '上市');
+  assert.equal(keptTw.lower_symbol, 'IX0001');
+  assert.equal(keptTw.rs_compare.benchmark, 'IX0001');
+  assert.deepEqual(keptTw.filters.map(f => f.key), ['eff_pr', 'sma200_rising_1m', 'exchange']);
+});
+
+test('narrow mobile canvas uses compact left margin and places volume label inside plot area', async () => {
+  const {createSyncChartController} = await import('../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs');
+  const savedWindow = globalThis.window, savedRaf = globalThis.requestAnimationFrame;
+  const queue = [];
+  globalThis.window = {devicePixelRatio: 1, addEventListener(){}, removeEventListener(){}};
+  globalThis.requestAnimationFrame = callback => queue.push(callback);
+  const makeCanvas = () => {
+    const fills = [];
+    const context = {
+      setTransform(){}, clearRect(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){}, save(){}, restore(){}, setLineDash(){},
+      fillRect(){},
+      fillText(text, x, y){ fills.push({text: String(text), x, y, align: context.textAlign}); },
+      measureText: text => ({width: String(text).length * 6}),
+      textAlign: 'left',
+    };
+    return {fills, getBoundingClientRect: () => ({width: 360, height: 215, left: 0}), getContext: () => context, addEventListener(){}, removeEventListener(){}};
+  };
+  const top = makeCanvas(), bottom = makeCanvas();
+  try {
+    const controller = createSyncChartController({stockCanvas: top, subCanvas: bottom});
+    const candles = alignSeries(days, [
+      {date: days[0], open: '100', high: '120', low: '95', close: '115', volume: 100000, source_volume: true},
+      {date: days[1], open: '115', high: '140', low: '110', close: '135', volume: 250000, source_volume: true},
+      {date: days[2], open: '135', high: '200', low: '130', close: '190', volume: 400000, source_volume: true},
+      {date: days[3], open: '190', high: '250', low: '185', close: '240', volume: 800000, source_volume: true},
+    ]);
+    controller.setSeries({sessions: days, stock: candles, benchmark: candles, scaleMode: 'log', showVolume: true, subMode: 'benchmark'});
+    while (queue.length) queue.shift()();
+    const volCall = top.fills.find(f => f.text.includes('量 80萬'));
+    const firstDate = top.fills.find(f => f.text === days[0]);
+    assert.ok(volCall, 'Expected volume label');
+    assert.ok(firstDate, 'Expected left-aligned X date at left edge of plot');
+    assert.ok(firstDate.x <= 50, `Expected compact mobile left margin <= 50px, got ${firstDate.x}`);
+    assert.ok(volCall.x >= firstDate.x, `Expected volume label inside plot area (>= ${firstDate.x}), got ${volCall.x}`);
     controller.destroy();
   } finally {
     globalThis.window = savedWindow;

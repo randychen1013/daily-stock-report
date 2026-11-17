@@ -8,6 +8,7 @@ import re
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import Http404
 
 from .api_common import ApiInputError
@@ -16,7 +17,7 @@ from .services import ServiceConflict, require_member
 
 MAX_PRESETS_PER_MARKET = 50
 MAX_FILTERS = 80
-ALLOWED_MARKETS = ("TW", "US")
+ALLOWED_MARKETS = ("ALL", "TW", "US")
 ALLOWED_KINDS = ("", "stock", "etf", "fund_other", "emerging")
 ALLOWED_MODES = ("all", "strong", "rs_high", "aligned")
 ALLOWED_SORTS = ("strong_pr", "pr_desc", "rs_gain_desc", "symbol_asc")
@@ -202,11 +203,15 @@ def preset_data(preset: ScreenerPreset) -> dict[str, object]:
     }
 
 
-def list_owner_presets(user, *, market: str | None = None) -> list[ScreenerPreset]:
+def list_owner_presets(user, *, market: str | None = None, include_shared: bool = False) -> list[ScreenerPreset]:
     member = require_member(user)
     qs = ScreenerPreset.objects.filter(owner=member)
     if market is not None:
-        qs = qs.filter(market=validate_preset_market(market))
+        m = validate_preset_market(market)
+        if include_shared and m != "ALL":
+            qs = qs.filter(Q(market=m) | Q(market="ALL"))
+        else:
+            qs = qs.filter(market=m)
     return list(qs)
 
 

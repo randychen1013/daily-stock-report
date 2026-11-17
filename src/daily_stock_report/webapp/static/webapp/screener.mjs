@@ -1,5 +1,6 @@
 /* Daily market workspace. Conditions are local views of an immutable daily result. */
 import {
+  adaptConfigForMarket,
   adjacentSymbols,
   alignSeries,
   computeRSLine,
@@ -68,7 +69,9 @@ const booleanFields = [
 ];
 
 const KIND_BADGES = { etf: 'ETF', etv: 'ETV', ets: 'ETS', etn: 'ETN', fund: '基金', pfd: '特別股', sp: '結構債', emerging: '興櫃' };
-const DRAFT_PREFIX = 'daily_stock_report_screener_draft_v1:';
+const SHARED_DRAFT_KEY = 'daily_stock_report_screener_draft_shared_v1';
+const LEGACY_DRAFT_PREFIX = 'daily_stock_report_screener_draft_v1:';
+const DENSITY_KEY = 'daily_stock_report_detail_density_v1';
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -133,7 +136,6 @@ async function fetchJson(url, options = {}) {
 
 async function initialize() {
   const market = app.dataset.market;
-  const draftKey = `${DRAFT_PREFIX}${market}`;
   let overview = await fetchJson(app.dataset.overviewUrl);
   let stocks = overview.stocks || [];
   let sectors = overview.sectors || [];
@@ -146,6 +148,12 @@ async function initialize() {
   let hydrated = false;
   let presets = [];
   let watchlists = [];
+
+  let savedDensity = 'compact';
+  try {
+    const rawDensity = localStorage.getItem(DENSITY_KEY);
+    if (rawDensity === 'summary' || rawDensity === 'compact' || rawDensity === 'full') savedDensity = rawDensity;
+  } catch {}
 
   const chartCache = new Map();
   const sectorPositions = new Map();
@@ -166,6 +174,7 @@ async function initialize() {
     scaleMode: 'linear',
     showVolume: true,
     touchPanLock: false,
+    detailDensity: savedDensity,
     activePresetId: '',
     watchlistId: '',
     watchlistOnly: false,
@@ -244,13 +253,39 @@ async function initialize() {
     });
   }
 
+  function marketContextOptions() {
+    return {
+      defaultBenchmark: overview.benchmark || '',
+      validSectorIds: new Set(sectors.map(s => s.sector_id)),
+      validExchanges: new Set(stocks.map(s => s.exchange).filter(Boolean)),
+      validSymbols: new Set([...(overview.instruments || stocks).map(s => s.symbol), overview.benchmark].filter(Boolean)),
+    };
+  }
+
   function saveLocalDraft() {
     if (!hydrated) return;
     try {
-      localStorage.setItem(draftKey, JSON.stringify({
+      let prevOverrides = {};
+      try {
+        const existing = JSON.parse(localStorage.getItem(SHARED_DRAFT_KEY) || '{}');
+        if (existing?.marketOverrides && typeof existing.marketOverrides === 'object') {
+          prevOverrides = existing.marketOverrides;
+        }
+      } catch {}
+      const cfg = captureConfig();
+      const marketOverrides = {
+        ...prevOverrides,
+        [market]: {
+          sector_id: cfg.sector_id,
+          exchange: cfg.exchange,
+          lower_symbol: cfg.lower_symbol,
+        },
+      };
+      localStorage.setItem(SHARED_DRAFT_KEY, JSON.stringify({
         savedAt: Date.now(),
         presetId: state.activePresetId || '',
-        config: captureConfig(),
+        config: cfg,
+        marketOverrides,
       }));
     } catch {
       // Ignore Safari private browsing / quota failures cleanly.
@@ -259,12 +294,36 @@ async function initialize() {
 
   function loadLocalDraft() {
     try {
-      const raw = localStorage.getItem(draftKey);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      const config = sanitizeScreenerDraft(parsed?.config);
-      if (!config) return null;
-      return { presetId: typeof parsed?.presetId === 'string' ? parsed.presetId : '', config };
+      const rawShared = localStorage.getItem(SHARED_DRAFT_KEY);
+      if (rawShared) {
+        const parsed = JSON.parse(rawShared);
+        const baseConfig = sanitizeScreenerDraft(parsed?.config);
+        if (baseConfig) {
+          const override = parsed?.marketOverrides?.[market];
+          const merged = override && typeof override === 'object'
+            ? {
+                ...baseConfig,
+                sector_id: typeof override.sector_id === 'string' ? override.sector_id : '',
+                exchange: typeof override.exchange === 'string' ? override.exchange : '',
+                lower_symbol: typeof override.lower_symbol === 'string' ? override.lower_symbol : baseConfig.lower_symbol,
+              }
+            : { ...baseConfig, sector_id: '', exchange: '' };
+          return {
+            presetId: typeof parsed?.presetId === 'string' ? parsed.presetId : '',
+            config: adaptConfigForMarket(merged, marketContextOptions()),
+          };
+        }
+      }
+      for (const candidateMarket of [market, market === 'TW' ? 'US' : 'TW']) {
+        const legacy = localStorage.getItem(`${LEGACY_DRAFT_PREFIX}${candidateMarket}`);
+        if (!legacy) continue;
+        const parsed = JSON.parse(legacy);
+        const config = adaptConfigForMarket(parsed?.config, marketContextOptions());
+        if (config) {
+          return { presetId: typeof parsed?.presetId === 'string' ? parsed.presetId : '', config };
+        }
+      }
+      return null;
     } catch {
       return null;
     }
@@ -607,48 +666,147 @@ async function initialize() {
     $('screener-sub-title').textContent = `${state.lower} ${lowerLabel === state.lower ? '' : lowerLabel}`;
     $('active-metrics').replaceChildren();
     $('active-sectors').replaceChildren();
-    if (!row) return;
-
-    for (const period of [50, 150, 200]) {
-      const v = screenerValue(row, `close_above_sma${period}`);
-      $('active-metrics').append(el('span', `metric-tag ${v === true ? 'tag-ok' : v === false ? 'tag-muted' : ''}`, `收盤 > MA${period} ${v === true ? '是' : v === false ? '否' : '不足'}`));
-    }
-    $('active-metrics').append(el('span', `metric-tag ${row.aligned ? 'tag-ok' : 'tag-muted'}`, row.aligned === true ? '均線多頭排列' : row.aligned === false ? '均線排列未符合' : '均線資料不足'));
-    const m200Up = screenerValue(row, 'sma200_rising_1m');
-    $('active-metrics').append(el('span', `metric-tag ${m200Up === true ? 'tag-ok' : m200Up === false ? 'tag-muted' : ''}`, `MA200 連升1M ${m200Up === true ? '是' : m200Up === false ? '否' : '不足'}`));
-    const lo25 = screenerValue(row, 'above_52w_low_25pct'), pctLo = screenerValue(row, 'pct_above_52w_low');
-    $('active-metrics').append(el('span', `metric-tag ${lo25 === true ? 'tag-ok' : lo25 === false ? 'tag-muted' : ''}`, `較 52W 低 ${lo25 === true ? '≥+25%' : lo25 === false ? '<+25%' : '不足'}${typeof pctLo === 'number' ? ` (${pctLo >= 0 ? '+' : ''}${num(pctLo, 1)}%)` : ''}`));
-    const hi25 = screenerValue(row, 'within_52w_high_25pct'), pctHi = screenerValue(row, 'pct_below_52w_high');
-    $('active-metrics').append(el('span', `metric-tag ${hi25 === true ? 'tag-ok' : hi25 === false ? 'tag-muted' : ''}`, `距 52W 高 ${hi25 === true ? '≤25%' : hi25 === false ? '>25%' : '不足'}${typeof pctHi === 'number' ? ` (-${num(pctHi, 1)}%)` : ''}`));
-    const rs = screenerValue(row, 'rs_new_high');
-    $('active-metrics').append(el('span', 'metric-tag', rs === true ? `63 日內 RS 曾創年高 ${row.rs_high_date || ''}` : rs === false ? '63 日內 RS 未創年高' : 'RS 歷史不足'));
-
-    if (state.rsCompare?.rs_gains && Object.hasOwn(state.rsCompare.rs_gains, row.symbol)) {
-      const gain = state.rsCompare.rs_gains[row.symbol];
-      const chg = state.rsCompare.stock_changes?.[row.symbol];
-      const cls = gain === null ? 'tag-muted' : gain > 0 ? 'tag-ok' : 'tag-muted';
-      const label = gain === null
-        ? '不足'
-        : `${gain >= 0 ? '+' : ''}${num(gain, 2)}%${chg !== null && chg !== undefined ? ` · 股價 ${chg >= 0 ? '+' : ''}${num(chg, 1)}%` : ''}`;
-      $('active-metrics').append(el('span', `metric-tag ${cls}`, `區間 ΔRS (${state.rsCompare.params.first}→${state.rsCompare.params.second}) ${label}`));
+    syncDensityButtons();
+    if (!row) {
+      $('active-metrics').hidden = true;
+      $('active-sectors').hidden = true;
+      return;
     }
 
-    for (const path of row.sector_paths || []) {
-      const button = el('button', 'sector-chip-btn', `${path.major_name} / ${path.middle_name} / ${path.small_name}`);
-      button.type = 'button';
-      button.addEventListener('click', () => setSector(path.small_id));
-      $('active-sectors').append(button);
-    }
-    if (!row.sector_paths?.length) {
-      for (let i = 0; i < (row.sector_ids || []).length; i++) {
-        const button = el('button', 'sector-chip-btn', row.sector_names?.[i] || row.sector_ids[i]);
+    if (state.detailDensity === 'summary') {
+      $('active-metrics').hidden = true;
+      $('active-sectors').hidden = true;
+    } else if (state.detailDensity === 'compact') {
+      $('active-metrics').hidden = false;
+      $('active-sectors').hidden = false;
+
+      if (row.aligned === true) {
+        $('active-metrics').append(el('span', 'metric-tag tag-ok', '均線多頭 50/150/200✓'));
+      } else {
+        const maMarks = [50, 150, 200].map(p => {
+          const v = screenerValue(row, `close_above_sma${p}`);
+          return `${p}${v === true ? '✓' : v === false ? '✗' : '?'}`;
+        }).join(' ');
+        $('active-metrics').append(el('span', 'metric-tag tag-muted', `MA ${maMarks}`));
+      }
+
+      const m200Up = screenerValue(row, 'sma200_rising_1m');
+      if (m200Up !== null) {
+        $('active-metrics').append(el('span', `metric-tag ${m200Up ? 'tag-ok' : 'tag-muted'}`, m200Up ? 'MA200↑' : 'MA200平/降'));
+      }
+
+      const lo25 = screenerValue(row, 'above_52w_low_25pct'), pctLo = screenerValue(row, 'pct_above_52w_low');
+      const hi25 = screenerValue(row, 'within_52w_high_25pct'), pctHi = screenerValue(row, 'pct_below_52w_high');
+      if (typeof pctLo === 'number' || typeof pctHi === 'number') {
+        const parts = [];
+        if (typeof pctLo === 'number') parts.push(`低${pctLo >= 0 ? '+' : ''}${num(pctLo, 0)}%`);
+        if (typeof pctHi === 'number') parts.push(`高-${num(pctHi, 1)}%`);
+        const bothOk = lo25 === true && hi25 === true;
+        $('active-metrics').append(el('span', `metric-tag ${bothOk ? 'tag-ok' : ''}`, `52W ${parts.join(' / ')}`));
+      }
+
+      if (screenerValue(row, 'rs_new_high') === true) {
+        $('active-metrics').append(el('span', 'metric-tag tag-ok', 'RS 創高'));
+      }
+      if (state.rsCompare?.rs_gains && Object.hasOwn(state.rsCompare.rs_gains, row.symbol)) {
+        const gain = state.rsCompare.rs_gains[row.symbol];
+        $('active-metrics').append(el(
+          'span',
+          `metric-tag ${gain === null ? 'tag-muted' : gain > 0 ? 'tag-ok' : 'tag-muted'}`,
+          gain === null ? 'ΔRS 不足' : `ΔRS ${gain >= 0 ? '+' : ''}${num(gain, 1)}%`,
+        ));
+      }
+
+      const leafSectors = [];
+      const seenLeafIds = new Set();
+      for (const path of row.sector_paths || []) {
+        if (path.small_id && !seenLeafIds.has(path.small_id)) {
+          seenLeafIds.add(path.small_id);
+          leafSectors.push({ id: path.small_id, name: path.small_name || path.small_id });
+        }
+      }
+      if (!leafSectors.length) {
+        for (let i = 0; i < (row.sector_ids || []).length; i++) {
+          const sid = row.sector_ids[i];
+          if (!seenLeafIds.has(sid)) {
+            seenLeafIds.add(sid);
+            leafSectors.push({ id: sid, name: row.sector_names?.[i] || sid });
+          }
+        }
+      }
+      for (const sec of leafSectors.slice(0, 3)) {
+        const button = el('button', 'sector-chip-pill', sec.name);
         button.type = 'button';
-        button.addEventListener('click', () => setSector(row.sector_ids[i]));
+        button.addEventListener('click', () => setSector(sec.id));
         $('active-sectors').append(button);
+      }
+      if (leafSectors.length > 3) {
+        const moreBtn = el('button', 'sector-chip-pill sector-chip-more', `+${leafSectors.length - 3} 族群（展開）`);
+        moreBtn.type = 'button';
+        moreBtn.addEventListener('click', () => setDetailDensity('full'));
+        $('active-sectors').append(moreBtn);
+      }
+    } else {
+      $('active-metrics').hidden = false;
+      $('active-sectors').hidden = false;
+      for (const period of [50, 150, 200]) {
+        const v = screenerValue(row, `close_above_sma${period}`);
+        $('active-metrics').append(el('span', `metric-tag ${v === true ? 'tag-ok' : v === false ? 'tag-muted' : ''}`, `收盤 > MA${period} ${v === true ? '是' : v === false ? '否' : '不足'}`));
+      }
+      $('active-metrics').append(el('span', `metric-tag ${row.aligned ? 'tag-ok' : 'tag-muted'}`, row.aligned === true ? '均線多頭排列' : row.aligned === false ? '均線排列未符合' : '均線資料不足'));
+      const m200Up = screenerValue(row, 'sma200_rising_1m');
+      $('active-metrics').append(el('span', `metric-tag ${m200Up === true ? 'tag-ok' : m200Up === false ? 'tag-muted' : ''}`, `MA200 連升1M ${m200Up === true ? '是' : m200Up === false ? '否' : '不足'}`));
+      const lo25 = screenerValue(row, 'above_52w_low_25pct'), pctLo = screenerValue(row, 'pct_above_52w_low');
+      $('active-metrics').append(el('span', `metric-tag ${lo25 === true ? 'tag-ok' : lo25 === false ? 'tag-muted' : ''}`, `較 52W 低 ${lo25 === true ? '≥+25%' : lo25 === false ? '<+25%' : '不足'}${typeof pctLo === 'number' ? ` (${pctLo >= 0 ? '+' : ''}${num(pctLo, 1)}%)` : ''}`));
+      const hi25 = screenerValue(row, 'within_52w_high_25pct'), pctHi = screenerValue(row, 'pct_below_52w_high');
+      $('active-metrics').append(el('span', `metric-tag ${hi25 === true ? 'tag-ok' : hi25 === false ? 'tag-muted' : ''}`, `距 52W 高 ${hi25 === true ? '≤25%' : hi25 === false ? '>25%' : '不足'}${typeof pctHi === 'number' ? ` (-${num(pctHi, 1)}%)` : ''}`));
+      const rs = screenerValue(row, 'rs_new_high');
+      $('active-metrics').append(el('span', 'metric-tag', rs === true ? `63 日內 RS 曾創年高 ${row.rs_high_date || ''}` : rs === false ? '63 日內 RS 未創年高' : 'RS 歷史不足'));
+
+      if (state.rsCompare?.rs_gains && Object.hasOwn(state.rsCompare.rs_gains, row.symbol)) {
+        const gain = state.rsCompare.rs_gains[row.symbol];
+        const chg = state.rsCompare.stock_changes?.[row.symbol];
+        const cls = gain === null ? 'tag-muted' : gain > 0 ? 'tag-ok' : 'tag-muted';
+        const label = gain === null
+          ? '不足'
+          : `${gain >= 0 ? '+' : ''}${num(gain, 2)}%${chg !== null && chg !== undefined ? ` · 股價 ${chg >= 0 ? '+' : ''}${num(chg, 1)}%` : ''}`;
+        $('active-metrics').append(el('span', `metric-tag ${cls}`, `區間 ΔRS (${state.rsCompare.params.first}→${state.rsCompare.params.second}) ${label}`));
+      }
+
+      for (const path of row.sector_paths || []) {
+        const button = el('button', 'sector-chip-btn', `${path.major_name} / ${path.middle_name} / ${path.small_name}`);
+        button.type = 'button';
+        button.addEventListener('click', () => setSector(path.small_id));
+        $('active-sectors').append(button);
+      }
+      if (!row.sector_paths?.length) {
+        for (let i = 0; i < (row.sector_ids || []).length; i++) {
+          const button = el('button', 'sector-chip-btn', row.sector_names?.[i] || row.sector_ids[i]);
+          button.type = 'button';
+          button.addEventListener('click', () => setSector(row.sector_ids[i]));
+          $('active-sectors').append(button);
+        }
       }
     }
     $('tv-link').href = tradingViewUrl(market, row.symbol, row.exchange);
     syncStarButtons();
+  }
+
+  function syncDensityButtons() {
+    const group = $('detail-density-group');
+    if (!group) return;
+    for (const btn of group.querySelectorAll('[data-density]')) {
+      const active = btn.dataset.density === state.detailDensity;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function setDetailDensity(mode) {
+    if (!['summary', 'compact', 'full'].includes(mode)) return;
+    state.detailDensity = mode;
+    try { localStorage.setItem(DENSITY_KEY, mode); } catch {}
+    renderMeta();
   }
 
   function activeWatchlist() {
@@ -1186,9 +1344,10 @@ async function initialize() {
 
   function renderPresetSelect() {
     const sel = $('preset-select');
-    sel.replaceChildren(option('', '（目前：自動暫存草稿）'));
+    sel.replaceChildren(option('', '（目前：台美共用自動草稿）'));
     for (const preset of presets) {
-      sel.append(option(preset.id, `${preset.is_default ? '★ 預設｜' : ''}${preset.name}`));
+      const tag = preset.market === 'ALL' ? '[共用] ' : `[${preset.market}] `;
+      sel.append(option(preset.id, `${preset.is_default ? '★ 預設｜' : ''}${tag}${preset.name}`));
     }
     sel.value = presets.some(p => p.id === state.activePresetId) ? state.activePresetId : '';
     const hasSelected = Boolean(sel.value);
@@ -1196,11 +1355,14 @@ async function initialize() {
     $('set-default-preset').disabled = !hasSelected;
     $('delete-preset').disabled = !hasSelected;
     const selectedPreset = presets.find(p => p.id === sel.value);
-    if (selectedPreset) $('preset-name').value = selectedPreset.name;
+    if (selectedPreset) {
+      $('preset-name').value = selectedPreset.name;
+      if ($('preset-scope')) $('preset-scope').value = selectedPreset.market === 'ALL' ? 'ALL' : market;
+    }
   }
 
   async function applyConfig(rawConfig, { applySector = true, applyFilters = true, runRemote = true } = {}) {
-    const cfg = sanitizeScreenerDraft(rawConfig);
+    const cfg = adaptConfigForMarket(rawConfig, marketContextOptions());
     if (!cfg) return;
     setLockLower(cfg.lock_lower, { skipSave: true });
     if (cfg.lower_symbol && isValidInstrument(cfg.lower_symbol)) state.lower = cfg.lower_symbol;
@@ -1240,7 +1402,10 @@ async function initialize() {
       }
       readFilters({ skipDraftSave: true });
       if (runRemote && cfg.rs_compare) {
-        await applyRsCompare({ skipDraftSave: true });
+        const ok = await applyRsCompare({ skipDraftSave: true });
+        if (!ok) {
+          $('rs-compare-status').textContent += '（若跨市場日期為休市日，請微調 T1 / T2）';
+        }
       }
     }
   }
@@ -1248,7 +1413,7 @@ async function initialize() {
   async function refreshPresets() {
     if (!app.dataset.presetsUrl) return;
     try {
-      const data = await fetchJson(`${app.dataset.presetsUrl}?market=${encodeURIComponent(market)}`);
+      const data = await fetchJson(`${app.dataset.presetsUrl}?market=${encodeURIComponent(market)}&include_shared=1`);
       presets = Array.isArray(data.presets) ? data.presets : [];
       renderPresetSelect();
     } catch {
@@ -1569,6 +1734,11 @@ async function initialize() {
     saveLocalDraft();
   });
 
+  $('detail-density-group')?.addEventListener('click', event => {
+    const btn = event.target.closest('[data-density]');
+    if (btn) setDetailDensity(btn.dataset.density);
+  });
+
   $('save-new-preset').addEventListener('click', async () => {
     const name = $('preset-name').value.trim();
     if (!name) {
@@ -1576,14 +1746,15 @@ async function initialize() {
       $('preset-name').focus();
       return;
     }
+    const targetMarket = $('preset-scope')?.value === market ? market : 'ALL';
     await mutatePreset(async () => {
       const res = await fetchJson(app.dataset.presetsUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ market, name, config: captureConfig(), is_default: false }),
+        body: JSON.stringify({ market: targetMarket, name, config: captureConfig(), is_default: false }),
       });
       state.activePresetId = res.preset?.id || '';
-    }, `已儲存新條件組合「${name}」`);
+    }, `已儲存${targetMarket === 'ALL' ? '台美共用' : `${targetMarket} 專用`}條件組合「${name}」`);
   });
 
   $('update-preset').addEventListener('click', async () => {
@@ -1613,7 +1784,7 @@ async function initialize() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: current.name, config: current.config, is_default: true }),
       });
-    }, `已將「${targetName}」設為 ${market} 預設條件`);
+    }, `已將「${targetName}」設為${current.market === 'ALL' ? '台美共用' : ` ${market} `}預設條件`);
   });
 
   $('delete-preset').addEventListener('click', async () => {
@@ -1649,14 +1820,16 @@ async function initialize() {
   updatePaneHint();
 
   await Promise.all([refreshPresets(), refreshWatchlists()]);
-  const explicitSector = new URLSearchParams(location.search).get('sector');
+  const urlParams = new URLSearchParams(location.search);
+  const explicitSector = urlParams.get('sector');
+  const explicitSymbol = urlParams.get('symbol');
   const draft = loadLocalDraft();
-  const defaultPreset = presets.find(p => p.is_default);
+  const defaultPreset = presets.find(p => p.is_default && p.market === market) || presets.find(p => p.is_default);
   if (draft?.config) {
     state.activePresetId = draft.presetId || '';
     renderPresetSelect();
     await applyConfig(draft.config, { applySector: !explicitSector, applyFilters: !explicitSector, runRemote: !explicitSector });
-    $('preset-status').textContent = '已自動恢復上次條件草稿。';
+    $('preset-status').textContent = '已自動套用台美共用草稿。';
   } else if (defaultPreset) {
     state.activePresetId = defaultPreset.id;
     renderPresetSelect();
@@ -1665,6 +1838,9 @@ async function initialize() {
   } else {
     renderMeta();
     updateList({ skipDraftSave: true });
+  }
+  if (explicitSymbol && isValidInstrument(explicitSymbol) && state.upper !== explicitSymbol) {
+    selectSymbol(explicitSymbol, 'upper');
   }
   hydrated = true;
 }

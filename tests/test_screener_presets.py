@@ -210,3 +210,50 @@ def test_screener_presets_default_switching_validation_and_crud_lifecycle():
     r_del = c.delete(f"/api/v1/screener/presets/{p2_id}/", HTTP_X_CSRFTOKEN=token)
     assert r_del.status_code == 200 and r_del.json()["deleted"] is True
     assert c.get(f"/api/v1/screener/presets/{p2_id}/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_screener_presets_cross_market_shared_all_and_include_shared():
+    owner = get_user_model().objects.create_user("shared-preset-owner", password="StrongPassword!123")
+    c = Client(enforce_csrf_checks=True)
+    c.force_login(owner, backend="django.contrib.auth.backends.ModelBackend")
+    token = _csrf_token(c)
+
+    r_tw = c.post(
+        "/api/v1/screener/presets/",
+        data=json.dumps({"market": "TW", "name": "台股專用", "config": _valid_config("TW"), "is_default": False}),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert r_tw.status_code == 201
+
+    r_all = c.post(
+        "/api/v1/screener/presets/",
+        data=json.dumps({"market": "ALL", "name": "台美共用精選", "config": _valid_config("TW"), "is_default": True}),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert r_all.status_code == 201
+    assert r_all.json()["preset"]["market"] == "ALL"
+
+    # Without include_shared=1, TW listing preserves strict market=TW compatibility.
+    strict_tw = c.get("/api/v1/screener/presets/?market=TW").json()["presets"]
+    assert [p["name"] for p in strict_tw] == ["台股專用"]
+
+    # With include_shared=1, both TW and US see the shared ALL preset cleanly.
+    shared_tw = c.get("/api/v1/screener/presets/?market=TW&include_shared=1").json()["presets"]
+    assert [p["name"] for p in shared_tw] == ["台美共用精選", "台股專用"]
+
+    shared_us = c.get("/api/v1/screener/presets/?market=US&include_shared=1").json()["presets"]
+    assert [p["name"] for p in shared_us] == ["台美共用精選"]
+
+    # Creating a second ALL default clears the previous ALL default atomically.
+    r_all2 = c.post(
+        "/api/v1/screener/presets/",
+        data=json.dumps({"market": "ALL", "name": "第二組共用", "config": _valid_config("US"), "is_default": True}),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert r_all2.status_code == 201
+    only_all = c.get("/api/v1/screener/presets/?market=ALL").json()["presets"]
+    assert [(p["name"], p["is_default"]) for p in only_all] == [("第二組共用", True), ("台美共用精選", False)]

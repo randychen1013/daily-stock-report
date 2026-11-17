@@ -1,32 +1,39 @@
 /* Shared interactive synchronized two-pane Canvas renderer (CSP-strict, zero inline styling). */
 import { makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice, formatVolume } from './chart-model.mjs';
 
-const DEFAULT_MARGIN = { left: 76, right: 18, top: 12, bottom: 28 };
+function chartMargins(width) {
+  if (width > 0 && width < 520) return { left: 48, right: 8, top: 10, bottom: 22 };
+  return { left: 58, right: 14, top: 12, bottom: 26 };
+}
 
 function formatAxisTick(value) {
   if (!Number.isFinite(value)) return '';
   const abs = Math.abs(value);
-  if (abs >= 100) return value.toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  if (abs >= 10000) return value.toLocaleString('zh-TW', { maximumFractionDigits: 0 });
+  if (abs >= 100) return value.toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   if (abs >= 1) return value.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (abs >= 0.01) return value.toLocaleString('zh-TW', { maximumFractionDigits: 4 });
+  if (abs >= 0.0001) return Number(value.toPrecision(3)).toString();
   return formatPrice(value);
 }
 
 function canvasGeometry(canvas) {
-  if (!canvas) return {width:0,height:0,plotWidth:1,plotHeight:1};
+  if (!canvas) return { width: 0, height: 0, plotWidth: 1, plotHeight: 1, margin: chartMargins(0) };
   const box = canvas.getBoundingClientRect();
+  const margin = chartMargins(box.width);
   return {
     width: box.width,
     height: box.height,
-    plotWidth: Math.max(1, box.width - DEFAULT_MARGIN.left - DEFAULT_MARGIN.right),
-    plotHeight: Math.max(1, box.height - DEFAULT_MARGIN.top - DEFAULT_MARGIN.bottom),
+    margin,
+    plotWidth: Math.max(1, box.width - margin.left - margin.right),
+    plotHeight: Math.max(1, box.height - margin.top - margin.bottom),
   };
 }
 
 function pointerRatio(canvas, event) {
   const box = canvas.getBoundingClientRect();
   const g = canvasGeometry(canvas);
-  return Math.max(0, Math.min(1, (event.clientX - box.left - DEFAULT_MARGIN.left) / g.plotWidth));
+  return Math.max(0, Math.min(1, (event.clientX - box.left - g.margin.left) / g.plotWidth));
 }
 
 function prepareContext(canvas, onError) {
@@ -44,11 +51,12 @@ function prepareContext(canvas, onError) {
   ctx.clearRect(0, 0, g.width, g.height);
   ctx.fillStyle = '#111c28';
   ctx.fillRect(0, 0, g.width, g.height);
-  ctx.font = '11px system-ui, -apple-system, sans-serif';
+  ctx.font = g.width < 520 ? '10px system-ui, -apple-system, sans-serif' : '11px system-ui, -apple-system, sans-serif';
   return { ctx, g };
 }
 
-function drawGridAndYLabels(ctx, g, low, high, fmt = formatAxisTick, { scaleMode = 'linear', top = DEFAULT_MARGIN.top, height = g.plotHeight, ticks = 4 } = {}) {
+function drawGridAndYLabels(ctx, g, low, high, fmt = formatAxisTick, { scaleMode = 'linear', top = g.margin.top, height = g.plotHeight, ticks = 4 } = {}) {
+  const m = g.margin;
   const useLog = scaleMode === 'log' && low > 0 && high > 0;
   const lLow = useLog ? Math.log10(low) : low;
   const lHigh = useLog ? Math.log10(high) : high;
@@ -63,17 +71,18 @@ function drawGridAndYLabels(ctx, g, low, high, fmt = formatAxisTick, { scaleMode
     const py = yOf(val);
     ctx.strokeStyle = '#263746';
     ctx.beginPath();
-    ctx.moveTo(DEFAULT_MARGIN.left, py);
-    ctx.lineTo(g.width - DEFAULT_MARGIN.right, py);
+    ctx.moveTo(m.left, py);
+    ctx.lineTo(g.width - m.right, py);
     ctx.stroke();
     ctx.fillStyle = '#8fa5b8';
     ctx.textAlign = 'right';
-    ctx.fillText(fmt(val), DEFAULT_MARGIN.left - 8, py + 4);
+    ctx.fillText(fmt(val), m.left - 5, py + 3.5);
   }
   return yOf;
 }
 
 function drawVolumeZone(ctx, g, frame, key, volSma, xOf, step, top, height) {
+  const m = g.margin;
   const vols = frame.map(e => e[key]?.volume).filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0);
   if (!vols.length) return;
   const maxVol = Math.max(...vols, 1) * 1.08;
@@ -82,12 +91,13 @@ function drawVolumeZone(ctx, g, frame, key, volSma, xOf, step, top, height) {
   ctx.strokeStyle = '#1f3142';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(DEFAULT_MARGIN.left, top - 2);
-  ctx.lineTo(g.width - DEFAULT_MARGIN.right, top - 2);
+  ctx.moveTo(m.left, top - 2);
+  ctx.lineTo(g.width - m.right, top - 2);
   ctx.stroke();
+  // Place peak volume inside the volume pane top-left so narrow screens preserve candle width.
   ctx.fillStyle = '#8fa5b8';
-  ctx.textAlign = 'right';
-  ctx.fillText(`量 ${formatVolume(maxVol / 1.08)}`, DEFAULT_MARGIN.left - 8, top + 10);
+  ctx.textAlign = 'left';
+  ctx.fillText(`量 ${formatVolume(maxVol / 1.08)}`, m.left + 4, top + 10);
   const width = Math.max(0.8, Math.min(step * 0.65, 12));
   ctx.save();
   ctx.globalAlpha = 0.58;
@@ -106,21 +116,22 @@ function drawVolumeZone(ctx, g, frame, key, volSma, xOf, step, top, height) {
 }
 
 function drawXLabelsAndCrosshair(ctx, g, frame, view, xOf, hover) {
+  const m = g.margin;
   ctx.fillStyle = '#8fa5b8';
   const count = view.count;
   for (const offset of new Set([0, Math.floor((count - 1) / 2), count - 1])) {
     if (!frame[offset]) continue;
     ctx.textAlign = offset === 0 ? 'left' : offset === count - 1 ? 'right' : 'center';
-    const px = offset === 0 ? DEFAULT_MARGIN.left : offset === count - 1 ? g.width - DEFAULT_MARGIN.right : xOf(view.first + offset);
-    ctx.fillText(frame[offset].date, px, g.height - 8);
+    const px = offset === 0 ? m.left : offset === count - 1 ? g.width - m.right : xOf(view.first + offset);
+    ctx.fillText(frame[offset].date, px, g.height - 7);
   }
   if (hover !== null && hover >= view.first && hover < view.first + view.count) {
     ctx.strokeStyle = '#adc4d8';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.moveTo(xOf(hover), DEFAULT_MARGIN.top);
-    ctx.lineTo(xOf(hover), DEFAULT_MARGIN.top + g.plotHeight);
+    ctx.moveTo(xOf(hover), m.top);
+    ctx.lineTo(xOf(hover), m.top + g.plotHeight);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -222,7 +233,7 @@ export function createSyncChartController({
     if (!surface) return;
     const { ctx, g } = surface;
     const step = g.plotWidth / view.count;
-    const xOf = index => DEFAULT_MARGIN.left + (index - view.first + 0.5) * step;
+    const xOf = index => g.margin.left + (index - view.first + 0.5) * step;
 
     const allPrices = [];
     for (const entry of frame) {
@@ -243,13 +254,13 @@ export function createSyncChartController({
     const hasVol = state.showVolume !== false && frame.some(e => typeof e.stock?.volume === 'number' && e.stock.volume > 0);
     const priceHeight = hasVol ? g.plotHeight * 0.74 : g.plotHeight;
     const { low, high } = paddedBounds(allPrices, scaleMode);
-    const yOf = drawGridAndYLabels(ctx, g, low, high, formatAxisTick, { scaleMode, top: DEFAULT_MARGIN.top, height: priceHeight, ticks: hasVol ? 3 : 4 });
+    const yOf = drawGridAndYLabels(ctx, g, low, high, formatAxisTick, { scaleMode, top: g.margin.top, height: priceHeight, ticks: hasVol ? 3 : 4 });
     drawCandles(ctx, frame, 'stock', xOf, yOf, step, { upColor: '#c34b4b', downColor: '#17765a' });
     for (const ov of state.overlays) {
       drawPolyline(ctx, frame, ov.values, xOf, yOf, ov.color, ov.width || 1.6);
     }
     if (hasVol) {
-      drawVolumeZone(ctx, g, frame, 'stock', state.volumeSma, xOf, step, DEFAULT_MARGIN.top + g.plotHeight * 0.77, g.plotHeight * 0.23);
+      drawVolumeZone(ctx, g, frame, 'stock', state.volumeSma, xOf, step, g.margin.top + g.plotHeight * 0.77, g.plotHeight * 0.23);
     }
     drawXLabelsAndCrosshair(ctx, g, frame, view, xOf, hover);
   }
@@ -259,7 +270,7 @@ export function createSyncChartController({
     if (!surface) return;
     const { ctx, g } = surface;
     const step = g.plotWidth / view.count;
-    const xOf = index => DEFAULT_MARGIN.left + (index - view.first + 0.5) * step;
+    const xOf = index => g.margin.left + (index - view.first + 0.5) * step;
     const mode = state.subMode || 'benchmark';
     const scaleMode = state.scaleMode || 'linear';
 
@@ -272,8 +283,8 @@ export function createSyncChartController({
         return;
       }
       const maxVol = Math.max(...vols, 1) * 1.08;
-      const yVol = drawGridAndYLabels(ctx, g, 0, maxVol, formatVolume, { scaleMode: 'linear', top: DEFAULT_MARGIN.top, height: g.plotHeight, ticks: 4 });
-      const bottom = DEFAULT_MARGIN.top + g.plotHeight;
+      const yVol = drawGridAndYLabels(ctx, g, 0, maxVol, formatVolume, { scaleMode: 'linear', top: g.margin.top, height: g.plotHeight, ticks: 4 });
+      const bottom = g.margin.top + g.plotHeight;
       const width = Math.max(0.8, Math.min(step * 0.65, 12));
       ctx.save();
       ctx.globalAlpha = 0.72;
@@ -308,10 +319,10 @@ export function createSyncChartController({
       const hasVol = state.showVolume !== false && frame.some(e => typeof e.benchmark?.volume === 'number' && e.benchmark.volume > 0);
       const priceHeight = hasVol ? g.plotHeight * 0.74 : g.plotHeight;
       const { low, high } = paddedBounds(benchBars.flatMap(b => [b.low, b.high]), scaleMode);
-      const yOf = drawGridAndYLabels(ctx, g, low, high, formatAxisTick, { scaleMode, top: DEFAULT_MARGIN.top, height: priceHeight, ticks: hasVol ? 3 : 4 });
+      const yOf = drawGridAndYLabels(ctx, g, low, high, formatAxisTick, { scaleMode, top: g.margin.top, height: priceHeight, ticks: hasVol ? 3 : 4 });
       drawCandles(ctx, frame, 'benchmark', xOf, yOf, step, { upColor: '#c34b4b', downColor: '#17765a' });
       if (hasVol) {
-        drawVolumeZone(ctx, g, frame, 'benchmark', state.benchVolumeSma, xOf, step, DEFAULT_MARGIN.top + g.plotHeight * 0.77, g.plotHeight * 0.23);
+        drawVolumeZone(ctx, g, frame, 'benchmark', state.benchVolumeSma, xOf, step, g.margin.top + g.plotHeight * 0.77, g.plotHeight * 0.23);
       }
     } else if (mode === 'rs' && hasRs) {
       const { low, high } = paddedBounds(rsVals, scaleMode);
@@ -324,7 +335,7 @@ export function createSyncChartController({
         const useLog = scaleMode === 'log' && bBounds.low > 0 && bBounds.high > 0;
         const lLow = useLog ? Math.log10(bBounds.low) : bBounds.low;
         const lHigh = useLog ? Math.log10(bBounds.high) : bBounds.high;
-        const yBench = val => DEFAULT_MARGIN.top + ((lHigh - (useLog ? Math.log10(Math.max(val, 1e-9)) : val)) / (lHigh - lLow)) * g.plotHeight;
+        const yBench = val => g.margin.top + ((lHigh - (useLog ? Math.log10(Math.max(val, 1e-9)) : val)) / (lHigh - lLow)) * g.plotHeight;
         drawCandles(ctx, frame, 'benchmark', xOf, yBench, step, { upColor: '#d99b9b', downColor: '#8ebdae' });
       }
       if (hasRs) {

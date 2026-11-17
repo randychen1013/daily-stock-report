@@ -16,7 +16,8 @@ from .screener_presets import (
 def screener_presets(request):
     if request.method == "GET":
         market = request.GET.get("market")
-        presets = list_owner_presets(request.user, market=market)
+        include_shared = request.GET.get("include_shared") in ("1", "true")
+        presets = list_owner_presets(request.user, market=market, include_shared=include_shared)
         return api_response({"presets": [preset_data(p) for p in presets]})
     body = read_json_object(request, ("market", "name", "config", "is_default"))
     preset = create_owner_preset(

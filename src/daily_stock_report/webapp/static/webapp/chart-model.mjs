@@ -292,6 +292,38 @@ export function sanitizeScreenerDraft(raw) {
   };
 }
 
+export function adaptConfigForMarket(
+  rawConfig,
+  { defaultBenchmark = '', validSectorIds = null, validExchanges = null, validSymbols = null } = {},
+) {
+  const cfg = sanitizeScreenerDraft(rawConfig);
+  if (!cfg) return null;
+  const keepSector = !cfg.sector_id || !validSectorIds || validSectorIds.has(cfg.sector_id);
+  const keepExchange = !cfg.exchange || !validExchanges || validExchanges.has(cfg.exchange);
+  const filters = cfg.filters.filter(item => {
+    if (item.key !== 'exchange' || item.op !== 'eq') return true;
+    return !validExchanges || validExchanges.has(item.value);
+  });
+  const keepLower = cfg.lower_symbol && (!validSymbols || validSymbols.has(cfg.lower_symbol));
+  const rsCompare = cfg.rs_compare
+    ? {
+        ...cfg.rs_compare,
+        benchmark:
+          !validSymbols || validSymbols.has(cfg.rs_compare.benchmark)
+            ? cfg.rs_compare.benchmark
+            : (defaultBenchmark || cfg.rs_compare.benchmark),
+      }
+    : null;
+  return {
+    ...cfg,
+    sector_id: keepSector ? cfg.sector_id : '',
+    exchange: keepExchange ? cfg.exchange : '',
+    lower_symbol: keepLower ? cfg.lower_symbol : (defaultBenchmark || cfg.lower_symbol),
+    filters,
+    rs_compare: rsCompare,
+  };
+}
+
 export function tradingViewUrl(market, symbol, exchange = '') {
   const sym = encodeURIComponent(String(symbol || '').trim());
   if (market === 'TW') {

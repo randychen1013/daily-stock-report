@@ -226,9 +226,10 @@ def main():
     preset_token = Page(owner_screener).token("/logout/")
     preset_cfg = {"kind": "stock", "mode": "all", "lock_lower": True, "lower_symbol": screener_payload["benchmark"], "sort_by": "rs_gain_desc"}
     assert request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Smoke RS", "config": preset_cfg})[0] == 403
-    code, _, created_preset_json = request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Smoke RS", "config": preset_cfg, "is_default": True}, csrf_token=preset_token)
+    code, _, created_preset_json = request(owner, "/api/v1/screener/presets/", json_value={"market": "ALL", "name": "Smoke RS", "config": preset_cfg, "is_default": True}, csrf_token=preset_token)
     assert code == 201
     preset_id = json.loads(created_preset_json)["preset"]["id"]
+    assert len(json.loads(request(owner, "/api/v1/screener/presets/?market=US&include_shared=1")[2])["presets"]) == 1
     assert json.loads(request(friend, "/api/v1/screener/presets/?market=TW")[2])["presets"] == []
     assert request(friend, f"/api/v1/screener/presets/{preset_id}/")[0] == 403
     assert request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Missing Default", "config": preset_cfg}, csrf_token=preset_token)[0] == 400

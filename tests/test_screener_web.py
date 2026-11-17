@@ -324,8 +324,11 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
         "rs-compare-first",
         "rs-compare-second",
         "preset-select",
+        "preset-scope",
+        "detail-density-group",
     ):
         assert f'id="{mobile_id}"' in screener_html
+    assert 'data-density="compact"' in screener_html
     assert 'class="lower-mode-controls"' in screener_html
     assert "data-watchlists-url=" in screener_html
     wl_html = client.get("/watchlists/?market=TW").content.decode("utf-8")
