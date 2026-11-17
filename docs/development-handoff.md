@@ -1,5 +1,25 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T10:29+08:00`
+- **Last Agent**: `Codex`
+- **Branch / Latest Commit**: `main`／`1a5131b`（本輪問答文件提交見最新 Git log；最新程式仍為 `7622c14`）
+- **Completed in Latest Phase（「自選兩個低點比較」參數與算法解釋）**：
+  - 核對網站欄位、API、行情包橋接與 `strict-swing-v2` 核心，交叉檢閱既有測試；說明基準指定日低點、個股 ±交易日配對、嚴格 Low、固定選點排序、後低點比較及完整窗口等待。詳細問答置頂於 [conversation-log.md](conversation-log.md)。
+  - 網頁預填左2／右2／±3；個股完整窗口需基準日期後 5 個交易日。網站可保留已有足夠資料之個股判斷，未知者不當成不符。未改算法、參數、規格、應用程式或部署；沒有新功能需求。
+- **Untracked Local State（`data/local/`）**：
+  - 本輪未讀寫行情快取、抓 API、重建 SQLite／XLSX 或刪檔。保留既有基底與 bundle，不重抓。上輪資料日期 TW `2026-11-16`／US `2026-11-13`，可讀 `2,723`／`12,197` 檔但正式全市場 PR 仍為 `blocked_incomplete`／樣本排名；本輪未重新驗證實盤資料或雲端。
+- **Verified Checks（最終文件編輯後）**：
+  - `git diff --check -- docs/conversation-log.md docs/development-handoff.md`：通過；`git diff -- docs/conversation-log.md docs/development-handoff.md` 與兩份置頂內容人工檢閱。
+  - 純問答文件；未執行 Python／JS／HTTP／build 測試或瀏覽器驗證。上輪程式基準為 `2,382` Python＋`33` JS＋`41` HTTP checks，不冒充本輪重跑結果。
+- **Pending / Next Tasks**：
+  - 既有 Railway `Wait for CI` 跳為 `SKIPPED` 待查、每日增量排程首次完整日用驗收及正式全市場 PR 缺口仍待處理；本輪不變更雲端環境。
+  - 上輪已上線網址、Deployment、快取移植與安全收尾見下方前版快照；本輪沒有重新連線查驗或推送部署。
+  - **Concurrency constraints**：不可多代理同編同一工作樹，或併發執行 Fugle／Massive 下載及修改同一行情快取；本輪子代理僅唯讀。
+
+---
+
+### 2026-11-17 10:21 Railway 上線與實盤快取移植（前版快照）
+
 - **Updated at**: `2026-11-17T10:21+08:00`
 - **Last Agent**: `Antigravity`（詳細對話與實機驗證見 [conversation-log.md](conversation-log.md) 最上方）
 - **Branch / Latest Commits**: `main`（最新程式 `7622c14`，本輪交接紀錄隨後提交並推送 `origin/main`）
