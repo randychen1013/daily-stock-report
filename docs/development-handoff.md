@@ -1,5 +1,31 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T00:34+08:00`
+- **Last Agent**: `Codex`；最新實質對話見 [conversation-log.md](conversation-log.md) 置頂。
+- **Branch / Latest Commits**: `main`／`53f2561`，最後程式基準 `9e1c7e7`。四份本輪文件尚未暫存／提交：普通 `git add` 因沙箱禁止寫入 `.git/index.lock` 失敗，提高權限的要求由使用者中止；未推送。
+- **Completed in Latest Phase（競品／長期個人價值建議，未改程式）**：
+  - [market-alternatives.md](market-alternatives.md) 新增 2026-11-17 重評：一般看盤／技術選股已有成熟替代，XQ／TradingView 可客製，Finviz Elite 有通知／匯出，不能主張獨家能力。
+  - 保留價值是本人精確規則與日常流程整合；尚無同規則競品實測、省時量測、資料更準或投資績效優勢證據。建議先補資料完整性／每日穩定運行；使用者尚未決定停做、縮減或改用競品，既有規格未變。
+  - 最新追問如何更不可取代：提出每日變化與原因／歷史快照 → 個人觀察與略過理由＋全部候選後續追蹤 → 以新資料驗證規則。個人當時的研究紀錄可累積價值，但 AI 日誌／自然語言選股市面已有，不能稱獨家。候選尚未選定，未改 spec／tasks；詳見評估文件最新段落。
+  - 補記使用者的沙箱風險提問：`.git` 為預設唯讀保護，不是有害內容判定；本次指定四份文件的 `git add` 是可取消的本機暫存。未自行解除限制、未將提問當作提高權限的授權。
+  - **重要現況揭露**：本機 bundle 可瀏覽 TW `2,723`、US `12,197` 檔，但正式 `pr` 有值均 `0`；樣本 `sample_pr` 分別 `2,093`／`10,182`。兩市場 `blocked_incomplete`、`is_full_market_complete=0`，不能稱完整全市場正式排名已完成。網站已有樣本標示。
+- **Untracked Local State（`data/local/`）**：
+  - 本輪只有 SQLite 唯讀查詢，沒有寫入、重建、下載或刪除；保留全部既有基底快取與輸出。bundle 日期 TW `2026-11-16`／US `2026-11-13`，技術 schema 沿用 `daily-technical-v2`。
+  - 前輪交接記載 `outputs/runs/` 約 `2.5G`、雲端搬移約 `1.0 GB` 必要快取＋SQLite＋私有憑證；本輪未重新量測，勿當成今日磁碟／外部驗收。不得提交或輸出憑證。
+- **Verified Checks（本輪純文件，於最終編輯後核對）**：
+  - `git diff --check -- docs/market-alternatives.md docs/conversation-log.md docs/development-handoff.md docs/development-status.md`：通過；已檢閱差異及置頂內容。
+  - `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3 "SELECT market,COUNT(*),COUNT(pr),COUNT(sample_pr) FROM stocks WHERE is_benchmark=0 GROUP BY market;"`：`TW|2723|0|2093`、`US|12197|0|10182`。metadata 另以 Python `sqlite3` URI `mode=ro` 核對上述日期／完整性狀態。
+  - 未重跑應用程式測試、localhost HTTP、瀏覽器、node、每日更新或實際雲端部署；前輪程式基準為 `2381` Python／`33` JS／`41` HTTP checks 通過，本輪未將其當作重新驗證或投資績效證據。
+- **Pending / Next Tasks**：
+  - 文件尚需 Git 提交；須有 `.git` 寫入的執行授權。已完成內容檢查，保留工作樹修改，不反覆申請同一核准、不繞過限制。續作先核對狀態與 diff，再暫存上述四個明示路徑及提交；不可聲稱本輪已提交。
+  - 評估建議尚未轉為新實作任務；若後續對照競品，使用相同日期／商品母體／公式／價格口徑，記錄結果差異與操作時間，不混用 RS／PR／RSI。
+  - 既有 Railway 待辦仍是 GitHub 私有倉庫授權與綁定／Wait for CI、足夠 Volume／RAM 的方案、快取搬移及首次登入／日用驗收。最新已知狀態為專案／網域建妥而尚無實際 deployment；本輪未連線確認，不宣稱已上線。
+  - **Concurrency constraints**：不可多代理同時編輯同一工作樹，也不可啟動競爭 Fugle／Massive 下載或修改同一資料快取；本輪兩個子代理只做產品建議／官方文件查核，均未寫檔，沒有下載 worker。
+
+---
+
+### 2026-11-16 23:48 遠端部署準備交接（前版完整快照）
+
 - **Updated at**: `2026-11-16T23:48+08:00`
 - **Last Agent**: `Antigravity`（詳細對話紀錄見 [conversation-log.md](conversation-log.md) 最上方）
 - **Branch / Latest Commits**: `main`（程式調校 `9e1c7e7` 已推上 `origin/main`；最新狀態與對話紀錄於本次提交）
@@ -20,7 +46,6 @@
   - 使用者尚須於 Railway 完成：(1) 綁定 GitHub `randychen1013/daily-stock-report`（`main`＋勾選 **Wait for CI**）觸發首版 Build；(2) 升級 **Hobby（\$5/月起）** 將 `stock-data` 擴充至 `5 GB`（5120 MB）及提升 RAM 至 2 GB；(3) 透過 `railway` CLI SSH／Volume 上傳本機 `data/local/` ~1.0 GB 基底＋`keys.json`＋建立首個登入帳號。
   - 併發警告：不可兩代理／兩排程同時啟動 Fugle／Massive 下載或修改同一本地快取。
 
----
 
 ## 歷史接續紀錄（以下為前版歸檔）
 

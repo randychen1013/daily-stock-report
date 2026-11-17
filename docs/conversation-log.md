@@ -5,6 +5,45 @@
 
 ---
 
+## 2026-11-17 00:34（Asia/Taipei）｜Agent：`Codex`
+
+- **主題**：如何讓自建軟體更難被取代（產品建議，未開工）
+- **使用者原文**：「那我的我自己開發的軟體，有什麼外面的軟體不可取代的地方嗎？那如果還是你有建議我可以開發什麼，讓這個軟體更加不可取代。」
+- **分析與邊界**：目前能支持的是精確規則與個人流程整合，尚無可客觀宣稱外面完全做不到的功能。正式全市場 PR 缺口、每日／雲端日用驗收仍是基礎待辦，未被新提案取代。個人使用價值與對外販售的競爭優勢應分開驗證。
+- **候選方向及順序**：(1) 每日新增／退出／接近門檻與可核對原因、保存當時母體與規則／資料版本；(2) 一鍵記錄觀察／略過及理由，追蹤所有已定義候選，包含未買入者的後續表現；(3) 以之後的新資料檢查少量事先固定的規則和本人判斷是否有幫助。第一個可考慮增量是候選／原因快照加觀察標記；未取得選定或開工指示。
+- **差異來源與驗證**：其他產品不會憑空擁有本人當時的理由和完整研究脈絡，但可藉匯入／客製接近，故不稱技術獨占。紀錄應可匯出；以重現性、每日檢視時間及足夠新樣本評估，不承諾提高報酬、不以價格變動冒充實際損益、不忽略未來資訊與倖存偏差。
+- **官方查核／委派**：兩個唯讀子代理分別提供產品增量評估與競品查核。[TraderSync Cypher](https://tradersync.com/support/how-can-i-access-my-insights/) 已有個人資料 AI 復盤，[TrendSpider Sidekick](https://trendspider.com/product/sidekick-ai-trading-assistant) 已有語句建立掃描／自訂指標，[TradingView AI Screener](https://www.tradingview.com/support/solutions/43000785770-how-to-use-the-ai-screener/) 已有自然語言轉既有條件；這些能力不單獨當獨家。未登入競品實測。
+- **需求 triage**：本輪是請求建議，沒有選定新功能。候選及將來驗收／測試邊界寫入 [market-alternatives.md](market-alternatives.md)，未擅自改 spec／plan／tasks 或新增程式。第二版 KOL 可連到來源／假設／後續核對，而非只做摘要，亦僅為提案。
+- **資源／驗證／Git**：有界文件評估，無精確共享額度資訊；未跑下載／資料重建／應用程式測試，執行四份文件 `git diff --check` 及狀態檢查。仍為 `main`／`53f2561`；本輪與前輪文件尚未提交，沿用前次 `.git` 寫入授權被中止的限制，未重試核准或繞過沙箱。快取與憑證不變。
+
+---
+
+## 2026-11-17 00:16（Asia/Taipei）｜Agent：`Codex`
+
+- **主題／使用者原文**：「為什麼沙箱禁止寫入 有什麼危險嗎」
+- **事件與狀態**：上一階段普通 `git add` 因無法建立 `.git/index.lock`（`Operation not permitted`）失敗；申請提高權限的同一指令由使用者中止，未當作已獲准。重新核對 `git status --short --branch`／`git log -n 5 --oneline`：仍為 `main`／`53f2561`，四份文件只有未暫存修改，沒有新提交或推送。
+- **說明依據**：讀取 `openai-docs` 技能及本次執行權限；[官方沙箱說明](https://learn.chatgpt.com/docs/agent-approvals-security) 明列工作區內 `.git` 亦預設唯讀。這是預設權限邊界，不能解讀為系統偵測四份文件有害或專案中毒。
+- **本次指令影響**：`git add` 指定 `docs/market-alternatives.md`、`docs/conversation-log.md`、`docs/development-handoff.md`、`docs/development-status.md`，只將這些文件加入本機待提交狀態；可取消暫存，不會自行推送、部署或刪除工作檔。寫入 `.git` 一般也可能涉及歷史、設定或 hook，因此保留權限保護有合理目的，但不等於這次普通暫存動作具有相同風險。
+- **行動／驗證**：補上權限問答及交接阻礙，檢查四份文件 `git diff --check`；純文件，未跑應用程式測試、未變更權限設定。未以此問題當成解除沙箱限制的授權，也未再觸發同一核准要求。
+- **待辦**：競品評估與本次問答文件均保留在工作樹；提交須等 `.git` 寫入的執行授權，無法依專案規則完成 commit 的具體原因是沙箱權限及前次請求已中止。
+
+---
+
+## 2026-11-17 00:07–00:12（Asia/Taipei）｜Agent：`Codex`
+
+- **主題**：嚴格評估目前成果相對市售看盤／選股工具的優勢與可替代性（純評估，未改程式）
+- **使用者原文**：「你從一個嚴格跟客觀的角度來看，目前做出來的東西跟市面上的比較就是看盤軟體比較有什麼優勢或是其實外面的看盤軟體完全可以取代這個」
+- **方法與資源邊界**：先核對 Git、交接與最新對話；將工作限為程式／資料包唯讀盤點、官方功能查核和文件紀錄。未取得精確共享額度，未啟動開發、下載、全套測試或外部投遞。兩個唯讀子代理分別盤點產品與 XQ／CMoney 官方能力，主代理核對 TradingView／Finviz 並重查 SQLite。
+- **核心分析**：一般看盤、常用指標與條件選股已有成熟替代；TradingView 的自訂指標／篩選、XQ 的 XScript／回測／每日自動選股，以及 Finviz Elite 的通知／匯出，均使「台美股＋可客製＋每日更新」不足以構成獨家優勢。對精確 RS／PR、指定低點、商品母體與輸出的完整替代，尚未登入做同規則驗收，不能編替代百分比或斷言單一產品全數符合。
+- **重要本機證據**：SQLite `mode=ro` 查詢，TW `2026-11-16`／`2,723` 檔，US `2026-11-13`／`12,197` 檔；正式 `pr` 有值均 `0`，樣本排名分別 `2,093`／`10,182`；兩市場 `blocked_incomplete`、`is_full_market_complete=0`。UI 有樣本揭露。不能把可瀏覽數量說成完整全市場正式排名。
+- **優勢與限制**：可保留價值是本人精確規則、台美股固定研究流程、可追溯來源與缺值處理；不能據此推論資料更準或報酬更高。產業父層含人工映射；沒有投資績效回測／樣本外效果證據。雲端與完整外部日用驗收狀態沿用最新部署交接，本輪未連線驗證。
+- **建議而非新定案**：自建聚焦專用盤後流程，先補資料完整性與每日穩定運行；以同日期／母體／公式／價格口徑對照市售工具，再比較省時與維護成本。未取消需求、購買訂閱或擅自新增開發範圍，不需更動 spec／程式測試。
+- **官方證據與詳評**：更新 [market-alternatives.md](market-alternatives.md) 置頂 2026-11-17 重評；來源含 [TradingView 篩選](https://www.tradingview.com/support/solutions/43000718866-tradingview-stock-screener-trade-smarter-not-harder/)、[Pine 限制](https://www.tradingview.com/support/solutions/43000742436-tradingview-pine-screener-key-features-and-requirements/)、[XQ 功能](https://www.xq.com.tw/feature/)、[XQ 美股](https://www.xq.com.tw/xqappus/)、[XQ 每日選股](https://www.xq.com.tw/module/stockintro/)、[Finviz Elite](https://finviz.com/elite)。僅查公開文件，未登入競品實測。
+- **驗證與提交**：純文件依變更範圍執行 `git diff --check` 與內容核對；應用程式測試未重跑。提交編號以本次 Git 紀錄及最新交接核對；`data/local/` 無寫入、重建或重抓。
+- **後續**：使用者尚未決定停做、縮減或改用競品；Railway 授權／方案／資料搬移仍為既有待辦，沒有因評估而自動完成。不可併發啟動 Fugle／Massive 下載或修改同一快取。
+
+---
+
 ## 2026-11-16 23:50–23:52（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：確認 Railway 後台手機操作分工（哪些可在手機完成 vs 哪些需回本機 Mac 協助資料搬移）
