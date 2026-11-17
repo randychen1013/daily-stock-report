@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T13:52+08:00`
+- **Last Agent**: `Codex`（回答是否需重構；純評估/接力文件，未改程式）
+- **Branch / Latest Commit**: `main`，本輪起點`ee549c0`；功能基線仍`483c689`，本輪文件提交見`git log -1`。重構分支仍`9a0bdf7`（程式基線`48ac4ec`），保留待審。
+- **Completed / Key Files**: 於`docs/conversation-log.md`記錄明確判斷：需要局部整理，可以繼續獨立開發；沒有全面停工/重寫依據。screener.mjs目前1853行、混合多功能共享狀態是優先維護熱點；純核心/後端service分工保留。先解登入403與更新/排程驗收，再於新增大型看盤互動前提出經同意的局部方案。先前資料層拆分可延後，不是繼續開發的必需條件。
+- **Untracked data/local state**: 本輪無行情cache讀寫、下載、SQLite/XLSX重建/刪除；未改key、正式帳號或雲端。既有快取與分支產物保留，勿刪/重抓。
+- **Verification after final edit**: `git diff --check -- docs/conversation-log.md docs/development-handoff.md`與內容/diff檢閱；唯讀代理核對前端/後端分層。純文件未重跑Python/JS/HTTP/build/瀏覽器/雲端；先前測試紀錄不能當本輪實測或線上穩定保證。
+- **Next / Constraints**: **正式重構先列範圍/差異/風險/驗收並取得使用者明確同意**；本輪提問不是批准，待審分支不得繼續改碼、整合main、合併或部署。現有登入403根因、排程首跑、正式PR與安全待辦沿歷史交接；本輪未指示修復或新功能。不可同編工作樹或併發行情下載。
+
+---
+
+### 2026-11-17 13:42 多人使用與網站分享問答快照
+
 - **Updated at**: `2026-11-17T13:42+08:00`
 - **Last Agent**: `Codex`（多人同時使用問答與既有 Railway 分享網址澄清；僅核對與文件）
 - **Branch / Latest Commit**: `main`｜多人驗證紀錄 `0834571`，本次補充提交見 `git log -1`。功能基線仍 `483c689`，未改碼／push／部署。
