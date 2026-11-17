@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T17:08+08:00`
+- **Last Agent**: `Codex`（使用者已授權修復；雲端 owner／缺失 metadata／來源指標已修，實際更新仍進行中）
+- **Branch / Latest Commit**: `main`；本輪起點 `61d0c3b`，本輪文件提交見 `git log -1`。應用程式／線上部署未變（`c930723`／`4debd9dd`，功能基線483c689），待審重構不動。
+- **Completed / Key Files**: 修復雲端 11,013 entries、5,326 ownership 變更，僅匯入 key/來源樹對齊 runtime UID/GID0/0、維持700/600。新發現原 US-12 metadata 目錄未上傳、US-13 pointer 指向Mac：從既有證據補5,686檔／16,005,714bytes，排除535MB歷史day檔；指標重定位雲端、日期/hash不變。備份 `/data/local/daily-update-state/import-ownership-before-20261117T085612.json`。private loader／key格式／identity/TW plan／TW base completeness 全過。同步requirements／026 spec／cloud deployment操作驗收；沒改app／安全loader／排程。
+- **Running / Must resume**: **17:00:53+08 單一 detached updater PID94仍 running/acquisition**，US-16 split檢查10筆（最新2026-11-16）觸發314日還原價校對，免費12.5秒節流，約一小時以上。log/worker/job pointer 在 `/data/local/daily-update-state/ownership-repair-{update-20261117T090053.log,worker-20261117T090053.py,job.json}`。本機 status watcher exec **session35801**每45秒讀進度，結束自動撤銷短期key；先poll這個session，勿另開下載。舊bundle仍TW11/16、US11/13，**尚未成功發布**。
+- **Local/cloud artifacts & security**: 本機data/local未寫，現有metadata只讀；雲端US-16 acquisition cache增加中，舊raw/bundle保留，勿刪/重抓。已完成單次連線key皆撤銷；watcher短期key僅在本次監看有效、finally清理，無SSH agent。未改帳號DB／Django secret／雲端設定／部署，沒輸出秘密。
+- **Verification**: `.venv/bin/python /private/tmp/daily_stock_repair_safety_check.py` 正常樹/界限/symlink/hardlink/未變證據/archive/worker syntax通過；`python3 /private/tmp/daily_stock_cloud_repair.py repair` exit0，`... start` exit0，`... status` running+cache增加。最後文件編輯後：`git diff --check -- docs/requirements-summary.md specs/026-daily-screener-website/spec.md docs/integrations/cloud-deployment.md docs/conversation-log.md docs/development-handoff.md docs/development-status.md` 與diff檢閱。未重跑全套Python/JS/HTTP/build；live發布／市場日期與17:30排程仍待驗。
+- **Next / Constraints**: 持續監看同一worker至complete/failed，成功必須核對published_local與新bundle日期／健康狀態；失敗安全log有stage/class/frames可定位，保留部分cache。原17:30排程與手動worker共享daily lock，不能併發抓價。每次結束監看必須確認短期key撤銷；暫存orchestrator在/private/tmp、不進Git。重構事前同意與禁止待審分支整合／部署維持；不可同編工作樹或併發下載。
+
+---
+
+### 2026-11-17 16:35 owner 根因診斷快照
+
 - **Updated at**: `2026-11-17T16:35+08:00`
 - **Last Agent**: `Codex`（完成 Railway acquisition_failed 根因診斷，尚未修復雲端資料）
 - **Branch / Latest Commit**: `main`；本輪起點 `71d7e5a`，本輪文件提交見 `git log -1`。線上仍 `c930723`／部署 `4debd9dd`，功能基線 `483c689`，待審重構未動。

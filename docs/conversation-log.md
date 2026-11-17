@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-17T17:08+08:00（Asia/Taipei）｜Agent：`Codex`｜已修雲端匯入 owner／US metadata 依賴，更新驗證執行中
+
+- **使用者原文**：「幫我修改」。授權修復前輪確證的雲端匯入問題及驗證更新；不是既有待審重構的批准。本輪先同步 requirements／026 spec 的操作驗收邊界，未修改應用程式碼、既有安全 loader 或排程時間。
+- **新增查核與修復範圍**：除了 key／行情來源仍為 UID 501，US-13 `metadata-source.json` 仍指向原 Mac 位置，而 `/data/local/us-verification-20261112-v1` 整個目錄缺失。由唯讀代理追查 snapshot／taxonomy／extras 依賴，從本機原始證據補上 **5,686 檔／16,005,714 bytes** metadata（壓縮傳輸 4,935,049 bytes），排除 314 個／535,870,924 bytes 歷史 day 檔及與本修復無關的 lock/rate/full acquisition manifest；沒有重抓或複製歷史行情基底。
+- **已完成雲端修復（16:56+08）**：先取得 `.daily.lock` 並完成全範圍無 symlink/hardlink／路徑檢查，保留 owner/mode／舊 metadata 指標備份於 `/data/local/daily-update-state/import-ownership-before-20261117T085612.json`；人工只修匯入憑證與來源樹（不碰 `/data/local/web`），檢查 **11,013 entries**、其中 **5,326 ownership 變更**，對齊 runtime UID/GID 0/0、維持目錄700／檔案600。補回 metadata identity `as_of=2026-11-12`，US-13 指標精準改為雲端路徑，未更動原始證據 bytes／日期／hash。嚴格 key 格式／private loader／來源 identity／TW plan 與 **TW 歷史基底完整性**檢查全過；修復本身無行情 API 請求。
+- **更新驗證進行中（不是成功發布）**：於 **17:00:53+08** 啟動單一 detached `web_only` worker（PID 94），仍用既有 daily lock 與原始 acquisition/build/publish 流程；安全 wrapper 只在失敗時寫 stage／exception class／程式位置與安全 HTTP code、不輸出憑證。worker `/data/local/daily-update-state/ownership-repair-worker-20261117T090053.py`、log `ownership-repair-update-20261117T090053.log`、job pointer `ownership-repair-job.json` 均位於同一 private state 目錄。17:05 查得 `running/acquisition`、US-16 已新增 12 個 day cache；拆股檢查有 **10 筆、最新 execution_date=2026-11-16、無下一頁**，既有演算法因此完整重取 314 日還原價（免費 client 12.5秒節流，預估一小時以上）。這是新日期企業事件調整所需校對，舊證據保留，不是 ownership 修復重抓歷史。舊網站仍 TW 11/16、US 11/13，不能先稱更新成功。
+- **安全／驗證**：暫存 orchestrator 經 `railway api` 註冊短期公鑰、指定 `--identity-file` 連線，各單次 finally 皆 API true 撤銷並自動刪本機 key。17:07 啟動同一只讀 status watcher（本機 exec session 35801，每45秒查狀態，結束時自動撤銷其短期 key），不新增 downloader。無 SSH agent。`.venv/bin/python /private/tmp/daily_stock_repair_safety_check.py` 通過正常樹／路徑界限／symlink／hardlink 拒絕／證據未變／archive allowlist／worker 語法；`python3 /private/tmp/daily_stock_cloud_repair.py repair` exit0、private loader及TW base checks true；`... start` exit0；`... status` 取得上述進度。最後文件編輯後 `git diff --check -- docs/requirements-summary.md specs/026-daily-screener-website/spec.md docs/integrations/cloud-deployment.md docs/conversation-log.md docs/development-handoff.md docs/development-status.md` 與diff檢閱；未重跑全套 Python/JS/HTTP/build（應用程式未改），線上發布／瀏覽器與17:30排程結果仍待驗。
+- **資源／Git／下一步**：有界操作與長時間雲端校對，精確共享額度未知；先保存已驗證修復，再繼續監看現有 worker 至終態及 bundle 日期。未寫本機 `data/local/`，只讀原 metadata 做受限傳輸；雲端 US-16 新 acquisition cache 正增加，**勿刪、勿另開 Fugle/Massive worker／重抓**。文件 main 本機提交，hash見Git log，未push／部署／整合待審分支。不得把修復後更新進行中誤記為已成功發布；17:30 scheduler 與此工作共享 daily lock，不能競爭下載。
+
+---
+
 ## 2026-11-17T16:35+08:00（Asia/Taipei）｜Agent：`Codex`｜確認 Railway 排程失敗根因：搬移檔案 owner 不符
 
 - **使用者原文**：「幫我看為什麼失敗」。本輪完成診斷，未將查原因視為重構或雲端資料修復的批准。

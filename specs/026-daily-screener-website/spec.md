@@ -38,4 +38,6 @@ Date: 2026-11-15. Status: implementation authorized; verification in progress.
 
 ## Verification approach
 
+Cloud seed repair acceptance (2026-11-17): the authorized operational repair aligns imported credential/source ownership to the actual runtime UID/GID while retaining private `0600/0700` modes and rejecting symlinks; restores the required prior US metadata from existing evidence and relocates its host-specific pointer without changing evidence dates or hashes; verifies private-loader access and complete TW historical base before running one locked updater. Success requires an actually published bundle and matching market dates; remaining provider or build failures must be reported explicitly. This is an operator repair, not a claim that startup automatically repairs arbitrary imported disks.
+
 Use BDD scenarios above and targeted automated tests. TDD applies to deterministic indicators, filters, publication and delivery state transitions. Visual layout changes use runtime browser inspection in addition to structural tests. Full Python/frontend/Django/migration/build checks are required before accepting the increment. Generated data, login credentials, tokens and receipts remain ignored local artifacts.

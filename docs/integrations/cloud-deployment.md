@@ -66,3 +66,13 @@ CLOUD_BOOTSTRAP_PASSWORD=<僅限一次性暫時強密碼；建好帳號改密後
 - `outputs/daily-web-bundle.sqlite3`
 
 容器啟動時會自動清理或重對齊來自本機的跨路徑設定，並於 `Asia/Taipei` 每日 `08:30`、`15:30`、`17:30` 自動以 `delivery_mode: "web_only"`（`prune_old_run_bundles: true`）增量抓價並原子切換新版 SQLite，同時提供免登入健康檢查 `/healthz/`（只回傳 `{"status": "ok"}`）。
+
+### 搬移後必須驗證的 ownership 與來源依賴
+
+`load_private()` 同時要求 regular file、無 symlink、私人權限及 **檔案 UID 等於實際執行 UID**。`0600` 本身不足以證明可讀；例如 Mac UID 501 的檔案原封搬到 UID 0 的容器，會立即遭拒。首次解壓應在容器執行身分下進行、不保留原機 owner（GNU tar 可用 `--no-same-owner`），保留目錄 `0700`／檔案 `0600`。既有磁碟修復須先排除執行中的 downloader、持有 daily lock、驗證精準路徑範圍及拒絕 symlink/hardlink，再只對專案匯入的憑證／來源樹對齊 runtime UID/GID；不可為了通過檢查而放寬 private loader，也不要遞迴修改包含會員 DB／Django secret 的整個 `/data/local/web`。
+
+US `metadata-source.json` 是另一個需人工核對的內部指標：其 `directory` 必須指向雲端已存在、`as_of` 相符的原始公司 metadata 來源。`daily-update.json`／`current-sources.json` 的開機修正**不會自動修復這個指標**。若雲端缺原目錄，可從本機既有證據補上 `details-*.json`／absence、`tickers-*.json`、`identity.json`、`metadata-identity.json`、`metadata-manifest.json`、`ticker-types.json`，保留原始 bytes／日期／hash，再精準重定位指標；metadata 專用目錄無需複製 `day-*.json` 行情或冒充完整行情快取。
+
+修復後先用現有 private loader 驗證憑證與來源 identity／plan，並確認 `_tw_base_prices_complete(...)` 為 True，避免誤觸大量 Fugle 歷史重抓。再啟動單一 `web_only` updater，驗收到 `status=complete`、`stage=finished`、`website.status=published_local` 且網站 bundle 的 TW／US 日期正確。`--preflight ready` 目前只證明檔案／目錄存在，不涵蓋上述 ownership／JSON／來源依賴檢查；本段是操作與驗收規則，未新增開機自動修復功能。
+
+美股若發現新的拆併股事件，原更新器可能重新取得 314 日還原價，以維持歷史調整一致；免費 Massive client 的 12.5 秒節流使這種校對可超過一小時。這與沒有拆併股時的日常增量不同，不可為縮短執行時間跳過調整驗證。舊版原始證據與已發布網站在新結果完成前保留。
