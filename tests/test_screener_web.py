@@ -312,6 +312,11 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
         "lock-lower-pane",
         "mobile-sticky-stock",
         "sticky-stock-title",
+        "sticky-watchlist-btn",
+        "toggle-watchlist-btn",
+        "watchlist-only-btn",
+        "watchlist-manager-panel",
+        "mobile-show-watchlists",
         "mobile-quick-nav",
         "dock-prev-stock",
         "dock-stock-name",
@@ -322,6 +327,9 @@ def test_screener_serves_etfs_and_emerging_with_kind_and_chart_support(client, t
     ):
         assert f'id="{mobile_id}"' in screener_html
     assert 'class="lower-mode-controls"' in screener_html
+    assert "data-watchlists-url=" in screener_html
+    wl_html = client.get("/watchlists/?market=TW").content.decode("utf-8")
+    assert "watchlists.mjs?v=" in wl_html and "wl-page-items" in wl_html
     # Regression guard: touching a canvas must never implicitly flip target to lower pane.
     assert ".addEventListener('pointerdown',()=>activate(p))" not in screener_js
     assert '.addEventListener("pointerdown", () => activate(p))' not in screener_js

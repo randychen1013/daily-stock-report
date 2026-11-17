@@ -192,7 +192,7 @@ def main():
     assert len(chart_data["sessions"]) == 253
     assert request(friend, "/charts/US/data/?symbol=US_S3")[0] == 200
     assert "/login/" in request(session(), "/charts/US/data/")[1]
-    for module in ("chart.mjs", "chart-model.mjs", "chart-renderer.mjs", "screener.mjs"):
+    for module in ("chart.mjs", "chart-model.mjs", "chart-renderer.mjs", "screener.mjs", "watchlists.mjs"):
         with owner.open(base + "/static/webapp/" + module, timeout=15) as asset:
             assert asset.status == 200 and "javascript" in asset.headers["Content-Type"]
     for client in (owner, friend):
@@ -218,9 +218,10 @@ def main():
         for level in ("major", "middle", "small"):
             code, _, stats_html = request(client, f"/sectors/?market=TW&level={level}")
             assert code == 200 and "強勢族群觀察" in stats_html
-    for protected in ("/screener/", "/screener/data/", "/screener/lows/", "/screener/rs-compare/", "/sectors/"):
+    for protected in ("/screener/", "/screener/data/", "/screener/lows/", "/screener/rs-compare/", "/sectors/", "/watchlists/"):
         assert "/login/" in request(session(), protected)[1]
     assert request(session(), "/api/v1/screener/presets/?market=TW")[0] == 401
+    assert request(session(), "/api/v1/watchlists/?market=TW")[0] == 401
     _, _, owner_screener = request(owner, "/screener/?market=TW")
     preset_token = Page(owner_screener).token("/logout/")
     preset_cfg = {"kind": "stock", "mode": "all", "lock_lower": True, "lower_symbol": screener_payload["benchmark"], "sort_by": "rs_gain_desc"}
@@ -233,6 +234,15 @@ def main():
     assert request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Missing Default", "config": preset_cfg}, csrf_token=preset_token)[0] == 400
     assert request(owner, f"/api/v1/screener/presets/{preset_id}/", json_value={"name": "Smoke RS Updated", "config": preset_cfg, "is_default": True}, csrf_token=preset_token, method="PATCH")[0] == 200
     assert request(owner, f"/api/v1/screener/presets/{preset_id}/", csrf_token=preset_token, method="DELETE")[0] == 200
+    assert request(owner, "/watchlists/?market=TW")[0] == 200
+    assert request(owner, "/api/v1/watchlists/", json_value={"market": "TW", "name": "Smoke WL", "is_default": True})[0] == 403
+    code, _, wl_json = request(owner, "/api/v1/watchlists/", json_value={"market": "TW", "name": "Smoke WL", "is_default": True}, csrf_token=preset_token)
+    assert code == 201
+    wl_id = json.loads(wl_json)["watchlist"]["id"]
+    assert request(friend, f"/api/v1/watchlists/{wl_id}/")[0] == 403
+    assert request(owner, f"/api/v1/watchlists/{wl_id}/items/", json_value={"symbol": "2330", "note": "smoke"}, csrf_token=preset_token)[0] == 201
+    assert request(owner, f"/api/v1/watchlists/{wl_id}/items/2330/", csrf_token=preset_token, method="DELETE")[0] == 200
+    assert request(owner, f"/api/v1/watchlists/{wl_id}/", csrf_token=preset_token, method="DELETE")[0] == 200
     for client in (owner, friend):
         code, _, line_page = request(client, '/connections/line/')
         assert code == 200 and '我的 LINE 連結' in line_page and 'LINE 尚未設定' in line_page
@@ -269,7 +279,7 @@ def main():
                              "private_line_page", "line_form_csrf", "line_channel_disabled",
                              "anonymous_line_redirect", "line_callback_disabled_503",
                              "private_line_api_v1", "line_api_csrf", "line_api_disabled_409",
-                             "screener_and_sectors_pages", "screener_rs_compare_and_presets"])
+                             "screener_and_sectors_pages", "screener_rs_compare_and_presets", "watchlists_page_and_api"])
     (state / "http-smoke.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

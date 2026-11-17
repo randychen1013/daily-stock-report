@@ -112,6 +112,33 @@ main.wide-main{max-width:1480px;margin:22px auto}
 .market-workspace #screener-stock-canvas,.market-workspace #screener-sub-canvas{touch-action:pan-y}
 .market-workspace.touch-pan-active #screener-stock-canvas,.market-workspace.touch-pan-active #screener-sub-canvas{touch-action:none}
 .touch-pan-btn.active{background:#244e42;border-color:#4b8971;color:#8ee8c4}
+#upper-pane{padding-bottom:2px}
+#lower-pane{display:flex;flex-direction:column;padding-top:3px;border-top:1px solid #243848}
+#lower-pane .chart-pane{order:1;margin-top:0}
+#lower-pane .lower-title{display:none}
+#lower-pane .instrument-header{order:2;margin-top:5px;padding-top:4px;border-top:1px solid #1d2f3e}
+#lower-pane .candle-quote{margin:0 0 2px;min-height:14px;line-height:1.35}
+.upper-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.star-btn{background:#1a2d3d;color:#a5bfd4;border:1px solid #354e63;border-radius:5px;padding:4px 8px;font-size:11px;white-space:nowrap;line-height:1.2}
+.star-btn.active{background:#3b3019;color:#ffd479;border-color:#8f6b24}
+.watchlist-sidebar-bar{display:flex;gap:5px;align-items:center;margin-bottom:8px}
+.watchlist-sidebar-bar select{flex:1;min-width:0;padding:5px 6px;font-size:11px}
+.watchlist-filter-pill{flex-shrink:0;padding:6px 8px!important}
+.mini-badge.star{color:#ffd479;background:#3b3019}
+.watchlist-workspace{display:flex;flex-direction:column;gap:14px}
+.watchlist-card-box{background:#121f2c;border:1px solid #293e50;border-radius:10px;padding:16px}
+.watchlist-card-box h2{font-size:14px;margin:0 0 10px;color:#dce8f2}
+.watchlist-manage-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.watchlist-manage-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.watchlist-manage-row select,.watchlist-manage-row input:not([type=checkbox]){flex:1 1 150px;min-width:120px}
+.watchlist-items-list{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:52vh;overflow:auto}
+.watchlist-item-row{display:grid;grid-template-columns:minmax(140px,1.2fr) minmax(140px,1.5fr) auto;gap:8px;align-items:center;padding:10px;border:1px solid #263c4e;border-radius:8px;background:#101c28}
+.watchlist-item-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.watchlist-item-info strong{font-size:13px;color:#e7f0f8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.watchlist-item-info span{font-size:11px}
+.watchlist-note-input{min-width:0;font-size:11px!important;padding:6px 8px!important}
+.watchlist-item-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.watchlist-item-actions a.quiet{display:inline-flex;align-items:center;text-decoration:none}
 .lock-lower-pill{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:#93aec3;cursor:pointer;white-space:nowrap}
 .lock-lower-pill input{width:13px;height:13px;margin:0}
 .preset-save-bar{margin:0 0 14px;padding:12px;border:1px solid #2b4355;border-radius:7px;background:#12202d}
@@ -136,5 +163,9 @@ main.wide-main{max-width:1480px;margin:22px auto}
   .dock-pos{font:600 10px ui-monospace,monospace;color:#8adab7;white-space:nowrap}
   .preset-save-controls select,.preset-save-controls input{flex:1 1 100%;min-height:38px}
   .preset-save-controls button,.rs-compare-actions button{min-height:36px}
+  .watchlist-item-row{grid-template-columns:1fr;gap:6px}
+  .watchlist-manage-row button,.watchlist-item-actions button,.watchlist-item-actions a.quiet{min-height:34px}
+  #lower-pane .candle-quote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:14px;margin:0 0 2px}
+  .mobile-sticky-stock .star-btn{min-height:30px;padding:4px 8px;font-size:11px;flex-shrink:0}
 }
 @media(prefers-reduced-motion:reduce){.market-workspace *{scroll-behavior:auto!important;transition:none!important}}

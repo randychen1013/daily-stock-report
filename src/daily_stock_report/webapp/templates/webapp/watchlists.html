@@ -1,0 +1,59 @@
+{% extends 'webapp/base.html' %}
+{% load static %}
+{% block title %}自選清單維護 · {% if market == 'TW' %}台股{% else %}美股{% endif %} | Daily Stock Report{% endblock %}
+{% block main_class %}wide-main{% endblock %}
+{% block content %}
+<div id="watchlist-page" class="market-workspace watchlist-workspace" data-market="{{ market }}" data-watchlists-url="{{ watchlists_url }}" data-screener-url="{{ screener_url }}" data-overview-url="{{ overview_url }}">
+  <header class="workspace-heading">
+    <div>
+      <p class="workspace-eyebrow">PERSONAL WATCHLISTS</p>
+      <h1>自選清單維護</h1>
+      <p class="workspace-description">整理你在看盤時加入的好標的、更新觀察備註，並一鍵切換到看盤圖表。</p>
+    </div>
+    <div class="workspace-links">
+      <a href="{% url 'screener' %}?market={{ market }}" class="statistics-link">回到快速看盤 ↗</a>
+      <nav class="market-tabs" aria-label="切換市場">
+        <a class="tab-btn {% if market == 'TW' %}active{% endif %}" href="{% url 'watchlists' %}?market=TW">台股 TW</a>
+        <a class="tab-btn {% if market == 'US' %}active{% endif %}" href="{% url 'watchlists' %}?market=US">美股 US</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="watchlist-card-box">
+    <div class="watchlist-manage-grid">
+      <div class="watchlist-manage-row">
+        <select id="wl-page-select" aria-label="選擇自選清單"></select>
+        <input id="wl-page-rename-input" type="text" maxlength="80" placeholder="清單名稱">
+        <button id="wl-page-rename-btn" type="button" class="quiet" disabled>重新命名</button>
+        <button id="wl-page-default-btn" type="button" class="quiet" disabled>設為預設清單</button>
+        <button id="wl-page-delete-btn" type="button" class="quiet" disabled>刪除清單</button>
+      </div>
+      <div class="watchlist-manage-row">
+        <input id="wl-page-new-name" type="text" maxlength="80" placeholder="建立新清單（例如：波段追蹤、AI 強勢股）">
+        <label class="inline-check"><input id="wl-page-new-default" type="checkbox"> 設為預設</label>
+        <button id="wl-page-create-btn" type="button" class="quiet">新增清單</button>
+      </div>
+    </div>
+    <p id="wl-page-status" class="muted" role="status">讀取中…</p>
+  </section>
+
+  <section class="watchlist-card-box">
+    <h2>新增標的到目前清單</h2>
+    <datalist id="wl-instrument-options"></datalist>
+    <div class="watchlist-manage-row">
+      <input id="wl-page-add-symbol" type="text" list="wl-instrument-options" maxlength="32" placeholder="輸入代碼（例如 2330 或 NVDA）" aria-label="新增標的代碼">
+      <input id="wl-page-add-note" type="text" maxlength="240" placeholder="觀察理由或備註（選填）" aria-label="觀察理由或備註">
+      <button id="wl-page-add-btn" type="button" class="quiet">加入清單</button>
+    </div>
+  </section>
+
+  <section class="watchlist-card-box">
+    <div class="sidebar-heading">
+      <h2 id="wl-page-items-heading">清單標的</h2>
+      <span id="wl-page-items-count" class="muted">0 檔</span>
+    </div>
+    <div id="wl-page-items" class="watchlist-items-list"></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'webapp/watchlists.mjs' %}?v={{ asset_version }}"></script>{% endblock %}

@@ -93,5 +93,40 @@ class ScreenerPreset(models.Model):
         ]
 
 
+class Watchlist(models.Model):
+    """Owner-private market watchlist for bookmarking and maintaining candidate symbols."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="watchlists")
+    market = models.CharField(max_length=2, choices=[("TW", "台股"), ("US", "美股")])
+    name = models.CharField(max_length=80)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "-updated_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "market", "name"], name="unique_owner_market_watchlist_name"),
+        ]
+
+
+class WatchlistItem(models.Model):
+    """Saved ticker symbol and optional user memo inside an owner-private Watchlist."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    watchlist = models.ForeignKey(Watchlist, on_delete=models.CASCADE, related_name="items")
+    symbol = models.CharField(max_length=40)
+    note = models.CharField(max_length=240, blank=True, default="")
+    added_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-added_at", "symbol", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["watchlist", "symbol"], name="unique_watchlist_symbol"),
+        ]
+
+
 # Register provider-specific private models with this app.
 from .line_models import LineConnection, LineIdentity, LineLinkIntent, LineLinkReceipt, LineReauthGuard

@@ -49,6 +49,7 @@ def screener_view(request):
             "chart_base_url": reverse("chart-data", args=[market]),
             "rs_compare_url": reverse("screener-rs-compare"),
             "presets_url": reverse("api-screener-presets"),
+            "watchlists_url": reverse("api-watchlists"),
             "initial_symbol": initial_symbol,
             "initial_sector": initial_sector,
         },
@@ -200,3 +201,21 @@ def screener_rs_compare(request):
     except DataSourceError:
         return JsonResponse({"error": "data_unavailable", "message": "目前行情尚未就緒。"}, status=503)
     return JsonResponse(result, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def watchlist_manager_view(request):
+    """Dedicated mobile & desktop maintenance page for owner-private Watchlists."""
+    market = (request.GET.get("market") or "TW").upper()
+    if market not in ("TW", "US"):
+        market = "TW"
+    return render(
+        request,
+        "webapp/watchlists.html",
+        {
+            "market": market,
+            "watchlists_url": reverse("api-watchlists"),
+            "screener_url": reverse("screener"),
+            "overview_url": reverse("screener-data") + "?" + urlencode({"market": market}),
+        },
+    )

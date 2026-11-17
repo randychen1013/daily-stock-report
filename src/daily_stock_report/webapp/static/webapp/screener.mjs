@@ -145,6 +145,7 @@ async function initialize() {
   let refreshing = false;
   let hydrated = false;
   let presets = [];
+  let watchlists = [];
 
   const chartCache = new Map();
   const sectorPositions = new Map();
@@ -166,6 +167,8 @@ async function initialize() {
     showVolume: true,
     touchPanLock: false,
     activePresetId: '',
+    watchlistId: '',
+    watchlistOnly: false,
     swing: null,
     rsCompare: null,
     rsCompareDraft: null,
@@ -187,8 +190,8 @@ async function initialize() {
         ? `${activeDate}  開 ${formatPrice(stockBar.open)}  高 ${formatPrice(stockBar.high)}  低 ${formatPrice(stockBar.low)}  收 ${formatPrice(stockBar.close)}${sVol}  ${frameOverlays.filter(o => o.value !== null).map(o => `${o.label} ${formatPrice(o.value)}`).join(' · ')}`
         : `${activeDate}  當日無可用行情`;
       $('screener-sub-quote').textContent = $('subpane-mode').value === 'volume'
-        ? (stockBar ? `${activeDate}  成交量 ${formatVolume(stockBar.volume)} · 20日均量 ${formatVolume(volumeSmaValue)}` : `${activeDate}  當日無可用成交量`)
-        : (benchmarkBar ? `${activeDate}  開 ${formatPrice(benchmarkBar.open)}  高 ${formatPrice(benchmarkBar.high)}  低 ${formatPrice(benchmarkBar.low)}  收 ${formatPrice(benchmarkBar.close)}${bVol}${rsValue !== null ? `  RS ${num(rsValue, 4)}` : ''}` : `${activeDate}  當日無可用行情`);
+        ? (stockBar ? `${activeDate} 量 ${formatVolume(stockBar.volume)} · 均20 ${formatVolume(volumeSmaValue)}` : `${activeDate} 無成交量`)
+        : (benchmarkBar ? `${state.lower} ${activeDate} 收 ${formatPrice(benchmarkBar.close)}${bVol}${rsValue !== null ? ` · RS ${num(rsValue, 4)}` : ''}` : `${state.lower} ${activeDate} 無行情`);
       $('screener-chart-status').textContent = `${frame[0].date} – ${frame.at(-1).date} · ${view.count} 個交易日 · ${state.scaleMode === 'log' ? '對數刻度' : '常態刻度'}${hasGaps ? ' · 缺日留空' : ''}`;
     },
   });
@@ -645,6 +648,182 @@ async function initialize() {
       }
     }
     $('tv-link').href = tradingViewUrl(market, row.symbol, row.exchange);
+    syncStarButtons();
+  }
+
+  function activeWatchlist() {
+    return watchlists.find(w => w.id === state.watchlistId) || watchlists.find(w => w.is_default) || watchlists[0] || null;
+  }
+
+  function activeWatchlistSymbols() {
+    return new Set((activeWatchlist()?.items || []).map(item => item.symbol));
+  }
+
+  function syncStarButtons() {
+    const starred = Boolean(state.upper) && activeWatchlistSymbols().has(state.upper);
+    if ($('toggle-watchlist-btn')) {
+      $('toggle-watchlist-btn').classList.toggle('active', starred);
+      $('toggle-watchlist-btn').setAttribute('aria-pressed', String(starred));
+      $('toggle-watchlist-btn').textContent = starred ? '★ 已自選' : '☆ 自選';
+    }
+    if ($('sticky-watchlist-btn')) {
+      $('sticky-watchlist-btn').classList.toggle('active', starred);
+      $('sticky-watchlist-btn').setAttribute('aria-pressed', String(starred));
+      $('sticky-watchlist-btn').textContent = starred ? '★' : '☆';
+    }
+  }
+
+  function renderWatchlistControls() {
+    const cur = activeWatchlist();
+    if (cur) state.watchlistId = cur.id;
+    for (const selId of ['screener-watchlist-select', 'panel-watchlist-select']) {
+      const sel = $(selId);
+      if (!sel) continue;
+      sel.replaceChildren();
+      if (!watchlists.length) {
+        sel.append(option('', '我的自選（點 ☆ 自動建立）'));
+      } else {
+        for (const wl of watchlists) {
+          sel.append(option(wl.id, `${wl.is_default ? '★ ' : ''}${wl.name} (${wl.item_count})`));
+        }
+        sel.value = cur ? cur.id : '';
+      }
+    }
+    const onlyBtn = $('watchlist-only-btn');
+    if (onlyBtn) {
+      onlyBtn.textContent = `★ 自選 (${cur ? cur.item_count : 0})`;
+      onlyBtn.classList.toggle('active', state.watchlistOnly);
+      onlyBtn.setAttribute('aria-pressed', String(state.watchlistOnly));
+    }
+    if ($('screener-wl-rename')) $('screener-wl-rename').value = cur ? cur.name : '';
+    if ($('screener-wl-save-name')) $('screener-wl-save-name').disabled = !cur;
+    if ($('screener-wl-default')) $('screener-wl-default').disabled = !cur || Boolean(cur?.is_default);
+    if ($('screener-wl-delete')) $('screener-wl-delete').disabled = !cur;
+    syncStarButtons();
+  }
+
+  function renderWatchlistPanel() {
+    const container = $('screener-wl-items');
+    if (!container) return;
+    container.replaceChildren();
+    const cur = activeWatchlist();
+    if (!cur || !cur.items?.length) {
+      container.append(el('p', 'list-empty', cur ? '此自選清單目前沒有標的，可在上方輸入代碼或直接點擊看盤的「☆ 自選」。' : '尚無自選清單；在上方輸入名稱新增，或瀏覽標的時按「☆ 自選」會自動建立。'));
+      return;
+    }
+    for (const item of cur.items) {
+      const rowMeta = bySymbol(item.symbol);
+      const card = el('div', 'watchlist-item-row');
+      const info = el('div', 'watchlist-item-info');
+      info.append(
+        el('strong', null, rowMeta?.name && rowMeta.name !== item.symbol ? `${item.symbol} ${rowMeta.name}` : item.symbol),
+        el('span', 'muted', rowMeta ? `收 ${num(rowMeta.close)} · ${formatPrText(rowMeta)}` : '今日快照無資料'),
+      );
+      const noteInput = el('input', 'watchlist-note-input');
+      noteInput.type = 'text';
+      noteInput.maxLength = 240;
+      noteInput.value = item.note || '';
+      noteInput.placeholder = '備註…';
+      noteInput.setAttribute('aria-label', `${item.symbol} 備註`);
+
+      const actions = el('div', 'watchlist-item-actions');
+      const saveBtn = el('button', 'quiet', '存備註');
+      saveBtn.type = 'button';
+      saveBtn.addEventListener('click', async () => {
+        try {
+          await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/items/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbol: item.symbol, note: noteInput.value }),
+          });
+          await refreshWatchlists();
+          if ($('screener-wl-status')) $('screener-wl-status').textContent = `已更新 ${item.symbol} 備註`;
+        } catch (err) {
+          if ($('screener-wl-status')) $('screener-wl-status').textContent = err.message;
+        }
+      });
+
+      const viewBtn = el('button', 'quiet', '看圖');
+      viewBtn.type = 'button';
+      viewBtn.addEventListener('click', () => {
+        selectSymbol(item.symbol, 'upper');
+        toggleWatchlistPanel(false);
+        if (matchMedia('(max-width: 800px)').matches) mobileChart();
+      });
+
+      const delBtn = el('button', 'quiet', '移除');
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', async () => {
+        try {
+          await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/items/${encodeURIComponent(item.symbol)}/`, { method: 'DELETE' });
+          await refreshWatchlists();
+          if ($('screener-wl-status')) $('screener-wl-status').textContent = `已移除 ${item.symbol}`;
+          if (state.watchlistOnly) updateList();
+          else renderList();
+        } catch (err) {
+          if ($('screener-wl-status')) $('screener-wl-status').textContent = err.message;
+        }
+      });
+
+      actions.append(saveBtn, viewBtn, delBtn);
+      card.append(info, noteInput, actions);
+      container.append(card);
+    }
+  }
+
+  async function refreshWatchlists() {
+    if (!app.dataset.watchlistsUrl) return;
+    try {
+      const data = await fetchJson(`${app.dataset.watchlistsUrl}?market=${encodeURIComponent(market)}`);
+      watchlists = Array.isArray(data.watchlists) ? data.watchlists : [];
+      if (!watchlists.some(w => w.id === state.watchlistId)) {
+        state.watchlistId = (watchlists.find(w => w.is_default) || watchlists[0])?.id || '';
+      }
+      renderWatchlistControls();
+      renderWatchlistPanel();
+    } catch {
+      // Non-fatal if offline/transient.
+    }
+  }
+
+  async function ensureActiveWatchlist() {
+    let cur = activeWatchlist();
+    if (cur) return cur;
+    const res = await fetchJson(app.dataset.watchlistsUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ market, name: '我的自選', is_default: true }),
+    });
+    cur = res.watchlist;
+    state.watchlistId = cur.id;
+    await refreshWatchlists();
+    return activeWatchlist() || cur;
+  }
+
+  async function toggleUpperWatchlistItem() {
+    const sym = state.upper;
+    if (!sym || !app.dataset.watchlistsUrl) return;
+    try {
+      const cur = await ensureActiveWatchlist();
+      const exists = (cur.items || []).some(i => i.symbol === sym);
+      if (exists) {
+        await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/items/${encodeURIComponent(sym)}/`, { method: 'DELETE' });
+        await refreshWatchlists();
+        $('screener-chart-status').textContent = `已將 ${sym} 移出「${cur.name}」`;
+      } else {
+        await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/items/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbol: sym, note: '' }),
+        });
+        await refreshWatchlists();
+        $('screener-chart-status').textContent = `已將 ${sym} 加入「${cur.name}」`;
+      }
+      if (state.watchlistOnly) updateList();
+      else renderList();
+    } catch (err) {
+      $('screener-chart-status').textContent = err.message;
+    }
   }
 
   function syncDockAndNav() {
@@ -689,6 +868,7 @@ async function initialize() {
       empty.append(el('strong', null, '沒有符合條件的標的'), el('span', null, '調整條件或查看資料不足的股票。'));
       list.append(empty);
     }
+    const wlSet = activeWatchlistSymbols();
     for (const row of state.filtered.slice(0, state.limit)) {
       const active = row.symbol === target;
       const item = el('button', `stock-item${active ? ' active' : ''}`);
@@ -701,6 +881,7 @@ async function initialize() {
       const title = el('div');
       title.append(el('span', 'stock-item-title', row.symbol), el('span', 'stock-item-name', row.name || row.symbol));
       const badges = el('div', 'stock-item-badges');
+      if (wlSet.has(row.symbol)) badges.append(el('span', 'mini-badge star', '★'));
       const badge = KIND_BADGES[row.kind];
       if (badge) badges.append(el('span', `mini-badge ${row.kind === 'emerging' ? 'emerging' : 'etf'}`, badge));
       const gain = state.rsCompare?.rs_gains?.[row.symbol];
@@ -733,6 +914,10 @@ async function initialize() {
       query: state.query,
       filters: state.filters,
     });
+    if (state.watchlistOnly) {
+      const wlSet = activeWatchlistSymbols();
+      pool = pool.filter(r => wlSet.has(r.symbol));
+    }
     if (state.rsCompare) pool = pool.filter(r => state.rsCompare.matches?.[r.symbol] === true);
     if (state.swing) pool = pool.filter(r => state.swing[r.symbol] === true);
     state.filtered = sortScreenerStocks(pool, state.sortBy, state.rsCompare?.rs_gains || null);
@@ -892,11 +1077,38 @@ async function initialize() {
   function toggleFilters(force) {
     const show = force ?? $('filter-controls-panel').hidden;
     $('filter-controls-panel').hidden = !show;
+    if (show && $('watchlist-manager-panel')) {
+      $('watchlist-manager-panel').hidden = true;
+      $('toggle-watchlist-panel')?.setAttribute('aria-expanded', 'false');
+      $('mobile-show-watchlists')?.setAttribute('aria-expanded', 'false');
+    }
     $('toggle-filters').setAttribute('aria-expanded', String(show));
     $('mobile-show-filters').setAttribute('aria-expanded', String(show));
     if (show) {
       if (app.classList.contains('mobile-list') || matchMedia('(max-width: 800px)').matches) mobileChart();
       $('filter-controls-panel').scrollIntoView({
+        block: 'start',
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
+    }
+  }
+
+  function toggleWatchlistPanel(force) {
+    const panel = $('watchlist-manager-panel');
+    if (!panel) return;
+    const show = force ?? panel.hidden;
+    panel.hidden = !show;
+    if (show) {
+      $('filter-controls-panel').hidden = true;
+      $('toggle-filters').setAttribute('aria-expanded', 'false');
+      $('mobile-show-filters').setAttribute('aria-expanded', 'false');
+    }
+    $('toggle-watchlist-panel')?.setAttribute('aria-expanded', String(show));
+    $('mobile-show-watchlists')?.setAttribute('aria-expanded', String(show));
+    if (show) {
+      if (app.classList.contains('mobile-list') || matchMedia('(max-width: 800px)').matches) mobileChart();
+      renderWatchlistPanel();
+      panel.scrollIntoView({
         block: 'start',
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       });
@@ -1051,7 +1263,7 @@ async function initialize() {
     $('preset-status').textContent = '正在同步條件組合…';
     try {
       await actionFn();
-      await refreshPresets();
+      await Promise.all([refreshPresets(), refreshWatchlists()]);
       renderPresetSelect();
       saveLocalDraft();
       $('preset-status').textContent = successMsg;
@@ -1189,7 +1401,111 @@ async function initialize() {
   });
   $('mobile-show-chart').addEventListener('click', mobileChart);
   $('mobile-show-list').addEventListener('click', mobileList);
+  $('mobile-show-watchlists')?.addEventListener('click', () => toggleWatchlistPanel());
   $('mobile-show-filters').addEventListener('click', () => toggleFilters(app.classList.contains('mobile-list') ? true : undefined));
+  $('toggle-watchlist-btn')?.addEventListener('click', () => toggleUpperWatchlistItem());
+  $('sticky-watchlist-btn')?.addEventListener('click', () => toggleUpperWatchlistItem());
+  $('toggle-watchlist-panel')?.addEventListener('click', () => toggleWatchlistPanel());
+  $('watchlist-only-btn')?.addEventListener('click', () => {
+    state.watchlistOnly = !state.watchlistOnly;
+    renderWatchlistControls();
+    updateList({ skipDraftSave: true });
+  });
+  for (const selId of ['screener-watchlist-select', 'panel-watchlist-select']) {
+    $(selId)?.addEventListener('change', () => {
+      state.watchlistId = $(selId).value;
+      renderWatchlistControls();
+      renderWatchlistPanel();
+      if (state.watchlistOnly) updateList({ skipDraftSave: true });
+      else renderList();
+    });
+  }
+  $('screener-wl-create')?.addEventListener('click', async () => {
+    const name = $('screener-wl-new-name').value.trim();
+    if (!name) { $('screener-wl-status').textContent = '請輸入新清單名稱。'; return; }
+    try {
+      const res = await fetchJson(app.dataset.watchlistsUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ market, name, is_default: watchlists.length === 0 }),
+      });
+      state.watchlistId = res.watchlist?.id || '';
+      $('screener-wl-new-name').value = '';
+      await refreshWatchlists();
+      $('screener-wl-status').textContent = `已建立自選清單「${name}」`;
+      if (state.watchlistOnly) updateList({ skipDraftSave: true });
+      else renderList();
+    } catch (err) {
+      $('screener-wl-status').textContent = err.message;
+    }
+  });
+  $('screener-wl-save-name')?.addEventListener('click', async () => {
+    const cur = activeWatchlist();
+    if (!cur) return;
+    const name = $('screener-wl-rename').value.trim();
+    if (!name) return;
+    try {
+      await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, is_default: Boolean(cur.is_default) }),
+      });
+      await refreshWatchlists();
+      $('screener-wl-status').textContent = `已更名為「${name}」`;
+    } catch (err) {
+      $('screener-wl-status').textContent = err.message;
+    }
+  });
+  $('screener-wl-default')?.addEventListener('click', async () => {
+    const cur = activeWatchlist();
+    if (!cur) return;
+    try {
+      await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: cur.name, is_default: true }),
+      });
+      await refreshWatchlists();
+      $('screener-wl-status').textContent = `已將「${cur.name}」設為預設清單`;
+    } catch (err) {
+      $('screener-wl-status').textContent = err.message;
+    }
+  });
+  $('screener-wl-delete')?.addEventListener('click', async () => {
+    const cur = activeWatchlist();
+    if (!cur) return;
+    try {
+      await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/`, { method: 'DELETE' });
+      state.watchlistId = '';
+      await refreshWatchlists();
+      $('screener-wl-status').textContent = `已刪除「${cur.name}」`;
+      if (state.watchlistOnly) updateList({ skipDraftSave: true });
+      else renderList();
+    } catch (err) {
+      $('screener-wl-status').textContent = err.message;
+    }
+  });
+  $('screener-wl-add-btn')?.addEventListener('click', async () => {
+    const symbol = $('screener-wl-add-sym').value.trim().toUpperCase();
+    const note = $('screener-wl-add-note').value.trim();
+    if (!symbol) { $('screener-wl-status').textContent = '請輸入股票代碼。'; return; }
+    try {
+      const cur = await ensureActiveWatchlist();
+      await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/items/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol, note }),
+      });
+      $('screener-wl-add-sym').value = '';
+      $('screener-wl-add-note').value = '';
+      await refreshWatchlists();
+      $('screener-wl-status').textContent = `已將 ${symbol} 加入「${cur.name}」`;
+      if (state.watchlistOnly) updateList({ skipDraftSave: true });
+      else renderList();
+    } catch (err) {
+      $('screener-wl-status').textContent = err.message;
+    }
+  });
   $('dock-prev-stock')?.addEventListener('click', () => move(-1));
   $('dock-next-stock')?.addEventListener('click', () => move(1));
   $('dock-toggle-list')?.addEventListener('click', () => {
@@ -1332,7 +1648,7 @@ async function initialize() {
   renderHierarchy();
   updatePaneHint();
 
-  await refreshPresets();
+  await Promise.all([refreshPresets(), refreshWatchlists()]);
   const explicitSector = new URLSearchParams(location.search).get('sector');
   const draft = loadLocalDraft();
   const defaultPreset = presets.find(p => p.is_default);
