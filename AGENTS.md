@@ -59,6 +59,20 @@ operational preferences:
    deterministic core/delivery state transitions). Never treat code-only edits
    without aligned specs and tests as complete.
 
+## Refactoring requires explicit approval
+
+Before each new refactoring scope, present the concrete affected modules,
+expected before/after differences, risks and verification plan, and wait for the
+user's explicit approval before changing executable code. A request to assess
+maintainability or create a branch, a passing test suite, and routine Git workflow
+authorization do not constitute approval to implement a refactor.
+
+This specific approval gate takes precedence over continuous authorized work and
+routine Git autonomy below. Existing refactor commits `7f4763d` / `48ac4ec` remain
+preserved for review; do not continue their implementation, integrate newer main,
+merge them into main, or deploy them until the user approves the concrete scope.
+Read-only assessment and recording the user's requirements may proceed.
+
 ## Continuous authorized work
 
 The user has explicitly asked the agent to keep developing without waiting for

@@ -1,5 +1,39 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T13:35+08:00`
+- **Last Agent**: `Codex`（記錄使用者要求「正式重構前要問我」；只有文件更新，停止進一步重構）
+- **Branch / Latest Commit**: `main`，本輪起始`c930723`；文件提交見`git log -1`。重構成果仍在獨立工作樹`/private/tmp/daily-stock-refactor-20261117`（程式基線`48ac4ec`）。
+- **Completed / Key Files**: `AGENTS.md`與`docs/requirements-summary.md`加入明確重構事前同意規則，優先於持續開發與例行Git自主。分支027 spec/plan/tasks及評估同步標註既有成果保留待審；不追認為已獲批准。兩邊conversation/handoff/status記錄本輪澄清。
+- **Untracked data/local state**: 本輪無行情讀寫/下載/重建/刪除，無key/帳號/雲端變動。既有cache與分支產物保留，不刪除、不重抓。
+- **Verification after final document edit**: `git diff --check`與文件diff/連結檢閱；本輪純文件，未重跑應用Python/JS/HTTP/build，無新瀏覽器/localhost/雲端驗證。先前測試只屬先前程式版本。
+- **Next / Constraints**: 重構前先提交具體範圍、前後差別、風險與驗證，等使用者明確同意。既有7f4763d/48ac4ec未合main、未推送/部署；未批准前不再改碼、整合主線、合併或部署，保留待審。無需自行revert或刪分支。其他已授權工作沿歷史交接，不能藉此繞過重構同意。不可同編工作樹或併發行情下載。
+
+---
+
+### 本輪重構事前同意澄清前的交接快照
+
+- **Updated at**: `2026-11-17T13:33+08:00`
+- **Last Agent**: `Codex`（手機登入 CSRF 403 診斷；僅查核與文件，未改碼／部署）
+- **Branch / Latest Commit**: `main`｜本輪起點 `c930723`；本輪文件提交編號見 Git log。Railway 目前部署 `4debd9dd-62b7-4653-b582-03145df10359`；功能基線仍 `483c689`。
+- **Completed / Evidence**：
+  - 使用者截圖為一般 HTML CSRF 403。Railway HTTP logs 確認 `2026-11-17 13:27:43+08` 與 `13:30:34+08` 的 `POST /login/` 回 `403`，屬登入表單安全驗證拒絕，不能解讀為密碼錯誤。
+  - 登入模板已有 `{% csrf_token %}`；cloud runtime 有 HTTPS trusted origin 與 TLS proxy 設定。正式環境詳細 CSRF warning 未出現在本輪所讀部署日誌中，不能斷定缺 cookie、舊 token 或 Origin／Referer 哪一項是這次根因，也不能將無痕模式／部署重啟直接定罪。
+  - 線上以空白帳密（不進行帳號認證）實測：新開 `/login/` `200`，安全 CSRF Cookie、`private, no-store` 與 `same-origin` Referrer-Policy 正常；帶新 cookie/token 及合法 Origin 或僅 Referer 的 POST 均 `200`（表單必填欄位錯誤）；兩種來源資訊都不帶時 `403`，符合安全預期。
+  - 暫時恢復：直接重新開啟 `/login/` 取得新表單再登入，不從上一頁重送；若仍重現，需補安全的 CSRF 原因分類日誌來精確診斷，保留驗證與 `DEBUG=False`。
+- **Local Data / Concurrency**：本輪沒有改動 `data/local/`、行情下載、SQLite/XLSX 重建或雲端設定；保留既有完整快取，勿刪／重抓。僅委派唯讀程式檢視，不可多代理同編工作樹或併發 Fugle／Massive 下載。
+- **Verification**：
+  - `railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --service web --environment production --http --status 403 --since 3h --lines 15 --json`：取得上述兩筆登入 403（其餘私人 request 欄位不抄入文件）。
+  - `railway logs 4debd9dd-62b7-4653-b582-03145df10359 --project 2eec6278-cad7-4bae-8278-70039455f96b --service web --environment production --lines 80 --json`：有啟動紀錄，無本次 CSRF 原因。
+  - `python3 /private/tmp/daily_stock_csrf_probe.py`：以上 4 種線上 HTTP 情境符合預期；腳本只存在暫存目錄、不輸出 cookie/token、不進 Git。
+  - 最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。本輪純文件，未重跑應用程式／Node／localhost 全檢，未進行真實 iPhone 瀏覽器驗收，不能聲稱已根治這次錯誤。
+- **Next / Constraints**：
+  - 若使用者重新開啟登入頁仍失敗，優先補安全原因分類及重開登入入口（先同步規格與相應成功／拒絕回歸測試）；不得停用 CSRF 或開 production DEBUG。
+  - 前輪 `15:30 Asia/Taipei` 雲端排程首跑、正式全市場 PR 缺口、安全稽核補強待辦維持，詳見下方前輪快照。
+
+---
+
+### 2026-11-17 12:58 前輪已部署功能與資料／排程查核快照（Antigravity）
+
 - **Updated at**: `2026-11-17T12:58+08:00`
 - **Last Agent**: `Antigravity`（完成 TW／US 跨市場共用篩選條件、窄版左軸＋圖內量能標示、三段式標籤／族群資訊切換實作並自動上線 `483c689` / `e91255ff`，並針對使用者詢問完成美股資料時效與雲端 CI/CD 自動部署實測查核）
 - **Branch / Latest Commit**: `main`｜程式與遷移基線 `483c689`（已自動通過 GitHub Actions + Railway Wait-for-CI 部署 `e91255ff-ba28-4689-ba1f-2772aacd0aae` `[SUCCESS]`；本輪補齊交接與查核紀錄後推送同步）

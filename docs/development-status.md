@@ -1,5 +1,7 @@
 # 開發接續索引
 
+`2026-11-17` 最新操作規則：**正式重構前必須先說明方案並取得使用者明確同意**。既有重構分支（程式基線 `48ac4ec`）保留待審，未合主線/推送/部署；以下完成與測試紀錄不代表重構已獲批准，詳見最新交接。
+
 最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17`：commit `483c689`（接續 `2acd8a4`）完成台美股跨市場共用篩選條件／草稿（`ScreenerPreset.market` 支援 `ALL` 與遷移 `0007_alter_screenerpreset_market`）、看盤窄版左軸與圖內量能標示，以及三段式標籤／族群藥丸密度切換（`收起`／`重點`／`全開`），已通過 GitHub Actions `checks.yml` 並自動部署至 Railway **`e91255ff` `[SUCCESS]`**（全套 **2,390 Python＋37 JS＋43 HTTP checks**）；並實測釐清線上美股仍為 `2026-11-13`（因 `08:30+08` 後才上線且無開機補抓，將隨每日 `15:30+08` 排程觸發）與全自動 CI/CD 均正常即時更新。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、每日排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
