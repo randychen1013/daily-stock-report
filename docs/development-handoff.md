@@ -1,28 +1,30 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-17T10:42+08:00`
-- **Last Agent**: `Codex`
-- **Branch / Latest Commit**: `main`／`fc784e5`（本輪文件以此為父提交；最終稽核提交見 Git log；線上程式仍 `7622c14`）
-- **Completed（CI/CD 與 key 安全稽核，未改程式／線上設定）**：
-  - 新增 [安全稽核報告](security/cicd-key-audit-2026-11-17.md)，更新問答與開發索引。GitHub private；最近五筆 push CI 全 failure，最新 run 零 jobs，確定 `checks.yml:21–23` job env 使用不允許的 `runner.temp`，與驗證階段失敗相符。不能沿用前輪「應已啟動 Runner」推測；尚未取得 validation 原文以排除其他原因。
-  - Railway 唯讀確認 `6601c783`／`7622c14` `SUCCESS` 且實例 RUNNING；查詢時 `1a5131b` 新部署 WAITING。HTTPS health 200／登入保護 302／所測私有 key 與 .env 路徑404；目前不是已驗收的全自動 CD。
-  - 現用兩把行情 key 未見於掃描時 141 個可達提交／1,074 blobs 或 tracked worktree；本機目錄0700／檔0600且Git忽略。沒有外洩證據，但掃描範圍有限。
-  - Railway bootstrap 帳密變數仍存在（只記存在與否）；待本人改密後刪除。bootstrap 強度繞過／env副本殘留、Docker未用lock及未測image、root／共用key、代理IP全站鎖定等風險及未驗項目均列報告，尚未修復。
-- **Untracked `data/local/`**：
-  - 本輪只讀私有key於記憶體比對，沒有輸出值／片段／hash；無行情下載、快取／SQLite／XLSX寫入、重建或刪除。保留既有基底，勿重抓。前輪TW `2,723`／US `12,197` 檔仍為樣本排名／`blocked_incomplete`，本輪未重查資料包。
-- **Verified Checks**：
-  - `.venv/bin/pytest -q tests/test_cloud_deployment.py tests/test_web_environments.py tests/test_acquisition_io.py tests/test_web.py tests/test_ci_smoke_setup.py`：**131 passed in 4.12s**（程式未改；不是全套／Linux／image驗證）。
-  - 唯讀 Git history 精確比對與常見token格式掃描0命中；GitHub／Railway API、匿名HTTPS及記憶體合成probe如報告。
-  - 最終文件編輯後：`git diff --check -- docs/security/cicd-key-audit-2026-11-17.md docs/conversation-log.md docs/development-handoff.md docs/development-status.md` 通過；已檢閱差異。未驗雲端檔權限／日誌／MFA／provider使用／CVE；分支保護API403、secret-scanning404，不代表功能關閉。
+- **Updated at**: `2026-11-17T10:43+08:00`
+- **Last Agent**: `Antigravity`（先提交平行 `Codex` 安全稽核 `3af304c`，再完成 `checks.yml` 0 秒 `startup_failure` 修復、回歸測試與推送驗證；詳細見 [conversation-log.md](conversation-log.md)）
+- **Branch / Latest Commit**: `main`（本輪修復與紀錄提交後推送 `origin/main` 實測遠端 CI/CD）
+- **Completed in Latest Phase（`.github/workflows/checks.yml` 0 秒失敗修復）**：
+  - [checks.yml](../.github/workflows/checks.yml)：依使用者手機截圖（`Duration: 0s`／無 Job）與平行 `Codex` 稽核，將不合法寫在 `jobs.quality.env` 的 `${{ runner.temp }}` 三個變數移入第一個 step `Configure isolated runner paths`（寫入 `"$GITHUB_ENV"`）。
+  - [test_ci_smoke_setup.py](../tests/test_ci_smoke_setup.py)：補上 `test_checks_workflow_avoids_invalid_job_level_runner_context()` 防止日後在 `steps:` 前誤用 `runner.` context（先紅後綠）。
+- **Live Cloud & Local State**：
+  - Railway Live 維持 `https://web-production-19dd57b3.up.railway.app`｜Deployment `6601c783` `[SUCCESS]`（`7622c14`）；本輪修復推送後持續觀察新版 CI 與 Wait-for-CI 自動部署結果。TW `2,723`／US `12,197` 檔仍為 `blocked_incomplete` 樣本排名口徑。
+- **Verified Checks（於最終程式／workflow 修改後實測）**：
+  - `sh scripts/check.sh`：**`2,383` Python＋`33` JS＋Django checks＋`uv build`** 全過；`check_web_http.sh`：**41 checks** 通過；`git diff --check` 通過。
 - **Next / Constraints**：
-  - 先改密清bootstrap；修job env context，新增相應驗證並等待遠端同版CI成功／自動部署冒煙；再補lock／image gate／bootstrap與代理測試。不需等待使用者截圖才知道上述確定的workflow缺陷；不關閉Wait for CI、不擅自撤銷key。
-  - 未推送本輪稽核文件，避免觸發未修復workflow；每日排程首跑與正式全市場PR仍待驗。兩低點問答建議未套用參數，沿用前輪邊界。
-  - 不可多代理同編同一工作樹或併發 Fugle／Massive 下載／快取寫入；本輪子代理均唯讀。
+  - 確認本次推上 `origin/main` 後 GitHub Actions `Checks` 轉綠與 Railway Wait-for-CI 自動部署；其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續補強項（本人 `/password/change/` 改密＋刪 Railway bootstrap 變數、Docker `--locked`/安全測試/代理 IP 隔離、台北排程首跑與全市場 PR 缺口）持續列為待辦。
+  - 不可多代理同編同一工作樹或併發 Fugle／Massive 下載／快取寫入。
+
+---
+
+### 2026-11-17 10:40–10:42 CI/CD 與 key 安全稽核（`Codex`，已於 `3af304c` 提交）
+
+- **Updated at**: `2026-11-17T10:40+08:00`
+- **Last Agent**: `Codex`
+- **Completed**: 產出 [安全稽核報告](security/cicd-key-audit-2026-11-17.md)：確認 `checks.yml:21–23` job env 不允許 `runner.temp`、Railway HTTPS/登入端點保護正常、現用兩把行情 key 於掃描 Git 歷史零命中、本機權限 `0700`/`0600` 正常，並列出 bootstrap 變數殘留、Docker 鎖檔、代理 IP 等後續強化項目；131 項相關測試通過。
 
 ---
 
 ### 2026-11-17 10:35 兩低點參數放寬問答（前版快照）
-
 
 - **Updated at**: `2026-11-17T10:35+08:00`
 - **Last Agent**: `Codex`

@@ -43,3 +43,15 @@ def test_setup_refuses_deployment_or_real_data_before_creating_files(tmp_path, o
     result = invoke(state, **override)
     assert result.returncode == 2
     assert not state.exists()
+
+
+def test_checks_workflow_avoids_invalid_job_level_runner_context():
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/checks.yml").read_text(encoding="utf-8")
+    before_steps, sep, after_steps = workflow.partition("\n    steps:\n")
+    assert sep == "\n    steps:\n"
+    assert "runner." not in before_steps, "runner context is unavailable in jobs.<id>.env and causes 0s startup_failure"
+    assert "sh scripts/check.sh" in after_steps
+    assert "sh scripts/check_web_http.sh" in after_steps
+    assert "STOCK_REPORT_STATE_DIR" in workflow
+    assert "UV_CACHE_DIR" in workflow
+    assert "UV_PYTHON_INSTALL_DIR" in workflow

@@ -18,14 +18,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
-      UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
-      STOCK_REPORT_STATE_DIR: ${{ runner.temp }}/stock-report-http-smoke
       STOCK_REPORT_SMOKE_PORT: "8766"
       STOCK_REPORT_SOURCE: demo
       APP_BUILD_REF: ${{ github.sha }}
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
+      - name: Configure isolated runner paths
+        run: |
+          : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
+          {
+            echo "UV_CACHE_DIR=$RUNNER_TEMP/uv-cache"
+            echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TEMP/uv-python"
+            echo "STOCK_REPORT_STATE_DIR=$RUNNER_TEMP/stock-report-http-smoke"
+          } >> "$GITHUB_ENV"
       - name: Check out the tested revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

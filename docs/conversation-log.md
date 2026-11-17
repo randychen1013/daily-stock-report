@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-17 10:37–10:42（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：定位並修復 `.github/workflows/checks.yml` 0 秒 `Failure`（Job 層誤用 `runner.temp`），驗證並推送觸發遠端 CI/CD 實跑
+- **使用者回報**：提供 GitHub Mobile 展開後截圖（`.github/workflows/checks.yml #7` / `1a5131b`：`Status: Failure`、`Duration: 0s`、`Billable Time: —`、無任何 Job 啟動）。
+- **根因確認與修復**：
+  - 確認 `.github/workflows/checks.yml` 第 21–23 行於 `jobs.quality.env` 撰寫 `UV_CACHE_DIR: ${{ runner.temp }}/uv-cache` 等三項設定；依 GitHub Actions context availability 規範，`jobs.<id>.env` 尚無 `runner` context（導致 `Unrecognized named-value: 'runner'` 與 0 秒 `startup_failure`，亦與平行 `Codex` 稽核 [cicd-key-audit-2026-11-17.md](security/cicd-key-audit-2026-11-17.md) 一致）。
+  - 將三項環境變數自 `jobs.quality.env` 移至第一個 step `Configure isolated runner paths`，於執行時改寫進 `"$GITHUB_ENV"`（`"${RUNNER_TEMP:?}/..."`）；並於 [test_ci_smoke_setup.py](../tests/test_ci_smoke_setup.py) 新增回歸測試 `test_checks_workflow_avoids_invalid_job_level_runner_context`（先紅燈後綠燈）。
+  - 另依接力規範先檢核並乾淨提交平行 `Codex` 留下的 4 份安全稽核文件（`3af304c`），再提交本輪修復＋全檢結果（`2,383` Python＋`33` JS＋Django checks＋`uv build`＋`41` HTTP checks 全過）並推送 `origin/main` 驗證 GitHub Actions 與 Railway `Wait for CI`。
+
+---
+
 ## 2026-11-17 10:40（Asia/Taipei）｜Agent：`Codex`
 
 - **使用者原文**：「但放寬至少不會變少對吧」。
@@ -15,7 +26,7 @@
 
 ---
 
-## 2026-11-17 10:22–10:42（Asia/Taipei）｜Agent：`Codex`
+## 2026-11-17 10:22–10:40（Asia/Taipei）｜Agent：`Codex`
 
 - **使用者原文**：「幫我確認這個專案的cicd 狀態 安全嗎 我的key 安全嗎」。本輪為唯讀稽核與結果紀錄，未改程式、線上設定、密碼或 key，未推送／部署。
 - **範圍／資源**：先核對 status／log／兩份置頂交接。使用兩個唯讀子代理檢視 CI 與應用安全；無精確共享額度資訊，工作限為有界查核與文件。期間其他工作階段提交 `7622c14`／`1a5131b` 及純問答文件，已重新同步至 `fc784e5` 並在工作樹無其他修改後才寫本輪接力文件，保留前輪內容。
@@ -24,6 +35,7 @@
 - **線上驗證／風險**：HTTPS `/healthz/` 200 且有 HSTS／CSP、`/screener/` 302 至登入，`/.env` 與私有 key 路徑 404。以本機既有授權唯讀查 API，僅輸出布林值，確認 Railway bootstrap 帳密變數仍存在；建議本人改密再刪變數。另確認 bootstrap 未驗密碼強度、只 pop env 副本，Docker 未用 CI 鎖檔／未測 image／預設 root，代理共用 IP 可能全站鎖定；細節、嚴重度與未驗邊界見 [安全稽核](security/cicd-key-audit-2026-11-17.md)。沒有金鑰已外洩的證據，不宣稱絕對安全。
 - **官方查核**：GitHub context availability 確認 job env 不支援 runner；Railway 官方 11/10 事件報告涉及 10 月部分憑證。本專案 11/16 建立、11/17 搬 key 晚於事件，不能推定本專案受影響。分支保護／rulesets API 403、secret-scanning 404，無法確認其設定；未驗 MFA／成員權限、雲端檔權限、provider 使用紀錄或依賴 CVE。
 - **測試／文件**：`.venv/bin/pytest -q tests/test_cloud_deployment.py tests/test_web_environments.py tests/test_acquisition_io.py tests/test_web.py tests/test_ci_smoke_setup.py` → **131 passed in 4.12s**；另記憶體合成 probe 驗證密碼 validator 與 axes filters。非全套或 Linux／image 驗證。最後文件編輯後 `git diff --check` 並檢閱差異；應用程式無修改，不新增產品要求／spec。純文件提交至 main，最終 hash 見 Git log。
+- **併行工作收尾**：本輪文件完成時另有工作階段修改 `.github/workflows/checks.yml`／`tests/test_ci_smoke_setup.py`，未納入本次文件提交，未覆寫／回復其工作，未將草稿當成遠端已修復。
 - **下一步**：先改密清 bootstrap，修 workflow context 並驗遠端綠燈後自動部署；再補 image 鎖檔／安全測試／代理隔離與掃描。這些仍是待修，沒有擅自關 CI 或 rotation。data/local 無寫入、重抓、重建或刪除；不可多代理同編工作樹或併發 Fugle／Massive worker。
 
 ---
