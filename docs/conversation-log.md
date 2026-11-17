@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-11-17 10:58（Asia/Taipei）｜Agent：`Codex`｜安全稽核收尾重查
+
+- 接續「幫我確認這個專案的cicd 狀態 安全嗎 我的key 安全嗎」；初版稽核已由平行階段收錄於 `3af304c`，期間 CI 修復 `b4ff49a` 已推送，本輪同步至 `0b6ef70` 後更新結果，保留手機 UX／兩低點等其他問答。
+- **最新獨立證據**：GitHub API run `44004950480` 為 completed/success（`b4ff49a`）；Railway `railway status --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --json` 確認 `92788872` SUCCESS、實例 RUNNING、同一 commit。CI/CD 已成功跑通一次，取代本輪初查失敗狀態；staging／實際image套件一致性／rollback仍未驗收。
+- **安全結論不變**：現用key在初查141個可達提交中0命中；bootstrap帳密變數重查仍存在，只輸出布林值；health200／匿名登入302／所測私有檔案404。建議本人改密再刪bootstrap，其餘風險見 [最新稽核報告](security/cicd-key-audit-2026-11-17.md)。沒有外洩證據，不作絕對安全保證。
+- 本輪131項相關測試在原程式基準通過；平行階段2,383 Python／33 JS／41 HTTP為該階段實測，未冒充本輪重跑。只更新三份稽核／接力文件，最終 `git diff --check` 及差異檢閱通過；無key輸出、data/local寫入、下載、rotation或部署。最終本機文件提交見Git log，不額外推送。
+
+---
+
 ## 2026-11-17 10:49–10:52（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：實機 CI/CD 綠燈驗收（`92788872` `SUCCESS`）＋ 手機看盤操作「誤觸下方標的／滑動卡頓」與「篩選條件無法儲存」改善方案評估（尚未動手改碼）

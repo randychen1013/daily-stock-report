@@ -1,5 +1,27 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T10:58+08:00`
+- **Last Agent**: `Codex`
+- **Branch / Latest Commit**: `main`／`0b6ef70`（本次稽核收尾文件以此為父提交，最終提交見 Git log；線上程式 `b4ff49a`）
+- **Completed（CI/CD／key 安全稽核收尾）**：
+  - [稽核報告](security/cicd-key-audit-2026-11-17.md) 已更新最新狀態。獨立GitHub API確認 `44004950480` completed/success，Railway確認 `92788872` SUCCESS／RUNNING、同版 `b4ff49a`；已成功跑通一次CI→自動CD，原job env context錯誤已由平行階段修復。
+  - 現用兩把key在初查141個可達提交／1,074 blobs及tracked worktree零命中；本機0700／0600且Git忽略。沒找到外洩證據，非絕對安全保證。HTTPS health200、登入302、所測.env／key網址404。
+  - Railway bootstrap帳密變數重查仍存在，須本人改密後刪除。Docker未用lock／未測image／root及共用key、bootstrap未驗強度／env殘留、代理IP共享鎖定與掃描等尚待補強，詳報告。
+  - 先前手機UX／篩選保存方案仍待拍板；兩低點放寬並不保證結果只增不減，均未被本輪稽核改動。
+- **Untracked `data/local/`**：
+  - 本輪僅記憶體讀key比對；未輸出值／片段／hash，無API抓價、快取／SQLite／XLSX重建或刪除。保留基底勿重抓。TW／US正式PR `blocked_incomplete` 與樣本排名口徑沿用，未重查bundle。
+- **Verified Checks**：
+  - 本輪 `.venv/bin/pytest -q tests/test_cloud_deployment.py tests/test_web_environments.py tests/test_acquisition_io.py tests/test_web.py tests/test_ci_smoke_setup.py`：131 passed in 4.12s（CI修復前基準）。平行階段 `b4ff49a` 的2,383 Python／33 JS／41 HTTP為其實測，非本輪重跑。
+  - 外部重查 `python3 /tmp/daily_stock_readonly_security_audit.py`（僅狀態／布林輸出）及上述 `railway status`：CI success／同版deployment SUCCESS；bootstrap仍存在。臨時腳本不入Git，勿輸出原始變數或憑證。
+  - 最終文件編輯後 `git diff --check -- docs/security/cicd-key-audit-2026-11-17.md docs/conversation-log.md docs/development-handoff.md` 通過，已檢閱差異。未驗雲端檔權限／日誌／MFA／provider使用／CVE／staging／rollback；分支保護403及secret-scanning404屬無法確認。
+- **Next / Constraints**：
+  - 優先本人改密清bootstrap，再完成其餘稽核補強；CI已轉綠，勿沿用舊失敗狀態。每日排程首跑、全市場PR、手機UX／帳號私有篩選方案依前輪邊界續作。
+  - 初版稽核已收錄 `3af304c`；本次只本機提交補充，不額外推送／部署。不可多代理同編工作樹或併發Fugle／Massive下載與快取寫入；兩個子代理均唯讀。
+
+---
+
+### 2026-11-17 10:52 CI/CD與手機UX評估（前版快照）
+
 - **Updated at**: `2026-11-17T10:52+08:00`
 - **Last Agent**: `Antigravity`（確認 `b4ff49a` CI/CD 綠燈自動部署 `92788872` `SUCCESS` ＋ 手機看盤 UX 卡頓誤觸與篩選儲存方案評估，未改程式）
 - **Branch / Latest Commit**: `main`（領先 `origin/main` 含 `0fcf982`＋本輪紀錄；未推送以免純文件重啟線上容器）
