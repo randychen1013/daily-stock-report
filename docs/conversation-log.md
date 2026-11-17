@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-17 11:03–11:25（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：執行使用者拍板方案——手機看盤 UX 優化、雙層篩選條件持久化（`localStorage` ＋ 帳號私有 `ScreenerPreset` API），與兩日大盤相對強弱（RS）比較專業版
+- **使用者指令**：「`照你的建議改 開始`」
+- **實作摘要（TDD 先紅後綠 ＋ 全套回歸＋線上實機驗證）**：
+  1. **規格與篩選目錄**：先更新 [spec.md](../specs/026-daily-screener-website/spec.md)、[screener-filter-catalog.md](egm/screener-filter-catalog.md) 與 [requirements-summary.md](requirements-summary.md)。
+  2. **手機操作 UX 與流暢度**：
+     - [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 移除兩張 Canvas `pointerdown => activate` 誤觸切換；新增 `#lock-lower-pane`（預設勾選鎖定下方基準）與 `#toggle-touch-pan`；`syncActiveListItem()` 原地切換 active class 免重建 150 個清單按鈕；`prefetchAdjacent()` 背景預抓上下一檔走勢圖。
+     - [screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html) 與 [app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 加入手機底部拇指浮動導覽列 `#mobile-quick-nav`（`← 上一檔`／進度數／`下一檔 →`／`清單`／`篩選`）與 `touch-action: pan-y`。
+     - [chart-renderer.mjs](../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs) 改寫觸控事件：`pointerType === 'touch'` 時先讓垂直頁面捲動通過、僅於明顯橫向拖曳或顯式 `touchPanLock` 才搶 capture 平移，單純輕點保留十字線查價。
+  3. **篩選條件雙層保存**：
+     - 前端草稿層：[chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs) 新增 `adjacentSymbols` 與 `sanitizeScreenerDraft`，`screener.mjs` 依市場自動寫入/恢復 `localStorage` 草稿。
+     - 雲端帳號私有層：新增 `ScreenerPreset`（遷移 [0005_screenerpreset.py](../src/daily_stock_report/webapp/migrations/0005_screenerpreset.py)）、[screener_presets.py](../src/daily_stock_report/webapp/screener_presets.py)、[api_screener_views.py](../src/daily_stock_report/webapp/api_screener_views.py) `/api/v1/screener/presets/`（owner 隔離、嚴格 JSON、CSRF、每市場原子切換單一預設）。HTTP 煙霧測試亦順帶抓出 demo 模式 `bundle_mode_enabled()` 與嚴格 4/3 欄位 JSON key 契約對齊問題並於提交前修妥。
+  4. **兩日大盤相對 RS 比較（選項 1 專業版）**：
+     - 後端 [rs.py](../src/daily_stock_report/rs.py) `compare_two_date_rs`、[web_bundle.py](../src/daily_stock_report/web_bundle.py) `load_bundle_rs_comparison` 與 `/screener/rs-compare/`（[screener_views.py](../src/daily_stock_report/webapp/screener_views.py)）提供還原收盤價 `RS(t)=個股/基準` 區間比較，支援選填 `min_gain_pct` 與 `require_stock_non_decline`，缺日嚴格保留 `None`；保留既有 `/screener/lows/` 於摺疊次區 `<details class="swing-filters">`。
+- **實測與部署紀錄**：
+  - `sh scripts/check.sh`（**2,387 Python tests ＋ Django 檢查 ＋ migration drift 檢查 ＋ 35 Node JS tests ＋ `uv build`**）與 `check_web_http.sh`（**42 HTTP checks** 含 presets CRUD 與 `/screener/rs-compare/`）全數通過。
+  - 程式提交 `301fd82` 推送 `origin/main` 後，GitHub Actions CI 與 Railway Wait-for-CI 自動部署 **`f90aba9c-ed02-4a93-b51c-71745eb1d568` `[SUCCESS]`**，`get-logs` 實見 `Applying stock_web.0005_screenerpreset... OK`，線上 `/healthz/`、`401` 匿名 presets API、`302` `/screener/rs-compare/` 與新版 JS/CSS `200` 均實測通過；真實 iPhone 手機手感留待使用者實測。
+
+---
+
 ## 2026-11-17 10:59–11:02（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：手機 UX／篩選條件儲存定案方向，與「兩日期低點比較 vs 兩日期大盤相對 RS 提高」專業評估（未改程式，待拍板）

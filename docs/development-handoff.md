@@ -1,5 +1,24 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T11:25+08:00`
+- **Last Agent**: `Antigravity`（依使用者「照你的建議改 開始」完成手機看盤 UX 優化、雙層篩選條件保存，與兩日大盤相對 RS 比較專業版，並已全檢後推送上線 Railway）
+- **Branch / Latest Commit**: `main`｜程式與遷移基線 `301fd82`（已自動通過 GitHub Actions + Railway Wait-for-CI 部署 `f90aba9c-ed02-4a93-b51c-71745eb1d568` `[SUCCESS]`；本輪補齊交接文件後推送同步）
+- **Completed in Latest Phase（`301fd82` 上線）**：
+  - **手機 UX 與流暢度**：移除兩張 Canvas `pointerdown => activate` 誤觸；新增 `#lock-lower-pane`（預設勾選鎖定下方基準，清單／`↑↓`／`J K` 僅切換上方標的）；新增底部拇指浮動快捷列 `#mobile-quick-nav`（`← 上一檔`／目前索引進度／`下一檔 →`／`清單`／`篩選`）、`prefetchAdjacent()` 背景預抓上下檔；[chart-renderer.mjs](../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs) 與 [app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 加入 `touch-action: pan-y`、觸控垂直滑頁優先過濾（水平 `dx > 10 && > 1.4*|dy|` 才平移）與 `#toggle-touch-pan` 鎖；`syncActiveListItem()` 原地更新 active 樣式免重繪 150 列。
+  - **雙層篩選條件保存**：`localStorage` 依 `TW`/`US` 自動暫存草稿；新增資料庫模型 `ScreenerPreset`（遷移 `0005_screenerpreset`）、[screener_presets.py](../src/daily_stock_report/webapp/screener_presets.py) 與私有 CSRF/嚴格 JSON REST `/api/v1/screener/presets/`（跨裝置同步＋每市場單一預設），[screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html) 與 [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 補齊草稿恢復／預設載入／另存／更新／設為預設／刪除控制列。
+  - **兩日大盤相對 RS 比較（選項 1 專業版）**：[rs.py](../src/daily_stock_report/rs.py) `compare_two_date_rs`、[web_bundle.py](../src/daily_stock_report/web_bundle.py) `load_bundle_rs_comparison` 與 `/screener/rs-compare/`（[screener_views.py](../src/daily_stock_report/webapp/screener_views.py)）於篩選區為主表單，顯示 `ΔRS %`、支持選填最低 RS 增幅 `%` 與「標的 T2 ≥ T1 未跌」，缺值保留 `None`；原 `/screener/lows/` 摺疊保留於次級 `<details class="swing-filters">`。
+  - **規格同步**：更新 [spec.md](../specs/026-daily-screener-website/spec.md)、[screener-filter-catalog.md](egm/screener-filter-catalog.md)、[requirements-summary.md](requirements-summary.md)。
+- **Verified Checks & Live Cloud（於最終程式修改後實測）**：
+  - `sh scripts/check.sh`：**`2,387` Python tests＋Django checks＋`makemigrations --check --dry-run`＋`35` Node frontend tests＋`uv build`** 全過；`check_web_http.sh`（port `8768`）：**42 HTTP checks** 通過（含 `/screener/rs-compare/` 與 `/api/v1/screener/presets/` CRUD／隔離／CSRF）；`git diff --check` 通過。
+  - **Railway Live**：`https://web-production-19dd57b3.up.railway.app`｜Deployment **`f90aba9c-ed02-4a93-b51c-71745eb1d568`** `[SUCCESS]`（`301fd82`）；`get-logs` 確認 `Applying stock_web.0005_screenerpreset... OK`；實測 `/healthz/` `200`、匿名 `/api/v1/screener/presets/` `401`、`/screener/rs-compare/` `302`、靜態 `screener.mjs`/`chart-model.mjs`/`chart-renderer.mjs`/`app.css` `200`。
+  - 未自動化項目：未於真實 iPhone Safari 實機觸控驗收，建議請使用者實測回報手感。
+- **Next / Constraints**：
+  - 安全稽核補強項（本人 `/password/change/` 改密＋刪 Railway bootstrap 變數）、台北排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦；不可多代理同編或併發資料下載。
+
+---
+
+### 2026-11-17 11:02 UX 定案與兩日 RS 評估（`Antigravity`，未改碼快照）
+
 - **Updated at**: `2026-11-17T11:02+08:00`
 - **Last Agent**: `Antigravity`（先提交平行 `Codex` 稽核收尾 `ea55a30` ＋ 完成「兩日期大盤相對 RS 提高」專業評估與手機 UX／雲端預設方案整理；尚未動手改碼，待使用者確認選項）
 - **Branch / Latest Commit**: `main`（本機領先 `origin/main`，含 `ea55a30`＋本輪評估提交；線上維持 `b4ff49a` / `92788872` `SUCCESS`）
