@@ -5,6 +5,26 @@
 
 ---
 
+## 2026-11-17 12:41–12:58（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：台美股篩選條件跨市場共用、看盤窄版左軸優化、三段式標籤／族群密度切換上線（`483c689`）＋ 美股資料更新時效與雲端 CI/CD 自動部署實測查核
+- **使用者原文**：
+  1. 「`美股跟台股的篩選條件 幫我確認是不是沒有公用 然後改善 要共用 / 然後看盤的時候 左邊軸 佔太多比例 / 股票的標籤 技術面 跟族群字也太多干擾看圖 我是對族群想知道沒錯 能不能幫我個辦法改善 還是說可以做一個收起 顯示重點 全顯示？ 幫我評估然後決定最棒方案後完成`」（附實機截圖 `media_1794890471061_d0c3dda3.png`）。
+  2. 「`而且美股資料是不是沒有更新 幫我確認 另外部署上去的程式有隨時更新嗎`」
+- **規格／程式實作（`483c689` 已推上線 `e91255ff` `[SUCCESS]`）**：
+  1. **跨市場篩選條件共用**：更新 [spec.md](../specs/026-daily-screener-website/spec.md) 與 [requirements-summary.md](requirements-summary.md) 後，擴充 `ScreenerPreset.market` 支援 `ALL`（「台美共用」，遷移 [0007_alter_screenerpreset_market.py](../src/daily_stock_report/webapp/migrations/0007_alter_screenerpreset_market.py)）、[screener_presets.py](../src/daily_stock_report/webapp/screener_presets.py) 與 [api_screener_views.py](../src/daily_stock_report/webapp/api_screener_views.py) `?include_shared=1`；[chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs) 新增 `adaptConfigForMarket()`，切 TW↔US 延續共用門檻／排列／PR／RS 區間但自動清除不相容的市場欄位與交換基準（`IX0001`↔`QQQ`），並於 [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 改用 `SHARED_DRAFT_KEY` 搭配各市場 `marketOverrides`。
+  2. **窄版左軸與量能內嵌**：[chart-renderer.mjs](../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs) 改採 `chartMargins(width)`（窄版手機左軸由 `76px` 縮至 `48px`、桌機 `58px`）、精簡 `formatAxisTick` 小數長度，並將 `drawVolumeZone` 峰值量文字「`量 ...`」移至副量區左上圖框內，解放右側 K 線看盤寬度。
+  3. **三段式標籤／族群資訊密度切換**：[screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html)、[app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 與 `screener.mjs` 新增 `#detail-density-group`（`收起` `summary`／預設 `重點` `compact`／`全開` `full`，存入 `localStorage`），`重點` 模式下將冗長技術標籤濃縮並把重複前置大類路徑簡化為可點擊篩選的小族群藥丸（超過 2 個附 `+N 族群（展開）`）。
+- **「美股更新／自動部署」查核結論與實證**：
+  1. **美股目前確實停在 `2026-11-13`（尚未追上昨晚美東週一 `2026-11-16` 收盤，台股為 `2026-11-16`）**：
+     - 查核本機 `data/local/outputs/daily-web-bundle.sqlite3`：`cutoff = 2026-11-16T14:50:53Z`（台北時間 `2026-11-16 22:50`，早於美東週一收盤 `2026-11-17 05:00+08`），`as_of_TW = 2026-11-16`、`as_of_US = 2026-11-13`。
+     - 查核 Railway 部署時序（`steps/2280/output.txt`）與 [cloud_entrypoint.py](../scripts/cloud_entrypoint.py)：容器於今日 **`10:03+08`** 首度開機、`/data/local` 於 **`10:10–10:20+08`** 上傳完畢，均在 **`08:30+08`** 之後；且 `_scheduler_loop` 僅依 `DEFAULT_TAIPEI_SLOTS = ((8, 30), (15, 30), (17, 30))` 等待下個時點、**不會於開機時主動檢查並補抓已收盤落後交易日**。加上期間每次推送重啟容器會重置計時，下個預定排程喚醒為 **今日 `15:30（Asia/Taipei）`**（Mac 本機亦確認未掛載 launchd／cron）。另提醒：`daily_sync.py` 於無新增拆股時增量約 2–5 分鐘（含 `US-ETF`），若有拆股事件則會觸發 314 日重抓（免費限速約 1 小時）；`web_bundle.py` 每次請求現開現讀 SQLite，換包免重啟即可生效。
+  2. **部署程式確實隨 Git push 自動更新**：
+     - `railway_mcp:describe-service` 確認 `web`（`5ba938b9`）綁定 `randychen1013/daily-stock-report@main` 與 `checkSuites: true`（Wait for CI）。自 `b4ff49a` 修通 `.github/workflows/checks.yml` 後，連同 `301fd82`（`f90aba9c`）、`75fc7e0`（`1297438e`）、`2acd8a4`（`94238380`）、`5f9a4f7`（`afae2b13`）與本次 `483c689`（**`e91255ff-ba28-4689-ba1f-2772aacd0aae` `[SUCCESS]`**，`12:54:28+08`）全部自動通過 CI 並完成 Railway 重建遷移。實測 `https://web-production-19dd57b3.up.railway.app` 回傳 `483c689` 頁尾指紋、`/healthz/` `200 ok`、部署 log 見 `Applying stock_web.0007_alter_screenerpreset_market... OK` 及新版 JS／CSS `200`。
+- **測試與驗證**：`sh scripts/check.sh && git diff --check`（**`2,390` Python＋Django checks＋migration drift＋`37` Node JS＋`uv build`**）與 `check_web_http.sh`（**43 HTTP checks**）於 `483c689` 最終改碼後全數通過；本輪純文件交接補齊並提交推送。
+
+---
+
 ## 2026-11-17 11:32–11:52（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：修正手機版視覺排版（「無白邊、上方資訊常駐、工具列整齊、上下圖緊貼」）＋ 新增個人自選清單（Watchlist）收藏與維護系統

@@ -1,5 +1,22 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T12:58+08:00`
+- **Last Agent**: `Antigravity`（完成 TW／US 跨市場共用篩選條件、窄版左軸＋圖內量能標示、三段式標籤／族群資訊切換實作並自動上線 `483c689` / `e91255ff`，並針對使用者詢問完成美股資料時效與雲端 CI/CD 自動部署實測查核）
+- **Branch / Latest Commit**: `main`｜程式與遷移基線 `483c689`（已自動通過 GitHub Actions + Railway Wait-for-CI 部署 `e91255ff-ba28-4689-ba1f-2772aacd0aae` `[SUCCESS]`；本輪補齊交接與查核紀錄後推送同步）
+- **Completed in Latest Phase（`483c689` 上線 ＋ 資料／排程／CD 查核）**：
+  - **台美股共用篩選條件與草稿**：[models.py](../src/daily_stock_report/webapp/models.py) 擴充 `ScreenerPreset.market` 支援 `ALL`（「台美共用」，遷移 [0007_alter_screenerpreset_market.py](../src/daily_stock_report/webapp/migrations/0007_alter_screenerpreset_market.py)）、[screener_presets.py](../src/daily_stock_report/webapp/screener_presets.py) 與 [api_screener_views.py](../src/daily_stock_report/webapp/api_screener_views.py) 支援 `?include_shared=1`；[chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs) 新增 `adaptConfigForMarket()`，共用條件與 RS 雙日／指標於 TW↔US 無痛續用並自動清理或換算不兼容基準／產業／市場過濾，[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 整合 `SHARED_DRAFT_KEY`。
+  - **窄版左軸 ＋ 三段式標籤與族群密度切換**：[chart-renderer.mjs](../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs) 改採響應式 `chartMargins(width)`（手機左軸縮至 `48px`、桌機 `58px`）、精簡 `formatAxisTick` 並將 `drawVolumeZone` 峰值量標籤移入圖框內左上角；[screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html)、[app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 與 `screener.mjs` 新增 `#detail-density-group`（`收起`／預設 `重點`／`全開`）搭配去重小族群藥丸（`+N 族群（展開）`）。
+  - **美股更新與自動部署實測查核**：確認目前線上與本機 `daily-web-bundle.sqlite3` 均仍為昨晚 `2026-11-16 22:50+08` 建置版本（`as_of_TW = 2026-11-16`、`as_of_US = 2026-11-13`）；美股尚未追上 `2026-11-16` 收盤（`2026-11-17 05:00+08`）主因為 Railway 今日 `10:03+08` 才首度開機、`/data` 於 `10:10–10:20+08` 上傳完成（已錯過 `08:30` 時段），且 [cloud_entrypoint.py](../scripts/cloud_entrypoint.py) 開機無缺漏補抓機制，排程（`CLOUD_DISABLE_SCHEDULER` 未設）正等待今日 `15:30+08` 首跑（期間每次部署重啟會重設計時）。同時核對 `b4ff49a` 修通後每次推 `main` 均已自動通過 `checks.yml` 並部署至 Railway。
+- **Verified Checks & Live Cloud**：
+  - `sh scripts/check.sh && git diff --check`（於 `483c689` 最終程式修改後實測）：**`2,390` Python tests＋Django checks＋`makemigrations --check --dry-run`＋`37` Node JS tests＋`uv build`** 全過；`check_web_http.sh`：**43 HTTP checks** 通過（含 `market="ALL"`／`?include_shared=1`）。
+  - **Railway Live**：`https://web-production-19dd57b3.up.railway.app`｜Deployment **`e91255ff-ba28-4689-ba1f-2772aacd0aae`** `[SUCCESS]`（`2026-11-17T04:54:28Z`）；`get-logs` 見 `Applying stock_web.0007_alter_screenerpreset_market... OK`；實測 `/healthz/` `200`、頁尾版本 `483c689a5a7c8c7eb9fcecef316306cdc11372fd`、新版靜態 JS／CSS 均生效（Mac 本機無常駐 launchd/cron；臨時 SSH key 已於前輪移除，未新增 key 登入遠端容器）。
+- **Next / Constraints**：
+  - 觀察今日 `15:30（Asia/Taipei）` 雲端自動排程首跑結果；若使用者希望開機自動補抓錯過的已收盤交易日（含早盤後自動補捉美股、不因日間部署錯過 `08:30`），或立即執行一次美股補抓／改用更清晰排程紀錄，可依確認執行。安全稽核補強項與全市場 PR 缺口（`blocked_incomplete`）待辦不變；不可多代理同編或併發資料下載。
+
+---
+
+### 2026-11-17 11:52 手機滿版＋緊貼＋自選清單上線（`Antigravity`，`2acd8a4` / `94238380`）
+
 - **Updated at**: `2026-11-17T11:52+08:00`
 - **Last Agent**: `Antigravity`（依手機截圖修正滿版深色無白邊、上方常駐股票資訊條、下方控制單排收齊與上下圖表緊貼對齊，並實作完整「個人自選清單收藏與維護」系統且自動部署上線 Railway）
 - **Branch / Latest Commit**: `main`｜程式與遷移基線 `2acd8a4`（含前版視覺修正 `75fc7e0`；已通過 GitHub Actions + Railway Wait-for-CI 部署 `94238380-9e61-45f7-843d-11383f9c244d` `[SUCCESS]`；本輪補齊交接文件後推送同步）

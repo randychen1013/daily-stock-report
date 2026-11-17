@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17`：commit `2acd8a4`（接續 `301fd82` 與 `75fc7e0`）完成手機看盤 UX 全滿版無白邊、上方常駐股票資訊條、上下圖表緊貼對照，以及個人自選清單收藏／維護系統（`Watchlist`／`WatchlistItem` 遷移 `0006_watchlist_watchlistitem_and_more`、`api/v1/watchlists/` 與 `/watchlists/` 專頁），已通過 GitHub Actions `checks.yml` 並自動部署至 Railway **`94238380` `[SUCCESS]`**（全套 **2,389 Python＋35 JS＋43 HTTP checks**）。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、每日排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
+最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17`：commit `483c689`（接續 `2acd8a4`）完成台美股跨市場共用篩選條件／草稿（`ScreenerPreset.market` 支援 `ALL` 與遷移 `0007_alter_screenerpreset_market`）、看盤窄版左軸與圖內量能標示，以及三段式標籤／族群藥丸密度切換（`收起`／`重點`／`全開`），已通過 GitHub Actions `checks.yml` 並自動部署至 Railway **`e91255ff` `[SUCCESS]`**（全套 **2,390 Python＋37 JS＋43 HTTP checks**）；並實測釐清線上美股仍為 `2026-11-13`（因 `08:30+08` 後才上線且無開機補抓，將隨每日 `15:30+08` 排程觸發）與全自動 CI/CD 均正常即時更新。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、每日排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 
