@@ -45,11 +45,11 @@ STOCK_REPORT_SOURCE=verification-daily
 CLOUD_DATA_DIR=/data
 ```
 
-選用（若需容器啟動時自動補建第一位管理帳號，建完一次後系統即自動忽略；亦可於安全設定後改密碼或移除此變數）：
+選用（**切勿長期存放或填入日常密碼！** 最推薦改由 Mac 執行 `railway ssh` 跑互動式 `python -m daily_stock_report.webapp.manage createsuperuser` 建帳號；若暫時使用下列兩項變數初始化，請只填**一次性隨機暫時密碼**，首次登入後立即至 `/password/change/` 改密並從 Railway Variables 刪除這兩個變數）：
 
 ```sh
 CLOUD_BOOTSTRAP_USERNAME=randy
-CLOUD_BOOTSTRAP_PASSWORD=<至少12字元強密碼>
+CLOUD_BOOTSTRAP_PASSWORD=<僅限一次性暫時強密碼；建好帳號改密後立即刪除>
 ```
 
 ## 3. 上線資料搬移（只需一次，免重抓歷史基底）

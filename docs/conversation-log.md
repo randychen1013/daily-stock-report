@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-11-17 09:56–09:59（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：釐清 Railway 環境變數設定首次登入密碼之資安風險與更安全替代方案
+- **使用者原文提問**：「`密碼可以設定在變數喔不會危險嗎`」
+- **程式碼與風險查核（依據 [cloud_entrypoint.py](../scripts/cloud_entrypoint.py#L15-L29) 與 [urls.py](../src/daily_stock_report/webapp/urls.py#L34)）**：
+  - 本機啟動腳本 `_bootstrap_owner_user()` 確實在啟動 Django 前執行 `env.pop("CLOUD_BOOTSTRAP_USERNAME")`／`env.pop("CLOUD_BOOTSTRAP_PASSWORD")`，確保 `gunicorn` 與排程子程序讀不到該環境變數，且只在 `User` 表為空時建帳並由 Django 以雜湊儲存進 `db.sqlite3`。
+  - **真正風險在於「變數殘留於 Railway 後台介面」**：只要尚未刪除，任何有權登入 Railway 後台、查看 Variables 或透過 `railway variables`／`railway_mcp:list-variables` 讀取專案設定者皆可見該明文，因此**確實不該放本人常用密碼或長期保留**。
+- **建議安全作法**：
+  1. **零環境變數做法（最推薦）**：手機上不填這兩個變數，待步驟 1–2 完成與服務跑起來後，回 Mac 透過 `railway ssh` 在容器內執行互動式 `python -m daily_stock_report.webapp.manage createsuperuser`，密碼不經任何後台變數。
+  2. **若暫用 `CLOUD_BOOTSTRAP_*` 便利初始化**：僅填只用一次的隨機暫時密碼 → 登入後立刻到 `/password/change/` 改為正式密碼 → 回 Railway Variables 刪除該兩個變數。
+- **文件與 Git**：已補充警語至 [cloud-deployment.md](integrations/cloud-deployment.md)；並先依前輪交接將尚未提交之 4 份 `Codex` 評估文件整理為獨立 commit（`6eeed4f`），再提交本輪文件更新並推上 `origin/main`。
+
+---
+
 ## 2026-11-17 00:34（Asia/Taipei）｜Agent：`Codex`
 
 - **主題**：如何讓自建軟體更難被取代（產品建議，未開工）

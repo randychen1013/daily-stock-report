@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17` 已完成[目前成果與市售工具替代性重評／長期個人價值建議](market-alternatives.md)：一般看盤／條件選股已有成熟替代；提出當時候選與原因、個人判斷及後續結果追蹤，尚未選定新範圍。本機正式全市場 PR 仍為 `blocked_incomplete`（TW／US 正式 PR 均未產生，現有為明示樣本排名）。本輪只改評估與交接文件，未重跑程式測試；四份文件仍受先前 `.git` 寫入核准中止影響而未提交。程式基準仍為 `9e1c7e7`，前輪 **2,381 Python＋33 JS＋41 HTTP checks**；Railway 專案／部署包已備，實際 deployment 尚待授權、方案與資料搬移驗收。詳細問答見 [conversation-log.md](conversation-log.md)。
+最新交接請先看 [development-handoff.md](development-handoff.md) 置頂（`2026-11-17`：已於 `6eeed4f` 提交[市售工具替代性重評／長期個人價值建議](market-alternatives.md)，並補充 [cloud-deployment.md](integrations/cloud-deployment.md) 首次登入密碼避免留置環境變數之安全建議。本機正式全市場 PR 仍為 `blocked_incomplete`（TW／US 現有為明示樣本排名）。程式基準仍為 `9e1c7e7`（**2,381 Python＋33 JS＋41 HTTP checks**）；Railway 專案與網址 `https://web-production-19dd57b3.up.railway.app` 已備，尚無實際 deployment，待授權／擴容／資料搬移驗收。詳細問答見 [conversation-log.md](conversation-log.md)）。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 

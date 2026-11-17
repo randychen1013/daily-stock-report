@@ -1,8 +1,26 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T09:59+08:00`
+- **Last Agent**: `Antigravity`（補記先前記錄之 `Codex` 評估提交 `6eeed4f` ＋ 本輪密碼環境變數資安說明；詳細問答見 [conversation-log.md](conversation-log.md)）
+- **Branch / Latest Commits**: `main`（最後程式基準 `9e1c7e7`，`6eeed4f` 已先乾淨提交前輪 `Codex` 評估四檔，本輪文件更新後一併推送 `origin/main`）
+- **Completed in Latest Phase（資安釐清 ＋ 接續提交整理，未改程式）**：
+  - 依 `Codex` 前輪交接核對差異並先提交 `market-alternatives.md` 等 4 份文件（`6eeed4f`）。
+  - 回覆使用者對 `CLOUD_BOOTSTRAP_PASSWORD` 放進 Railway Variables 的資安疑慮，並更新 [cloud-deployment.md](integrations/cloud-deployment.md) 警語：明示雖然 [cloud_entrypoint.py](../scripts/cloud_entrypoint.py#L15-L29) 會在啟動前 `env.pop()` 移除變數避免 `gunicorn`/排程讀取，但明文仍會留在 Railway Dashboard／`list-variables` 介面；建議改在開機後以 `railway ssh` 跑 `createsuperuser` 互動輸入，或僅填一次性暫時密碼並在登入 `/password/change/` 改密後立即刪除變數。
+- **Untracked Local State（`data/local/`，沿用既有未變動）**：
+  - [daily-web-bundle.sqlite3](../data/local/outputs/daily-web-bundle.sqlite3)：TW `2026-11-16`（`2,723` 檔，`pr` 全為 `0`，樣本 `sample_pr` `2,093` 檔）、US `2026-11-13`（`12,197` 檔，`pr` 全為 `0`，樣本 `sample_pr` `10,182` 檔），兩市場仍為 `blocked_incomplete`／`is_full_market_complete=0`，網站以「部分資料・樣本排名」揭露。本輪未寫入、下載或重建快取。
+- **Verified Checks**：
+  - `git diff --check`（本輪編輯後檢查）；程式基準仍為 `9e1c7e7`（`2,381` Python／`33` JS／`41` HTTP checks passed；本輪未重跑應用程式測試）。
+- **Pending / Next Tasks**：
+  - Railway 待辦不變：專案 `daily-stock-report`（`2eec6278-cad7-4bae-8278-70039455f96b`）／網址 `https://web-production-19dd57b3.up.railway.app` 仍待使用者綁定 GitHub `randychen1013/daily-stock-report`＋Wait for CI、升級 Hobby 將 `stock-data`（`/data`）擴至 `5 GB`、搬移 `~1.0 GB` `data/local/` 與 `keys.json`，再以 `createsuperuser`（或一次性暫時密碼後立即改密刪變數）建帳號。
+  - **Concurrency constraints**：不可多代理同時編輯同一工作樹，或併發執行 Fugle／Massive 下載與修改同一資料快取。
+
+---
+
+### 2026-11-17 00:34 競品重評與個人價值建議（`Codex`，已於 `6eeed4f` 提交）
+
 - **Updated at**: `2026-11-17T00:34+08:00`
-- **Last Agent**: `Codex`；最新實質對話見 [conversation-log.md](conversation-log.md) 置頂。
-- **Branch / Latest Commits**: `main`／`53f2561`，最後程式基準 `9e1c7e7`。四份本輪文件尚未暫存／提交：普通 `git add` 因沙箱禁止寫入 `.git/index.lock` 失敗，提高權限的要求由使用者中止；未推送。
+- **Last Agent**: `Codex`；最新實質對話見 [conversation-log.md](conversation-log.md)。
+- **Branch / Latest Commits**: `main`／`53f2561` → 由 `Antigravity` 依指示核對無誤後於 `6eeed4f` 提交四份檔案。
 - **Completed in Latest Phase（競品／長期個人價值建議，未改程式）**：
   - [market-alternatives.md](market-alternatives.md) 新增 2026-11-17 重評：一般看盤／技術選股已有成熟替代，XQ／TradingView 可客製，Finviz Elite 有通知／匯出，不能主張獨家能力。
   - 保留價值是本人精確規則與日常流程整合；尚無同規則競品實測、省時量測、資料更準或投資績效優勢證據。建議先補資料完整性／每日穩定運行；使用者尚未決定停做、縮減或改用競品，既有規格未變。
