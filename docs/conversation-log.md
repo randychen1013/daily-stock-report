@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-17 10:32–10:34（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：確認 GitHub Inbox 連續 `.github/workflows/checks.yml` 失敗通知即為 `Wait for CI` 跳過主因
+- **使用者提問**：「`這個嗎`」（附 GitHub Mobile Inbox 截圖：顯示 `.github/workflows/checks.yml workflow run failed for main branch`，時間橫跨 `9m`、`15m`、`33m`、`11h`、`13h` 前）
+- **初步判讀（待點入詳細步驟確認）**：
+  - 確認圖片中的紅色 `checks.yml` 失敗就是導致 Railway `Wait for CI` 把新推進去的佈署跳轉 `SKIPPED` 的直接原因。
+  - 從 `13h` 前即已出現失敗，且剛才 `7622c14` 約等待 `1 分 40 秒` 才被判定失敗推論，應是在 `ubuntu-latest` 上已實際啟動流程並於某個檢核步驟失敗（非權限零秒擋掉）；為避免多筆重複錯誤通知並精準修復，已請使用者點開最新一筆（`9m` 前）的 `quality` job 截圖或貼上紅色錯誤段落，確認實際失敗點後再一次修通。
+- **Git**：本次先提交本機交接紀錄（未再推送 `origin/main`，避免尚未修好前重複觸發失敗信）。
+
+---
+
 ## 2026-11-17 10:29（Asia/Taipei）｜Agent：`Codex`
 
 - **主題／使用者原文**：「解釋平台功能 兩個低點 那個參數跟算法意義」。本輪僅解釋現有功能，未要求改參數、算法或雲端設定。
