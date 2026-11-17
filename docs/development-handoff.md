@@ -7,7 +7,7 @@
 - **Running / Must resume**: **17:00:53+08 單一 detached updater PID94仍 running/acquisition**，US-16 split檢查10筆（最新2026-11-16）觸發314日還原價校對，免費12.5秒節流，約一小時以上。log/worker/job pointer 在 `/data/local/daily-update-state/ownership-repair-{update-20261117T090053.log,worker-20261117T090053.py,job.json}`。本機 status watcher exec **session35801**每45秒讀進度，結束自動撤銷短期key；先poll這個session，勿另開下載。舊bundle仍TW11/16、US11/13，**尚未成功發布**。
 - **Local/cloud artifacts & security**: 本機data/local未寫，現有metadata只讀；雲端US-16 acquisition cache增加中，舊raw/bundle保留，勿刪/重抓。已完成單次連線key皆撤銷；watcher短期key僅在本次監看有效、finally清理，無SSH agent。未改帳號DB／Django secret／雲端設定／部署，沒輸出秘密。
 - **Verification**: `.venv/bin/python /private/tmp/daily_stock_repair_safety_check.py` 正常樹/界限/symlink/hardlink/未變證據/archive/worker syntax通過；`python3 /private/tmp/daily_stock_cloud_repair.py repair` exit0，`... start` exit0，`... status` running+cache增加。最後文件編輯後：`git diff --check -- docs/requirements-summary.md specs/026-daily-screener-website/spec.md docs/integrations/cloud-deployment.md docs/conversation-log.md docs/development-handoff.md docs/development-status.md` 與diff檢閱。未重跑全套Python/JS/HTTP/build；live發布／市場日期與17:30排程仍待驗。
-- **Next / Constraints**: 持續監看同一worker至complete/failed，成功必須核對published_local與新bundle日期／健康狀態；失敗安全log有stage/class/frames可定位，保留部分cache。原17:30排程與手動worker共享daily lock，不能併發抓價。每次結束監看必須確認短期key撤銷；暫存orchestrator在/private/tmp、不進Git。重構事前同意與禁止待審分支整合／部署維持；不可同編工作樹或併發下載。
+- **Next / Constraints**: 持續監看同一worker至complete/failed，成功必須核對published_local與新bundle日期／健康狀態；失敗安全log有stage/class/frames可定位，保留部分cache。**校對完成前勿push觸發部署、重啟或更換容器，否則PID94會中斷**；保留目前已驗服務。原17:30排程與手動worker共享daily lock，不能併發抓價。每次結束監看必須確認短期key撤銷；暫存orchestrator在/private/tmp、不進Git。重構事前同意與禁止待審分支整合／部署維持；不可同編工作樹或併發下載。
 
 ---
 
