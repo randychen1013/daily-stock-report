@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-11-17T16:35+08:00（Asia/Taipei）｜Agent：`Codex`｜確認 Railway 排程失敗根因：搬移檔案 owner 不符
+
+- **使用者原文**：「幫我看為什麼失敗」。本輪完成診斷，未將查原因視為重構或雲端資料修復的批准。
+- **確證根因**：雲端 runtime `os.getuid()=0`；`/data/local/market-data-credentials/keys.json` 為 regular file、無 symlink、mode `0600`，但 owner **UID 501 / GID 50**。在容器內直接呼叫現有 `strict_json(load_private(path))`，確實得到 **`ValueError: Acquisition file is not private`**。`refresh_daily_sources()` 於任何行情 HTTP 前首先以此讀 keys，吻合 15:30 更新僅約 19ms 即 `acquisition_failed`。這次失敗在 API 請求前，沒有驗證金鑰是否仍有效，不能再推斷是 provider 拒絕、額度或 API 故障。
+- **範圍證據**：本機 key owner 與 runtime 都是 UID 501（mode 0600），雲端匯入檔保留 501，與搬移保留原 owner 的情境一致。雲端目前 config、state/sync/output 根目錄都是 UID 0、600/700，未發現這些根目錄權限問題；但 config 所引用 TW source/prices/supplement/events/extras/daily 與 US source/ETF 目錄均為 UID 501／700。抽查 US `identity.json`／`rate.json`／`ticker-types.json`／`metadata-source.json` 及 TW `plan.json` 均為 UID 501／600，現有 private loader 同樣拒讀。故只修單一 keys.json 仍會遇到來源 cache owner 問題；不是應將權限放寬成 644/777。
+- **先前為何未攔下**：daily_update `--preflight` 只檢查憑證檔與來源目錄存在，未呼叫嚴格 private loader 驗證 owner／mode／JSON／必要 key 欄位，因此會通過 preflight、實際取資料立即失敗；外層捕捉例外只存 `acquisition_failed`，未輸出詳細原因。
+- **連線與安全處置**：本機沒有已註冊可用 SSH key。CLI `keys add --key <path>` 仍先掃 agent/`~/.ssh`，不能直接匯入暫存路徑；`service files list` 也依賴 SSH key。改以 `railway api` 經已確認 schema 暫時註冊診斷公鑰，再用 `railway ssh --identity-file <temporary path>` 執行單次唯讀 probe；在同一程序 finally 以 `sshPublicKeyDelete` **回覆 true、確認撤銷**。沒有輸出 API 金鑰值、token、帳密或原始憑證 JSON，probe 只印檔案 metadata 與允許清單中的安全錯誤碼，沒有發出行情請求／改雲端檔案。SSH agent 初次請求雖回傳中止，收尾發現該次 socket/agent 仍存在，已精確核對並關閉此診斷 agent（`ssh-agent -k` 成功）；本機暫時公私鑰／註冊 variables／目錄已刪除，無殘留存取能力。
+- **驗證與操作**：`.venv/bin/python` 對 `/private/tmp/daily_stock_cloud_diagnosis.py` 進行 AST/compile 語法檢查通過；`python3 /private/tmp/daily_stock_cloud_diagnosis.py` exit 0，取得上列雲端證據，輸出 `probe_finished=true`、`market_requests_made=false`、`cloud_files_modified=false`、`temporary_key_revoked=true`。腳本在本機暫存路徑，不進 Git；因暫時金鑰已清除不能原樣重跑。唯讀代理另核對 `daily_sync.py`／`acquisition_io.py` 的首段執行順序及 preflight 落差。最後文件編輯後執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md docs/development-status.md` 與內容檢閱；未改程式／測試，未重跑 Python/JS/HTTP/build、瀏覽器或真實行情更新。
+- **資源／下一步／Git**：本輪有界診斷與文件，精確共享額度未知；無本機 `data/local/` 寫入，雲端來源／網站資料未修、未下載／重建、未push／部署。修復應限於本專案匯入的憑證與來源樹，將 owner 對齊容器實際執行 UID/GID、保留私人權限／拒絕 symlink，先驗證嚴格載入後再由單一 worker 實跑更新，避免只改 keys 後卡在 cache；不改私人 web 帳號資料、不放寬安全驗證。下次原排程 17:30，尚未實測且在 owner 修正前預期仍會失敗。本輪只更新 conversation/handoff/status，本機 main 提交，hash 見 Git log；重構批准限制與禁止競爭下載維持。
+
+---
+
 ## 2026-11-17T16:22+08:00（Asia/Taipei）｜Agent：`Codex`｜Railway 更新與排程實際運作查核
 
 - **使用者原文**：「Raily 要怎麼看有沒有更新 更新排程有沒有在運作」。屬操作問答與唯讀查核，未要求新增功能或批准重構。

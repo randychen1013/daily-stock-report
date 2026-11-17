@@ -2,9 +2,9 @@
 
 `2026-11-17` 最新操作規則：**正式重構前必須先說明方案並取得使用者明確同意**。既有重構分支（程式基線 `48ac4ec`）保留待審，未合主線/推送/部署；以下完成與測試紀錄不代表重構已獲批准，詳見最新交接。
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。**`2026-11-17 16:22+08` 最新線上查核：15:30 排程已觸發，但 `acquisition_failed`，保留上一版網站結果，尚未驗收資料更新成功；下次預定 17:30。** 目前部署 `4debd9dd`（`c930723`）為 `SUCCESS`／instance `RUNNING`，只證明服務部署，不能代替行情更新驗收。排程是容器內台北時間 `08:30/15:30/17:30`，非 Railway Cron；日誌用 `@schema:daily-update-status-v1` 查看。
+最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。**`2026-11-17 16:35+08` 根因確證：15:30 的 `acquisition_failed` 是雲端 runtime UID 0 讀取搬移後仍為 UID 501 的 `keys.json`，被嚴格 private loader 拒絕（`Acquisition file is not private`）；US/TW 來源檔也同樣 owner 不符。只完成診斷，尚未修復／重試，舊網站結果保留；下次預定 17:30，owner 未修正前預期仍失敗。** 目前部署 `4debd9dd`（`c930723`）為 `SUCCESS`／instance `RUNNING`，只證明服務部署，不能代替行情更新驗收。排程是容器內台北時間 `08:30/15:30/17:30`，非 Railway Cron；日誌用 `@schema:daily-update-status-v1` 查看。
 
-程式功能基線 commit `483c689`（接續 `2acd8a4`）已完成台美股跨市場共用篩選條件／草稿（`ScreenerPreset.market` 支援 `ALL` 與遷移 `0007_alter_screenerpreset_market`）、看盤窄版左軸與圖內量能標示，以及三段式標籤／族群藥丸密度切換（`收起`／`重點`／`全開`），既有驗證 **2,390 Python＋37 JS＋43 HTTP checks** 與 GitHub Actions／Railway 自動部署紀錄維持，本輪未重跑。前輪查得網站美股 `2026-11-13`，本輪未重新讀取各市場日期。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、每日資料取得失敗診斷／成功發布驗收與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
+程式功能基線 commit `483c689`（接續 `2acd8a4`）已完成台美股跨市場共用篩選條件／草稿（`ScreenerPreset.market` 支援 `ALL` 與遷移 `0007_alter_screenerpreset_market`）、看盤窄版左軸與圖內量能標示，以及三段式標籤／族群藥丸密度切換（`收起`／`重點`／`全開`），既有驗證 **2,390 Python＋37 JS＋43 HTTP checks** 與 GitHub Actions／Railway 自動部署紀錄維持，本輪未重跑。前輪查得網站美股 `2026-11-13`，本輪未重新讀取各市場日期。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、雲端匯入資料 owner 修復／嚴格讀取與成功發布驗收，以及正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 

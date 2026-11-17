@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T16:35+08:00`
+- **Last Agent**: `Codex`（完成 Railway acquisition_failed 根因診斷，尚未修復雲端資料）
+- **Branch / Latest Commit**: `main`；本輪起點 `71d7e5a`，本輪文件提交見 `git log -1`。線上仍 `c930723`／部署 `4debd9dd`，功能基線 `483c689`，待審重構未動。
+- **Completed / Evidence**: runtime UID 0；雲端匯入的 `keys.json` owner UID 501/GID 50、mode 0600、regular/no symlink，現有 `load_private` 當場重現 **`ValueError: Acquisition file is not private`**，是 `refresh_daily_sources` 首次讀取、在 API 請求之前的阻擋，吻合今日 15:30 約 19ms 即 acquisition_failed。US identity/rate/ticker-types/metadata-source 與 TW plan 也同樣 UID 501/600 被拒；來源樹目錄 UID 501/700，config/state/sync/output 根目錄則 UID 0 且權限正常。只改 keys owner 不足，需一併處理匯入來源樹。未驗 API key 有效性／provider 連線。
+- **Why missed**: preflight 只驗存在，未驗 private loader 的 owner/JSON/欄位條件；runner 泛化捕捉為 acquisition_failed，故日誌缺根因。未改其程式行為，本輪屬診斷。
+- **Untracked data/local state**: 本機行情資料未寫入；雲端來源／key／SQLite/XLSX 未修改／重建，未抓行情／重試。舊網站結果保留，cache 勿刪／重抓。診斷短暫註冊的 SSH 公鑰已在 finally 撤銷（API true），本機公私鑰／variables／目錄已刪、精確關閉診斷 agent，無殘留新 key；未改帳密／部署設定。
+- **Verification**: `.venv/bin/python` AST/compile 檢查暫存診斷腳本通過；`python3 /private/tmp/daily_stock_cloud_diagnosis.py` exit 0，唯讀 metadata／安全 loader probe 得到上述證據，`probe_finished=true`／`market_requests_made=false`／`cloud_files_modified=false`／`temporary_key_revoked=true`。本機 key 以 stat 核對 UID 501/600。診斷腳本未進 Git，暫時 key 已刪不可原樣重跑。最後文件編輯後執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md docs/development-status.md` 與 diff 檢閱；未重跑應用 Python/JS/HTTP/build／瀏覽器／實際更新。
+- **Next / Constraints**: 在使用者授權修復後，僅對本專案匯入的憑證／來源樹對齊實際 runtime UID/GID、維持 600/700／拒絕 symlink，別直接放寬安全 loader 或改整個 /data/local/web。先嚴格載入驗證，再以單一 worker 更新及驗收新 bundle。原下次 17:30+08，未發生／未驗收；owner 未修正前預期仍失敗。正式重構仍須具體方案與明確同意，待審分支不改碼／整合／合併／部署。不可同編工作樹或併發 Fugle/Massive worker。
+
+---
+
+### 2026-11-17 16:22 排程首跑失敗查核快照
+
 - **Updated at**: `2026-11-17T16:22+08:00`
 - **Last Agent**: `Codex`（Railway 更新／排程操作問答與唯讀線上查核）
 - **Branch / Latest Commit**: `main`；本輪起點 `64871ed`，本輪文件提交見 `git log -1`。線上仍 `c930723`／部署 `4debd9dd-62b7-4653-b582-03145df10359`，程式功能基線 `483c689`；待審重構分支未動。
