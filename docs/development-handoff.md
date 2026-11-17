@@ -1,5 +1,23 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T11:52+08:00`
+- **Last Agent**: `Antigravity`（依手機截圖修正滿版深色無白邊、上方常駐股票資訊條、下方控制單排收齊與上下圖表緊貼對齊，並實作完整「個人自選清單收藏與維護」系統且自動部署上線 Railway）
+- **Branch / Latest Commit**: `main`｜程式與遷移基線 `2acd8a4`（含前版視覺修正 `75fc7e0`；已通過 GitHub Actions + Railway Wait-for-CI 部署 `94238380-9e61-45f7-843d-11383f9c244d` `[SUCCESS]`；本輪補齊交接文件後推送同步）
+- **Completed in Latest Phase（`75fc7e0` → `2acd8a4` 上線）**：
+  - **手機全滿版無白邊 ＋ 常駐資訊 ＋ 上下圖表緊貼**：[app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 於 `@media(max-width:800px)` 消除 `main.wide-main` 側距與白邊（`html/body:has(.market-workspace)` 滿版 `#0b141e` 底、`overflow: clip` 啟用 sticky）、加入頂部常駐 `#mobile-sticky-stock`（股號／收盤／PR／ΔRS／`☆` 收藏按鈕）、整理 `.chart-workspace-toolbar` 三排對齊；[screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html) 與 CSS `#lower-pane` 將 `.chart-pane`（`order:1`）緊貼置於上方 K 線圖下緣（僅留單行簡潔 `#screener-sub-quote`），並將 `#lower-pane .instrument-header`（`下方標的`／輸入／`鎖定基準`／`#subpane-mode` `.lower-mode-controls`）置於副圖下方成單排收齊。
+  - **個人自選清單收藏與維護（Watchlists）**：新增 `Watchlist` 與 `WatchlistItem`（遷移 [0006_watchlist_watchlistitem_and_more.py](../src/daily_stock_report/webapp/migrations/0006_watchlist_watchlistitem_and_more.py)）、服務層 [watchlists.py](../src/daily_stock_report/webapp/watchlists.py) 與私有 CSRF/嚴格 JSON API `/api/v1/watchlists/`（[api_watchlist_views.py](../src/daily_stock_report/webapp/api_watchlist_views.py)）；看盤頁補齊一鍵 `☆/★`（自動建置預設「我的自選」）、側欄「★ 自選 (n)」篩選及內嵌維護面板 `#watchlist-manager-panel`，並新增 `/watchlists/` 獨立維護頁（[watchlists.html](../src/daily_stock_report/webapp/templates/webapp/watchlists.html)、[watchlists.mjs](../src/daily_stock_report/webapp/static/webapp/watchlists.mjs)）與 [base.html](../src/daily_stock_report/webapp/templates/webapp/base.html) 導覽連結。
+  - **規格同步**：更新 [spec.md](../specs/026-daily-screener-website/spec.md) 與 [requirements-summary.md](requirements-summary.md)。
+- **Verified Checks & Live Cloud（於最終程式修改後實測）**：
+  - `sh scripts/check.sh`：**`2,389` Python tests＋Django checks＋`makemigrations --check --dry-run`＋`35` Node frontend tests＋`uv build`** 全過；`check_web_http.sh`（port `62918`）：**43 HTTP checks** 通過（含 presets + `/screener/rs-compare/` + `/watchlists/` 與 `/api/v1/watchlists/` CRUD／點號股票／隔離／CSRF）；`git diff --check` 通過。
+  - **Railway Live**：`https://web-production-19dd57b3.up.railway.app`｜Deployment **`94238380-9e61-45f7-843d-11383f9c244d`** `[SUCCESS]`（`2acd8a4`）；`get-logs` 確認 `Applying stock_web.0006_watchlist_watchlistitem_and_more... OK`；實測 `/healthz/` `200`、匿名 `/watchlists/` `302`、`/api/v1/watchlists/` `401`、新版 `app.css`/`screener.mjs`/`watchlists.mjs` `200`。
+  - 未自動化項目：未於真實 iPhone Safari 實機觸控驗收，建議請使用者重新整理網頁實測最新排版與自選功能。
+- **Next / Constraints**：
+  - 安全稽核補強項（本人 `/password/change/` 改密＋刪 Railway bootstrap 變數）、台北排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦；不可多代理同編或併發資料下載。
+
+---
+
+### 2026-11-17 11:25 手機 UX ＋ 預設條件 ＋ 兩日 RS 比較初版上線（`Antigravity`，`301fd82` / `f90aba9c`）
+
 - **Updated at**: `2026-11-17T11:25+08:00`
 - **Last Agent**: `Antigravity`（依使用者「照你的建議改 開始」完成手機看盤 UX 優化、雙層篩選條件保存，與兩日大盤相對 RS 比較專業版，並已全檢後推送上線 Railway）
 - **Branch / Latest Commit**: `main`｜程式與遷移基線 `301fd82`（已自動通過 GitHub Actions + Railway Wait-for-CI 部署 `f90aba9c-ed02-4a93-b51c-71745eb1d568` `[SUCCESS]`；本輪補齊交接文件後推送同步）

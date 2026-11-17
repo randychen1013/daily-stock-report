@@ -1,6 +1,6 @@
 # 開發接續索引
 
-最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17`：commit `301fd82` 完成手機看盤 UX 優化（鎖定下方基準、底部拇指快捷換股、Canvas 垂直滑頁優先＋背景預抓）、雙層篩選條件持久化（`localStorage` ＋ 帳號私有 `ScreenerPreset` API / 遷移 `0005_screenerpreset`）與兩日大盤相對 RS 比較 `/screener/rs-compare/`，已通過 GitHub Actions `checks.yml` 並自動部署至 Railway **`f90aba9c` `[SUCCESS]`**（全套 **2,387 Python＋35 JS＋42 HTTP checks**）。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、每日排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
+最新交接請先看 [development-handoff.md](development-handoff.md) 置頂。`2026-11-17`：commit `2acd8a4`（接續 `301fd82` 與 `75fc7e0`）完成手機看盤 UX 全滿版無白邊、上方常駐股票資訊條、上下圖表緊貼對照，以及個人自選清單收藏／維護系統（`Watchlist`／`WatchlistItem` 遷移 `0006_watchlist_watchlistitem_and_more`、`api/v1/watchlists/` 與 `/watchlists/` 專頁），已通過 GitHub Actions `checks.yml` 並自動部署至 Railway **`94238380` `[SUCCESS]`**（全套 **2,389 Python＋35 JS＋43 HTTP checks**）。其餘 [安全稽核](security/cicd-key-audit-2026-11-17.md) 後續強化項、本人 `/password/change/` 改密刪 bootstrap 變數、每日排程首跑與正式全市場 PR（TW `2,723`／US `12,197` 仍為 `blocked_incomplete` 樣本排名）列為待辦。詳細對話見 [conversation-log.md](conversation-log.md)。
 
 以下為 2026-11-13 以前各編號基線摘要（歷史保留）：
 

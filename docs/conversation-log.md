@@ -5,6 +5,26 @@
 
 ---
 
+## 2026-11-17 11:32–11:52（Asia/Taipei）｜Agent：`Antigravity`
+
+- **主題**：修正手機版視覺排版（「無白邊、上方資訊常駐、工具列整齊、上下圖緊貼」）＋ 新增個人自選清單（Watchlist）收藏與維護系統
+- **使用者原文與截圖回饋**：
+  1. 「`這樣好醜 上面的股票資訊都看不到 旁邊還有白邊 / 然後 選項排列又很怪 k線rs選項還跑到標的的下一行`」（附實機截圖 `media_1794886240701_7e281a49.png`）。
+  2. 「`然後加功能 我看到的好標的可以放到清單中 所以要有清單可以維護`」
+  3. 「`另外上下兩個圖表應該要緊緊在一起而不是分那麼開`」（附實機截圖 `media_1794886820831_70440708.png`）。
+- **實作重點與規格更新**：
+  1. **手機視覺與上下圖緊貼（`75fc7e0` ＋ `2acd8a4`）**：
+     - [app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 於手機版移除 `main.wide-main` 側邊距與圓角框線，配合 `html:has(.market-workspace), body:has(.market-workspace) { background: #0b141e }` 消除白邊；改 `.screener-chart-col` 為 `overflow: clip` 使 `#mobile-sticky-stock` 常駐頂部顯示「股號、收盤價、PR、ΔRS 與進度位置」；整理 `.chart-workspace-toolbar` 順序為清楚三行並移除底部重複換股鈕。
+     - 將 `#lower-pane` 重構為 flex 欄位佈局：副圖 `.chart-pane`（`order: 1`）緊貼主圖下方，僅留單行 `#screener-sub-quote`（含基準代號簡稱與 RS 值）；而 `.instrument-header`（`下方標的`／代碼／`鎖定基準`／`#subpane-mode`）統一收至副圖下方成單排。
+  2. **個人自選清單收藏與維護系統（`2acd8a4`）**：
+     - 先更新 [spec.md](../specs/026-daily-screener-website/spec.md) 與 [requirements-summary.md](requirements-summary.md) 後依 TDD 實作：`Watchlist`／`WatchlistItem` 模型與遷移 [0006_watchlist_watchlistitem_and_more.py](../src/daily_stock_report/webapp/migrations/0006_watchlist_watchlistitem_and_more.py)、[watchlists.py](../src/daily_stock_report/webapp/watchlists.py)、[api_watchlist_views.py](../src/daily_stock_report/webapp/api_watchlist_views.py)（`/api/v1/watchlists/`，支援含點號標的如 `BRK.B`、單一市場數量/上限保護、owner 嚴格隔離、CSRF 與嚴格 JSON）。
+     - 看盤頁新增 `#sticky-watchlist-btn`、`#toggle-watchlist-btn` 一鍵收藏（無清單時自動建立「我的自選」）、側欄 `#watchlist-only-btn` 篩選及 `#watchlist-manager-panel` 內嵌維護面板；並新增獨立維護頁 `/watchlists/`（[watchlists.html](../src/daily_stock_report/webapp/templates/webapp/watchlists.html)、[watchlists.mjs](../src/daily_stock_report/webapp/static/webapp/watchlists.mjs)）與頂部導覽入口。
+- **實測與部署紀錄**：
+  - `75fc7e0` 自動部署 Railway **`1297438e-f83a-4a50-ab95-bc2802782afa`** `[SUCCESS]`。
+  - `2acd8a4` 執行 `sh scripts/check.sh`（**2,389 Python tests ＋ Django 檢查 ＋ migration check ＋ 35 Node JS tests ＋ `uv build`**）與 `check_web_http.sh`（**43 HTTP checks** 含 Watchlists CRUD／隔離／CSRF 與 `/watchlists/`）全過；自動部署 Railway **`94238380-9e61-45f7-843d-11383f9c244d`** `[SUCCESS]`，`get-logs` 實見 `Applying stock_web.0006_watchlist_watchlistitem_and_more... OK`，線上 `/watchlists/` `302`、`/api/v1/watchlists/` `401` 與新版 JS/CSS `200` 均實測生效。
+
+---
+
 ## 2026-11-17 11:03–11:25（Asia/Taipei）｜Agent：`Antigravity`
 
 - **主題**：執行使用者拍板方案——手機看盤 UX 優化、雙層篩選條件持久化（`localStorage` ＋ 帳號私有 `ScreenerPreset` API），與兩日大盤相對強弱（RS）比較專業版
