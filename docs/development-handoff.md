@@ -1,9 +1,10 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-17T13:39+08:00`
-- **Last Agent**: `Codex`（多人同時使用問答；僅隔離測試與文件）
-- **Branch / Latest Commit**: `main`｜起點 `ab56393`，本輪提交見 `git log -1`。功能基線仍 `483c689`，未改碼／push／部署。
+- **Updated at**: `2026-11-17T13:42+08:00`
+- **Last Agent**: `Codex`（多人同時使用問答與既有 Railway 分享網址澄清；僅核對與文件）
+- **Branch / Latest Commit**: `main`｜多人驗證紀錄 `0834571`，本次補充提交見 `git log -1`。功能基線仍 `483c689`，未改碼／push／部署。
 - **Completed / Key Files**：於 `docs/conversation-log.md` 記錄多人 session 與資料邊界。技術支援多人各自帳號／獨立裝置，同帳號另一裝置登入不踢掉舊 session，舊 CSRF token 在原裝置仍可寫入。自選清單／雲端篩選組合按 owner 分開，共用帳號則共用資料；舊 Strategy 仍會員可讀、本人可改；同瀏覽器 localStorage 草稿未按帳號分開。
+- **13:41 分享入口澄清**：使用者已給朋友正式 Railway 根網址。程式核對匿名入口會導向 `/login/?next=/`，無公開註冊功能；朋友仍需預先建立的成員帳號，給網址不會自動建帳。本輪未獲得各朋友帳號資訊／建帳要求。`web.open` 工具未能讀取該站，不視為網站故障或新線上驗證；前輪 403 已知發生於 POST 登入。
 - **Untracked data/local state**：無行情讀寫、下載、SQLite/XLSX 重建或正式帳號／key／雲端設定變更。測試只用記憶體 SQLite 與合成帳號；保留既有快取，勿刪或重抓。
 - **Verification**：`.venv/bin/python /private/tmp/daily_stock_multiuser_check.py` 三組 assert 通過：兩帳號三獨立 client 持續登入、第二 client 同帳號登入後第一 client 原 CSRF token 可建清單、不同帳號清單按 owner 區分。為循序隔離功能測試，不能冒充同時負載測試或線上實機驗收。最後文件編輯後執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 及差異檢閱；未重跑全套／localhost／正式雲端負載測試。
 - **Next / Constraints**：

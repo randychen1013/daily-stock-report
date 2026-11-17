@@ -5,9 +5,11 @@
 
 ---
 
-## 2026-11-17 13:37–13:39（Asia/Taipei）｜Agent：`Codex`｜多人同時使用問答
+## 2026-11-17 13:37–13:42（Asia/Taipei）｜Agent：`Codex`｜多人同時使用與分享網址問答
 
 - **使用者原文**：「可以多個人同時用嗎」。
+- **13:41 補充原文**：「https://web-production-19dd57b3.up.railway.app/ 我是給朋友這個網站」。確認使用者已分享既有 Railway 網站入口；前輪多帳號能力即針對這套部署程式，並非另一本機網站。現有需求原已涵蓋本人與朋友，本補充不另新增規則或授權建立帳號／公開註冊。
+- **入口與建帳說明**：依 `webapp/urls.py`、`settings/base.py` 與登入模板核對，匿名根網址由 LoginRequiredMiddleware 導向 `/login/?next=/`，目前沒有公開註冊路由，需要預先建立成員帳號。只給網址不會自動替朋友建立帳號；若同時給自己的帳密，可在獨立裝置登入並共用雲端清單／組合。唯讀子代理交叉確認；本輪 `web.open` 未能存取站點，未將工具無法讀取當作網站故障，也未冒充新做線上測試。先前實測 403 位於 POST 登入，而非單純 GET 網址。
 - **回答／既有設計**：技術上支援多個帳號與各裝置獨立 session，沒有單帳號只能登入一處的程式限制。建議每人各自帳號；自選清單與雲端篩選組合以 owner 隔離。共用同帳號會共用及修改同一份雲端資料；舊 Strategy 成員設定仍是會員可讀、僅本人可改，不能泛稱所有資料私有。同瀏覽器 localStorage 草稿目前未按帳號分開，不適合作為跨會員隔離保證。
 - **與前輪 403 的關係**：不同裝置 cookie 獨立，另一裝置登入不會直接旋轉本裝置 CSRF cookie；同瀏覽器多分頁共用 cookie，重新登入可使其他舊表單失效（以 Django 官方 https://docs.djangoproject.com/en/5.2/ref/csrf/ 核對），仍不能將本次手機 403 斷言為多人登入造成。
 - **實測**：`.venv/bin/python /private/tmp/daily_stock_multiuser_check.py` 在測試 settings、記憶體 SQLite 與合成帳號上通過三項 assert 組：兩帳號三獨立 client 均持續登入；同帳號第二 client 登入後，第一 client 原有 CSRF token 仍可 POST 建立自選清單；另一帳號清單回應依 owner 分開。只驗證 session／CSRF 與基本清單隔離，非真正同時負載測試、非正式雲端建帳或實機驗收。
