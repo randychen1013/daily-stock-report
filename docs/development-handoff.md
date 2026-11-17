@@ -1,5 +1,19 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-17T18:26+08:00`
+- **Last Agent**: `Codex`（owner／metadata／隱式ETF companion修復與新行情發布完成）
+- **Branch / Latest Commit**: `main`；階段起點 `990e37c`，本輪文件提交見 `git log -1`。應用程式與線上部署未改（功能483c689，部署4debd9dd/c930723），待審重構未動。
+- **Completed**: 前輪11,013 entries owner修復與US12 metadata補齊已記錄。首個worker取得 **US16全部314日還原價＋ETF metadata15檔＋TW17**；18:12:48在build讀隱式 `/data/local/us-etf-metadata` 時仍遇UID501。第一輪漏了resolver會返回全部companions，已補修：config+current sources+所有US companion共檢查 **11,395 entries**、新增 **15 ownership修正**、**22 ticker JSON嚴格載入**全過，維持600/700，不改raw bytes。第二份備份 `import-ownership-before-20261117T101637.json` 在private state。
+- **Published / No running worker**: PID1151離線重建已於 **18:23:22+08 complete／finished／published_local**，沿用新快取、無重複下載。新snapshot `daily-tw-2026-11-17-us-2026-11-16-74af99a982960c9f868f`；TW **11/17、2719檔**，US **11/16、12201檔**；bundle **363,827,200bytes**、XLSX **2,155,008bytes**。web-only各通知disabled。完整PR仍blocked_incomplete／樣本，未宣稱全市場認證。worker/log/job pointer保留private state供稽核；PID94/1151與watcher35801/12914均已結束。
+- **Scheduler evidence**: 17:30:03+08 自動排程有觸發，既有PID94持daily lock，另一runner輸出 `daily_configuration_or_lock_unavailable` 並未開第二個下載／覆蓋原status；不能把此lock拒絕當新owner失敗或宣稱已自動成功發布。
+- **Artifacts / Security**: 雲端US16完整raw／ETF16／TW17／current-sources與新SQLite/XLSX已保存，勿刪／重抓；舊raw證據仍在，active bundle已原子換新。只由既有prune政策保留最新run bundle。本機data/local未寫。**所有短期key（含兩個watcher與最後驗證）均撤銷true、本機key自動刪除，無SSH agent／新存取能力**。不動會員DB／密碼／Django secret／app程式。
+- **Verification**: 安全腳本正常樹/bounds/symlink/hardlink/證據不變/archive/worker syntax測試重跑通過；`python3 /private/tmp/daily_stock_cloud_repair.py repair` exit0、11395/15/22 checks；`... start --offline` exit0；最終 `... status` exit0，取得complete/published_local、active bundle meta與`load_screener_overview`兩市場日期/數量/同snapshot皆吻合，public HTTPS `/healthz/` **200、body={status:ok}**，temporary_key_revoked=true。最後文件編輯後執行 `git diff --check -- docs/requirements-summary.md specs/026-daily-screener-website/spec.md docs/integrations/cloud-deployment.md docs/conversation-log.md docs/development-handoff.md docs/development-status.md`及diff檢閱。全套Python/JS/localhost/build未重跑（app未改）；真實登入瀏覽器／下一輪完整自動執行未驗。
+- **Next / Constraints**: 本次修復與補跑已驗收；原排程08:30/15:30/17:30未改，下一時點11/18 08:30+08可觀察正式自動完成，不能把本次17:30 lock拒絕當完整自動成功。既有CSRF403根因、安全稽核與完整PR缺口沿歷史交接。無執行中worker、暫時不部署限制已解除，但一般檢查與重構事前同意維持；待審分支不改碼／整合／部署。不要為了診斷重抓這輪新cache，不可併發下載。
+
+---
+
+### 2026-11-17 17:08 第一輪修復與行情取得階段快照
+
 - **Updated at**: `2026-11-17T17:08+08:00`
 - **Last Agent**: `Codex`（使用者已授權修復；雲端 owner／缺失 metadata／來源指標已修，實際更新仍進行中）
 - **Branch / Latest Commit**: `main`；本輪起點 `61d0c3b`，本輪文件提交見 `git log -1`。應用程式／線上部署未變（`c930723`／`4debd9dd`，功能基線483c689），待審重構不動。

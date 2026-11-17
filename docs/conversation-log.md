@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-17T18:26+08:00（Asia/Taipei）｜Agent：`Codex`｜補修隱式ETF目錄，新行情成功發布並驗收
+
+- **沿用使用者授權**：「幫我修改」。持續完成同一修復與驗證，沒有新重構／雲端方案變更授權；應用程式未改。
+- **長時間行情校對結果**：PID94已取得US 11/16全部314日還原價（10筆新拆股事件觸發校對）、US-ETF-11/16共15檔與TW 11/17新來源；current-sources已原子保存。17:30:03+08原排程確實觸發，但existing daily lock使另一次runner輸出 `daily_configuration_or_lock_unavailable`，原工作持續，沒有重複抓價或覆蓋running status。
+- **第一輪修復遺漏與第二次修正**：首個worker於18:12:48 build_failed，安全frames定位 `verification_runner:323 → extras.load_us_etf_extras:455 → _decode_cached_payload → load_private:59`。根因仍owner不符：第一輪僅修顯式config來源，漏了US resolver會全部返回的舊 `/data/local/us-etf-metadata` companion。已向使用者明確說明遺漏；不放寬loader，擴充精準操作範圍至config＋current-sources＋實際resolver所有companions。18:16:37完成 **11,395 entries檢查／新增15 ownership修正／22 ticker JSON嚴格載入**，其餘key/plan/metadata pointer/TW base仍通過。所有原始bytes保留，備份 `/data/local/daily-update-state/import-ownership-before-20261117T101637.json`，無行情API請求。
+- **離線重建完成**：18:16:56以現有 `refresh=False`（對應CLI `--no-refresh`）啟動單一PID1151，不重抓314日；於 **18:23:22+08 `complete`／`finished`／`published_local`**。worker/log `ownership-repair-{worker,update}-20261117T101655.{py,log}`，job pointer `ownership-repair-job.json`，均保留在private state。新active SQLite **363,827,200bytes**、XLSX **2,155,008bytes**、summary/body已完成；snapshot **`daily-tw-2026-11-17-us-2026-11-16-74af99a982960c9f868f`**，TW **2026-11-17／2719檔**、US **2026-11-16／12201檔**。web-only各通知disabled，未寄送。完整PR仍 `blocked_incomplete`／樣本、`is_full_market_complete=false`，發布成功不冒充全市場認證。建置期間單次RSS3012.1MiB、CPU247.5sec供資源核對，非peak/limit保證。
+- **最終驗證／文件／安全**：`.venv/bin/python /private/tmp/daily_stock_repair_safety_check.py` 重跑通過路徑界限／symlink／hardlink拒絕與證據不變等檢查；`python3 /private/tmp/daily_stock_cloud_repair.py repair` exit0並取得上述11395/15/22；`... start --offline` exit0且refresh_enabled=false；**最終 `... status` exit0，active bundle meta、`load_screener_overview` TW/US日期、數量與同snapshot一致，public HTTPS `/healthz/` 實際200且JSON body `{status:ok}`**。同步requirements／026 spec／cloud-deployment：不能漏隱式companions；acquisition成功後的build失敗應復用快取離線重建。兩個worker與watcher35801/12914均結束，**所有短期key（含最終status驗證）皆revoked=true並清除本機公私鑰**，無SSH agent，不輸出秘密、不改帳號。最後文件修改後對六份變更文件執行 `git diff --check` 與內容檢閱，本機main提交，hash見Git log；未push／部署、未重跑全套應用Python/JS/localhost/build（app未改）或真實登入瀏覽器。
+- **下一步／資源**：精確共享額度未知，本次修復／實際發布／資料讀取／public health已完成驗收。雲端US16/TW17新快取、metadata、SQLite/XLSX與current-sources保留，勿刪／重抓。本機行情目錄未寫、沒有未結束下載／watcher／暫時key；建包期間暫停部署限制已解除。原排程未改，下次11/18 08:30+08仍待觀察完整自動完成；本次只驗17:30觸發與lock隔離及手動補跑成功，不冒充下一輪驗收。CSRF根因／安全稽核／全市場PR待辦及重構事前同意限制維持。
+
+---
+
 ## 2026-11-17T17:08+08:00（Asia/Taipei）｜Agent：`Codex`｜已修雲端匯入 owner／US metadata 依賴，更新驗證執行中
 
 - **使用者原文**：「幫我修改」。授權修復前輪確證的雲端匯入問題及驗證更新；不是既有待審重構的批准。本輪先同步 requirements／026 spec 的操作驗收邊界，未修改應用程式碼、既有安全 loader 或排程時間。

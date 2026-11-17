@@ -73,6 +73,8 @@ CLOUD_BOOTSTRAP_PASSWORD=<僅限一次性暫時強密碼；建好帳號改密後
 
 US `metadata-source.json` 是另一個需人工核對的內部指標：其 `directory` 必須指向雲端已存在、`as_of` 相符的原始公司 metadata 來源。`daily-update.json`／`current-sources.json` 的開機修正**不會自動修復這個指標**。若雲端缺原目錄，可從本機既有證據補上 `details-*.json`／absence、`tickers-*.json`、`identity.json`、`metadata-identity.json`、`metadata-manifest.json`、`ticker-types.json`，保留原始 bytes／日期／hash，再精準重定位指標；metadata 專用目錄無需複製 `day-*.json` 行情或冒充完整行情快取。
 
-修復後先用現有 private loader 驗證憑證與來源 identity／plan，並確認 `_tw_base_prices_complete(...)` 為 True，避免誤觸大量 Fugle 歷史重抓。再啟動單一 `web_only` updater，驗收到 `status=complete`、`stage=finished`、`website.status=published_local` 且網站 bundle 的 TW／US 日期正確。`--preflight ready` 目前只證明檔案／目錄存在，不涵蓋上述 ownership／JSON／來源依賴檢查；本段是操作與驗收規則，未新增開機自動修復功能。
+修復範圍也須納入程式會隱式搜尋的 companion 目錄。`resolve_us_etf_metadata_dirs()` 會同時返回 explicit 目錄及 US 來源上一層／上兩層的 `us-etf-metadata`，不能只驗 config 列出的 `us_etf_dir`；建置會逐一讀它們的 ticker 清單。應核對 config 和 `current-sources.json` 兩組有效來源的全部 resolver 結果，以及 `metadata-source.json` 指標目標。
+
+修復後先用現有 private loader 驗證憑證與來源 identity／plan、所有 companion ticker 清單，並確認 `_tw_base_prices_complete(...)` 為 True，避免誤觸大量 Fugle 歷史重抓。再啟動單一 `web_only` updater，驗收到 `status=complete`、`stage=finished`、`website.status=published_local` 且網站 bundle 的 TW／US 日期正確。若 acquisition 已成功而後續建置失敗，保留 current-sources 與新快取，用 `--no-refresh` 只重建／發布。`--preflight ready` 目前只證明檔案／目錄存在，不涵蓋上述 ownership／JSON／來源依賴檢查；本段是操作與驗收規則，未新增開機自動修復功能。
 
 美股若發現新的拆併股事件，原更新器可能重新取得 314 日還原價，以維持歷史調整一致；免費 Massive client 的 12.5 秒節流使這種校對可超過一小時。這與沒有拆併股時的日常增量不同，不可為縮短執行時間跳過調整驗證。舊版原始證據與已發布網站在新結果完成前保留。
