@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-11-18T14:30+08:00｜Antigravity｜RS/PR 更新頻率、GitHub Push 部署機制與專業架構作法問答
+
+- **使用者原文**：
+  1. 「我想確認rs 跟 pr 是每天更新的嗎」
+  2. 「我現在的部署機制是只要上傳github push 我的產品網頁就能自動看到了嗎」
+  3. 「通常專業做法是什麼」
+- **核對與回覆結論（純問答，未修改應用程式碼或雲端資料）**：
+  - **RS 與 PR 更新機制**：依照設計，PR（1–99 百分位排名，`rs.py`）與 RS Line／近 3 月創高（`verification.py`、`technical_indicators.py`）皆於每日更新流程成功抓盤後價並重建 `daily-web-bundle.sqlite3` 時全市場重算更新；看盤「兩日 RS 比較」則直接讀取當前 bundle 日 K 即時計算。現況提醒：雲端排程（台北 `08:30`／`15:30`／`17:30`）於 `11/18 08:30` 因 `acquisition_failed` 保留舊 bundle（TW `2026-11-17`、US `2026-11-16`），且 364 檔台股 ETF 歷史缺口尚未離線恢復，故雲端 ETF 暫缺 PR 與創高，實際指標日期以網頁「行情日期」為準。
+  - **GitHub Push 部署邊界**：程式／UI 修改推上 `main` 且 GitHub Actions（`.github/workflows/checks.yml`）通過後，Railway（Wait for CI）會自動建置並換版上線；但 `data/local/`（約 1.1 GB 行情快取、bundle 與金鑰）不進 Git，部署重啟只做準備檢查而不重抓行情，每日股價與指標仍由雲端 `/data` Volume 內排程更新，且需避開更新執行中 push 以免中斷。
+  - **專業部署做法**：相較目前單一正式站與 Web／排程同容器設計，業界標準重點包含：(1) **程式碼與資料解耦，並將 Web 與背景 Worker／Cron 拆成獨立服務**（各自擴縮與重啟，推網頁不中斷抓資料；資料產出改走物件儲存或共享資料庫）；(2) **環境分層與 PR 審查**（Feature Branch → PR Checks → Staging 測試站驗證 → Production 正式站）；(3) **安全 Migration、不可變映像檔一鍵 Rollback 與零停機健康檢查**；(4) **主動錯誤追蹤與排程失敗告警**（Sentry／Telegram／Slack）。針對目前個人＋少數朋友（5–10 人）階段，建議優先補齊分支／Staging 流程、避開或拆分更新與 Web 容器、加上排程失敗主動通知，不必過度微服務化。
+- **驗證**：以 `git diff --check -- docs/conversation-log.md` 檢查格式並獨立提交本檔；未修改應用程式碼，未執行應用測試、遠端推送或部署（`main` 上先前的 `9075056`／`b24a24d` 仍待推送，線上為 `aa04479`）。
+
+---
+
 ## 2026-11-18T14:18+08:00｜Antigravity｜接手完成方案 A（美股 EOD 開放門檻＋非阻斷延後）與 TW ETF 防線（T015）
 
 - **使用者原文**：「今天早上美股更新失敗 幫我查mac railway 的紀錄 然後跟我說原因 目前codex 正在修復 不要影響到他的情況下把東西修好 報告 或是等他結束再開始」；其後「Codex 改到一半沒額度了 你現在接手把它改完 採用方案a」、「繼續完成方案a」。
