@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-11-18T20:18+08:00｜Antigravity｜強勢族群分數公式、`strong_ratio` 與全市場股票大中小族群檢視管道問答
+
+- **使用者原文**：
+  1. 「请查询目前计算强势族群分数的公式是什么，然后可以在哪里看到，哪些程序码或是文件有特别写到？文件跟程序码有一致吗？」
+  2. 「strong_ratio 是啥」
+  3. 「我有族群资料可以看吗？目前不是有分大中小吗？有没有一个地方可以讓我看目前的全部股票資料 就是他們的族群」
+- **唯讀查證結論（純問答，未修改應用程式碼、`data/local/` 或遠端環境）**：
+  - **強勢族群綜合分數公式與一致性**：`composite_score = (strong_ratio * 100 + average_pr) / 2`（50% 強勢股比例×100 ＋ 50% 平均 PR，採 `Fraction` 精確計算後取至小數 1 位），僅納入有效 PR 成分 `>= 5` 檔之族群；強勢股定義為 `PR > 80` 且 `close > SMA50 > SMA150 > SMA200`，跨子分類個股於上層依 `symbol` 去重。程式碼（`sectors.py`、`sector_hierarchy.py`、`web_bundle.py`、`workbook_xlsx.py`、`screener_views.py`、`sector_statistics.html`）與文件/規格（`requirements-summary.md`、`daily-screener-web.md`、`specs/025-full-market-verification/spec.md`）**完全一致**。
+  - **`strong_ratio` 意義**：`strong_count / eligible_n`（0–1 小數），即族群內具備有效 PR 成分股中符合強勢股定義的比例；乘以 100 換算成 0–100 尺度以與平均 PR 等權重平均，網頁則顯示為 `strong_percent`（`%`）。
+  - **全部股票之大／中／小類族群現有檢視管道與缺口**：
+    - 目前網頁尚無單一「全市場個股＋大／中／小類欄位總表」頁面。
+    - 網頁 `/screener/` 左側提供大／中／小類三級聯動篩選與關鍵字搜尋，點選個股後將顯示密度切換至「詳細」（`screener.mjs`）可看到完整 `大類 / 中類 / 小類` 標籤；`/sectors/` 則可瀏覽大／中／小各層級完整族群列表。
+    - 本機最新每日報表 `data/local/outputs/runs/20261116T150229448963Z/daily-screening-tw-2026-11-16-us-2026-11-13.xlsx`（`workbook_xlsx.py`）包含全市場個股列表，但第 4 欄 `細粒度族群` 僅含「小類」（以 `、` 連接），未拆出大類與中類欄位。
+    - 完整三層資料存於 `data/local/outputs/daily-web-bundle.sqlite3`（`stocks`、`stock_details.sector_paths_json`）與 `/screener/data/` JSON API；規則定義於 `market_data/sector_taxonomy.py` 與 `sector_hierarchy.py`。已詢問使用者是否需要從本機 SQLite 唯讀匯出完整 CSV/XLSX 對照表，或規劃新增欄位至網頁／報表。
+- **驗證**：僅更新本紀錄並執行 `git diff --check -- docs/conversation-log.md`；未修改應用程式碼、規格或 `data/local/`，未執行應用測試與遠端推送。
+
+---
+
 ## 2026-11-18T16:26+08:00｜Antigravity｜推送部署方案 A 至 Railway 並完成 T014 離線恢復 364 檔 TW ETF／0050 337 根
 
 - **使用者指示**：「好繼續」（授權推送 `main`、核對 CI/CD 上線並執行 Railway `T014` 離線重建恢復 ETF 歷史）。
