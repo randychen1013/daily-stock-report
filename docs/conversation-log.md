@@ -5,6 +5,12 @@
 
 ---
 
+## 2026-11-18T13:32+08:00｜Codex｜美股更新失敗與ETF修復狀態
+
+使用者詢問美股剛剛沒更新、0050問題修復了嗎。唯讀實查Railway：08:30排程通過preparation/preflight後啟動，08:32:29 acquisition_failed／unexpected_failure，previous_result_retained；根因尚未定位。active bundle仍TW11/17、US11/16；下一排程15:30。ETF歷史缺口尚未修復，不能將前輪稽核當修復。railway scheduler logs與python3 /private/tmp/daily_stock_cloud_repair.py status皆exit0；短期key撤銷true，無行情改動／下載。未跑app測試；只更新接力文件。
+
+---
+
 ## 2026-11-18T00:20+08:00（Asia/Taipei）｜Agent：`Codex`｜0050與全市場資料庫唯讀稽核，確認364ETF雲端歷史漏載
 
 - **使用者原文**：「為什麼0050資料有缺 本機跟部署railway 狀況似乎不一樣 幫我做整個資料庫幫我檢查 還有其他資料有缺嗎」。可選釐清回覆：「只有近期的k線跟成交量」。本輪對行情資料庫全量稽核，沒有讀會員／密碼／session資料，也沒有把檢查當成已修復。

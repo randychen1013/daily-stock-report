@@ -1,5 +1,7 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Latest check 2026-11-18T13:32+08 / Codex / main 3c6b690**: 08:30排程實際啟動，08:32:29 acquisition_failed/unexpected_failure，保舊bundle；active仍TW17/US16，ETF缺口未修。下輪15:30。scheduler logs與cloud_repair.py status只讀exit0、temporary_key_revoked=true，無資料改動；根因待查。最後文件diff-check後提交，未跑app測試。
+
 - **Updated at**: `2026-11-18T00:20+08:00`
 - **Last Agent**: `Codex`（完成0050與全市場本機／Railway唯讀稽核；確認重大ETF漏載，尚未修復）
 - **Branch / Latest Commit**: `main`；稽核／規格commit **7877ede**，本輪補充證據與relay文件commit見git log -1；正式程式仍 **aa04479**／Railway629bdf3c。沒有push、部署或待審027變更。
