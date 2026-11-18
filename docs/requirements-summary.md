@@ -158,7 +158,7 @@
 
 唯讀稽核已完成：0050 本機336根／雲端2根，全部364檔TW ETF共107,434根舊歷史未載入；360檔僅1～2根、4檔整檔未載入。雲端錯選較新但沒有ETF歷史的extras目錄，舊歷史仍保留；兩邊其餘2360台股共同期間OHLCV完全一致。完整證據、其他缺日候選與未認證界線見 [全市場稽核報告](data-quality/2026-11-18-market-data-audit.md)。
 
-2026-11-18 接手完成（T015＋早上美股更新失敗「方案 A」）：從 Railway network-flow／DNS 日誌確認 08:30 台北（美東前一日 19:30 EST）觸發 Massive 免費方案未開放日K時被拒而連帶阻擋台股。已實作並通過本機測試：`latest_available_us_session` 採美東 `20:15` EOD 開放門檻（`08:30` 台北不提前硬抓）、美股供應商拒收／逾時時保留有效舊 `us_dir`/`us_etf_dir` 與既有部分快取並繼續執行台股更新、安全故障碼（`provider_unavailable`/`provider_rejected`/`provider_invalid_payload`/`tw_history_incomplete`）與 `held_history_regression` 排程投影、`tw_extras_history_complete` 來源檢查與雲端啟動自動修正不完整 `tw_extras_dir`、跳過未完成 `US-*` 目錄、移除 `first_bar` 推定上市日，以及發布歷史回退保護。**尚未推上雲端與實機重建（T014）**：仍須部署並於 Railway 離線驗證 364 檔 ETF 恢復與下輪排程。
+2026-11-18 接手完成（T015＋早上美股更新失敗「方案 A」＋T014 雲端離線重建完成）：從 Railway network-flow／DNS 日誌確認 08:30 台北（美東前一日 19:30 EST）觸發 Massive 免費方案未開放日K時被拒而連帶阻擋台股。已實作並通過本機 `sh scripts/check.sh`（2,487 Python＋37 JS＋Django checks＋`uv build`）與 43 HTTP 煙霧測試：`latest_available_us_session` 採美東 `20:15` EOD 開放門檻、美股供應商拒收／逾時時保留有效舊來源與部分快取並續跑台股、安全故障碼與 `held_history_regression` 排程投影、`tw_extras_history_complete` 檢查與雲端自癒、跳過未完成 `US-*`、移除 `first_bar` 推定上市日與發布歷史回退保護。程式已推上 `origin/main`（`b3d855f`，GitHub CI `44252194670` 通過，Railway `7f43d7ef` 上線），並已於 Railway 持有 `.daily.lock` 對齊 `/data/local/tw-extras-20261113-v1` 1,479 筆 ownership 與離線重建發布（`daily-tw-2026-11-17-us-2026-11-16-88e0a8639ba38b2ebbc7`），實測 **364 檔台股 ETF 全數恢復**、`0050` 回復 **337 根**（`2025-07-01`–`2026-11-17`）、4 檔原本缺失 ETF（`00625K`/`00707R`/`00870B`/`00986B`）全數找回，`/healthz/` 200 OK；尚待觀察 `17:30+08` 下輪排程實跑。
 
 ### 快速瀏覽網站與 EGM 釐清（2026-11-15新增）
 

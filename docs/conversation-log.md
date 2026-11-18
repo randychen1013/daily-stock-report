@@ -5,6 +5,23 @@
 
 ---
 
+## 2026-11-18T16:26+08:00｜Antigravity｜推送部署方案 A 至 Railway 並完成 T014 離線恢復 364 檔 TW ETF／0050 337 根
+
+- **使用者指示**：「好繼續」（授權推送 `main`、核對 CI/CD 上線並執行 Railway `T014` 離線重建恢復 ETF 歷史）。
+- **CI／Railway 部署驗證**：
+  - `git push origin main` 推送至 `b3d855f025476f689a45c58628e4732ff67488c0`（含程式 `9075056`、接力文件 `b24a24d` 與 Q&A 紀錄 `b3d855f`）。
+  - GitHub Actions run `44252194670`（同 SHA）`completed / success`；Railway production/web deployment `7f43d7ef-1b97-485b-9754-74d88475c84f` `SUCCESS`。
+  - 公開 HTTPS `/healthz/` 回 `200`（`{"status": "ok"}`），`/login/` 回 `200` 且 HTML 內含 `b3d855f...` build ref。
+- **T014 遇阻診斷與安全修復（未重抓任何行情）**：
+  - 首次 pre-check 與 `15:30+08` 排程發現 `sync_cloud_daily_config` 仍維持 `tw_extras_dir=TW-EXTRAS-2026-11-16`：因 `/data/local/tw-extras-20261113-v1` 先前未列於 `daily-update.json`/`current-sources.json`，其 1,474 檔仍保留 Mac `UID 501`，在 `--prepare-cloud-inputs` 之前執行 `tw_extras_history_complete` 會被 `load_private` 以 `Acquisition file is not private` 拒讀（無缺失檔、`missing_count=0`、`error_count=1474`）。
+  - 在 `/data/local/daily-update-state/.daily.lock` 鎖定與備份至 `t014-backup-20261118T080521Z`（`daily-update.json` 995 B、`current-sources.json` 601 B）後，將 `daily-update.json` 與 `current-sources.json` 的 `tw_extras_dir` 指向 `/data/local/tw-extras-20261113-v1`，隨即執行既有安全路徑 `prepare_cloud_daily_inputs(config, refresh=False)` 與 `inspect_daily_inputs(config, refresh=False)`：完成 **1,479 筆 ownership 對齊**（`permissions=0`、`metadata_locators=0`）、`inspect_ready=true`、`tw_extras_history_complete=true`。
+- **T014 離線重建與 SQLite 唯讀驗證**：
+  - 啟動單一離線 worker `pid: 62`（`run_daily_update(config, refresh=False, send=False)`，零市場網路請求），於 `2026-11-18T08:12:59Z`（`16:12:59+08`）完成 `status=complete / stage=finished / website.status=published_local`。
+  - 唯讀查核 `/data/local/outputs/daily-web-bundle.sqlite3`：`PRAGMA quick_check=ok`、snapshot `daily-tw-2026-11-17-us-2026-11-16-88e0a8639ba38b2ebbc7`、`as_of_TW=2026-11-17`、`as_of_US=2026-11-16`、`tw_stocks=2724`、`us_stocks=12201`、`tw_etf_count=364`；`0050` 回復 **337 根**（`2025-07-01`–`2026-11-17`，`listed_on=None`、`sample_pr=83`）；原全空 4 檔全數恢復（`00625K` 68 根、`00707R` 125 根、`00870B` 305 根、`00986B` 222 根）。重建後 `/healthz/` 仍 `200 OK`。
+  - 所有探針／修復短期 SSH 公鑰皆於 `finally` 撤銷（`temporary_key_revoked=true`），暫存腳本已清除；純文件更新保留本機 `main`（不另推送以免 `17:30` 前重啟容器）。待觀察 `17:30+08` 實盤排程。
+
+---
+
 ## 2026-11-18T15:10+08:00｜Antigravity｜評估新增「距歷史最高幾 % 以內」篩選條件之改動範圍與撈取耗時
 
 - **使用者原文**：「幫我評估 如果我想要加入一項 在歷史最高 幾趴以內的條件篩選 會要大改嗎 撈資料會花很多時間嗎」

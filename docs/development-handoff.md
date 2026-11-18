@@ -1,5 +1,23 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-18T16:26+08:00`
+- **Last Agent**: `Antigravity`（推送部署 `b3d855f` 至 Railway，並完成 **T014** 離線重建恢復 364 檔 TW ETF 與 `0050` 337 根）
+- **Branch / Latest Commit**: `main`；程式/測試 `9075056` 已含於線上推送 SHA **`b3d855f025476f689a45c58628e4732ff67488c0`**（GitHub CI `44252194670` success、Railway **`7f43d7ef-1b97-485b-9754-74d88475c84f` `SUCCESS`**）；本輪 T014 驗收文件提交留在本機 `main`（見 `git log -1`），未推送以免 `17:30` 前重啟容器。待審重構 `027`（`48ac4ec`）未動。
+- **T014 Recovery & Cloud State**:
+  - 15:30 排程因 `/data/local/tw-extras-20261113-v1` 仍為 Mac `UID 501`（先前的 `sync_cloud_daily_config` 在 `--prepare-cloud-inputs` 之前執行，故被 `load_private` 拒讀）而保留 `TW-EXTRAS-2026-11-16` 並於 preflight 攔下（未誤寫、未抓行情）。
+  - 在 `.daily.lock` 下備份至 `/data/local/daily-update-state/t014-backup-20261118T080521Z/` 後，將 `daily-update.json` 與 `current-sources.json` 的 `tw_extras_dir` 設為 `/data/local/tw-extras-20261113-v1`，執行 `prepare_cloud_daily_inputs(refresh=False)`（**1,479 筆 ownership 對齊**）與 `inspect_daily_inputs(refresh=False)`（`ready=true`、`tw_extras_history_complete=true`）。
+  - 單一離線 worker `pid: 62`（`run_daily_update(..., refresh=False, send=False)`，零市場網路請求）於 `08:12:59Z`（`16:12:59+08`）完成：`status=complete / stage=finished / website.status=published_local`，新 snapshot **`daily-tw-2026-11-17-us-2026-11-16-88e0a8639ba38b2ebbc7`**。
+  - SQLite `?mode=ro` 實測：`quick_check=ok`、`as_of_TW=2026-11-17`、`as_of_US=2026-11-16`、`tw_stocks=2724`、`us_stocks=12201`、`tw_etf_count=364`；`0050` 達 **337 根**（`2025-07-01`–`2026-11-17`，`listed_on=None`、`sample_pr=83`）；原缺 4 檔恢復（`00625K` 68、`00707R` 125、`00870B` 305、`00986B` 222）。**切勿刪除本機或雲端快取**（本機 `data/local/` 本輪未改）。
+- **Security & Verification**: 兩次短暫 Railway SSH 操作公鑰皆於 `finally` 撤銷（`temporary_key_revoked=true`），`/private/tmp/daily_stock_t014_{probe,recovery}.py` 已刪除。線上 `/healthz/` 200 `{status:ok}`（部署後與 bundle 換版後皆驗）、`/login/` 200 含 `b3d855f` SHA。最後程式後 `sh scripts/check.sh` 2,487 Python＋37 JS＋Django checks＋build、43 HTTP smoke 維持通過；本輪僅改文件並跑 `git diff --check`。**尚未驗證**：`17:30+08` 實盤自動排程執行（`US-2026-11-17` 與台股最新日更新）及會員登入瀏覽器畫面。
+- **Next / Constraints**:
+  1. 觀察 `17:30+08`（及次日 `08:30+08`）`@schema:cloud-scheduler-v1` 日誌與 `daily-update-status.json`，確認方案 A 實盤運作。
+  2. 若未來要從零匯入帶 `UID 501` 的全新磁碟且依賴 `sync_cloud_daily_config` 自動從 `TW-EXTRAS-*` 切換到 `tw-extras-*`，可在下個程式增量評估讓 `_resolve_complete_tw_extras` 具備匯入前安全檢查而不放寬 `load_private`（目前線上 `tw-extras-20261113-v1` 已屬 UID 0，可正常運作）。
+  3. 維持不可併發下載 worker 與重構 `027`（`48ac4ec`）事前同意規則。
+
+---
+
+### 2026-11-18 14:18 方案 A 與 T015 本機完成快照
+
 - **Updated at**: `2026-11-18T14:18+08:00`
 - **Last Agent**: `Antigravity`（接手 Codex 未額度作業；完成方案 A 美股 EOD 門檻／非阻斷延後與 TW ETF 防線 T015）
 - **Branch / Latest Commit**: 本機 `main`（FF 合併 `fix/market-history-and-update-failures`）；程式／規格／測試 commit **`9075056`**，本輪接力文件 commit 見 `git log -1`。**尚未 `git push` 至 `origin/main`**，Railway 線上仍為 `aa04479`／部署 `629bdf3c`。待審重構 `027`（`48ac4ec`）完全未動。
