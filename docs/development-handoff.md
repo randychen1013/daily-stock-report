@@ -1,5 +1,28 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at**: `2026-11-18T14:18+08:00`
+- **Last Agent**: `Antigravity`（接手 Codex 未額度作業；完成方案 A 美股 EOD 門檻／非阻斷延後與 TW ETF 防線 T015）
+- **Branch / Latest Commit**: 本機 `main`（FF 合併 `fix/market-history-and-update-failures`）；程式／規格／測試 commit **`9075056`**，本輪接力文件 commit 見 `git log -1`。**尚未 `git push` 至 `origin/main`**，Railway 線上仍為 `aa04479`／部署 `629bdf3c`。待審重構 `027`（`48ac4ec`）完全未動。
+- **Root Cause (08:30 Morning US Failure)**: Railway `network-flow`/`dns` 日誌證實 `00:29–00:32Z`（台北 `08:30`＝美東冬令 `19:30 EST`）DNS 全 `NOERROR`、前 11 筆 Massive（splits＋XNAS/XNYS/XASE）正常，第 12 筆抓 `2026-11-17` grouped 日K僅回 ~6KB 且無重試即失敗。主因是 Massive 免費方案此時尚未開放當日日K，且美股失敗連帶阻斷台股。
+- **Completed Scope (`9075056`)**:
+  - `src/daily_stock_report/market_data/daily_sync.py`: 新增 `US_EOD_RELEASE_TIME = 20:15`、`us_eod_release_time`、`latest_available_us_session`（`08:30+08` 不提前強抓）；於 `refresh_daily_sources` 遇 `ProviderHTTPError`/`ProviderRequestError`/空回應且既有 `us_dir` 有效時保留原 `us_dir`/`us_etf_dir`、`rate.json` 與部分快取，繼續更新台股。
+  - `src/daily_stock_report/cloud_runtime.py`: 新增 `_us_dir_is_usable`（跳過 `manifest.json` 為 `incomplete` 的 `US-*`）與 `_resolve_complete_tw_extras`，於 `_discover_seed_sources` 及 `sync_cloud_daily_config` 自動將不完整 `tw_extras_dir` 切回已驗證之完整歷史目錄。
+  - `src/daily_stock_report/market_data/{extras,acquisition_io}.py`、`daily_inputs.py`、`daily_update.py`、`scripts/cloud_entrypoint.py`: 整合 Codex 原先的 `tw_extras_history_complete`、移除 `first_bar` 推定上市日、`_history_regressed` 發布防線（預先快取各市場日曆），補齊 `provider_unavailable`/`provider_rejected`/`provider_invalid_payload`/`tw_history_incomplete` 與 `held_history_regression` 投影。
+  - Specs/Tests: `specs/026-daily-screener-website/{spec,tasks}.md`（`T015` 完成、`T014` 保留雲端執行）、`docs/{requirements-summary,integrations/cloud-deployment}.md`；新增/更新 `tests/{test_daily_sync,test_market_history_readiness,test_daily_inputs,test_cloud_scheduler}.py`。
+- **Untracked `data/local/` & Cloud State**: 本機 `data/local/`（TW16/US13）及會員 DB 皆未寫入或修改；未打行情 API、未連 SSH、未觸動 Railway 磁碟（線上仍 TW17/US16、364 檔 ETF 舊歷史漏載，舊 `tw-extras-20261113-v1` 仍在）。**切勿刪除本機或雲端快取**。
+- **Verification (After Last Code/Spec Edit)**:
+  - `sh scripts/check.sh`（BypassSandbox 因存取 `~/.local/bin/uv`）：**2,487 Python 測試＋Django system/migration checks＋37 JS 測試＋`uv build`（sdist/wheel）全過**（42.70s，exit 0）。
+  - `STOCK_REPORT_STATE_DIR=/tmp/daily-stock-http-antigravity-20261118 STOCK_REPORT_SMOKE_PORT=8774 sh scripts/check_web_http.sh`（BypassSandbox 因本機 port 綁定）：**43 項 HTTP smoke 全過**並清除暫存目錄（exit 0）。
+  - **未驗證**：`git push`、GitHub CI、Railway 部署更新、`T014` 雲端離線重建 364 ETF/0050（337 根）及線上 `15:30` / 次日 `08:30` 實盤排程。
+- **Next / Constraints**:
+  1. 推 `main` 至 `origin` → 等待 GitHub CI 與 Railway 部署新修補版（`sync_cloud_daily_config` 將自動修復雲端 pointer/config 的 `tw_extras_dir`）。
+  2. 執行 **T014**：在 Railway 持有 daily lock 下檢查 `tw-extras-20261113-v1` 並以 `--no-refresh` 離線重建／發布 bundle，實測 364 檔 ETF 恢復、0050 達 337 根、TW11/17、US11/16（或最新）完整上線。
+  3. 嚴守不可併發 Fugle/Massive 下載 worker、不可未經明確同意修改/合併待審重構 `027`（`48ac4ec`）。
+
+---
+
+### 2026-11-18 13:32 / 00:20 稽核與早盤診斷快照
+
 - **Latest check 2026-11-18T13:32+08 / Codex / main 3c6b690**: 08:30排程實際啟動，08:32:29 acquisition_failed/unexpected_failure，保舊bundle；active仍TW17/US16，ETF缺口未修。下輪15:30。scheduler logs與cloud_repair.py status只讀exit0、temporary_key_revoked=true，無資料改動；根因待查。最後文件diff-check後提交，未跑app測試。
 
 - **Updated at**: `2026-11-18T00:20+08:00`

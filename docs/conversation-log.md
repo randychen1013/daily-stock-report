@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-11-18T14:18+08:00｜Antigravity｜接手完成方案 A（美股 EOD 開放門檻＋非阻斷延後）與 TW ETF 防線（T015）
+
+- **使用者原文**：「今天早上美股更新失敗 幫我查mac railway 的紀錄 然後跟我說原因 目前codex 正在修復 不要影響到他的情況下把東西修好 報告 或是等他結束再開始」；其後「Codex 改到一半沒額度了 你現在接手把它改完 採用方案a」、「繼續完成方案a」。
+- **Railway 根因查證（只讀）**：透過 Railway MCP `get-logs` 查核服務 `web`（`5ba938b9-...`）於 `2026-11-18T00:29–00:33Z`（台北 `08:29–08:33`）之 `dns`/`network-flow` 紀錄。`api.massive.com` DNS 解析全為 `NOERROR`，前 11 筆 HTTPS 請求（splits 檢查、`XNAS` 6 頁、`XNYS` 3 頁、`XASE` 1 頁，單筆 8.7KB–315KB）均正常；第 12 筆於 `00:32:28Z` 抓取 `2026-11-17` grouped 日K 僅回約 6KB 且無重試，於 `00:32:29.6Z` 以 `acquisition_failed`／`unexpected_failure` 結束。研判 `08:30+08`（冬令時間美東 `19:30 EST`）雖過收盤 `16:00 EST`，仍早於 Massive 免費 Stocks Basic 方案當日日K開放時間，故被拒絕，並連帶阻斷後續台股更新。
+- **接手並完成程式修改（commit `9075056`）**：
+  - 延續並完成 Codex 在 `fix/market-history-and-update-failures` 的未提交改動：`tw_extras_history_complete`（`extras.py`）、`tw_history_incomplete` 檢查（`daily_inputs.py`）、移除 `first_bar` 推定 `listed_on`、`ProviderRequestError`（`acquisition_io.py`）、`_history_regressed` 發布防線（`daily_update.py`）及 `tests/test_market_history_readiness.py`。
+  - 依 **方案 A** 新增 `US_EOD_RELEASE_TIME = 20:15`、`us_eod_release_time` 與 `latest_available_us_session`（`daily_sync.py`），`08:30` 台北（美東前日 `19:30 EST`）不提前抓取未開放交易日；若已過門檻仍遇 `ProviderHTTPError`、`ProviderRequestError` 或空白回應且既有 `us_dir` 有效（非 `refresh_adjusted_history`），保留原 `us_dir`/`us_etf_dir` 與已取得的 `rate.json`/部分不可變快取，繼續更新台股而不整輪失敗。
+  - 擴充安全失敗碼 `provider_invalid_payload`（`daily_inputs.py`/`daily_update.py`）、最佳化 `_history_regressed` 預先解析每市場日曆，於 `scripts/cloud_entrypoint.py` 加入 `held_history_regression` 白名單狀態投影；於 `cloud_runtime.py` 新增 `_us_dir_is_usable`（跳過 `manifest.json` 為 `incomplete` 的 `US-*` 目錄）與 `_resolve_complete_tw_extras`（於 `sync_cloud_daily_config` 自動修正 `daily-update.json` 與 `current-sources.json` 中不完整的 `tw_extras_dir`）。
+- **規格／測試／交接**：更新 `specs/026-daily-screener-website/{spec,tasks}.md`（`T015` 完成、`T014` 保留待推上雲端重建實測）、`docs/requirements-summary.md`、`docs/integrations/cloud-deployment.md`。新增測試覆蓋 `latest_available_us_session`、`403`/空回應延後美股並續跑台股、`provider_invalid_payload`、`sync_cloud_daily_config` 自癒與跳過 `incomplete` US 目錄，以及 scheduler `held_history_regression`/安全碼投影。
+- **驗證結果（最後程式碼與規格修改後）**：`sh scripts/check.sh` 通過 **2,487 Python 測試 ＋ Django system/migration checks ＋ 37 前端 JS 測試 ＋ `uv build`**（sdist/wheel）；`STOCK_REPORT_SMOKE_PORT=8774 sh scripts/check_web_http.sh` 通過 **43 項 HTTP 煙霧測試**（臨時目錄已清除）。**尚未執行**：`git push`、Railway CI/部署、雲端 T014 離線恢復 364 檔 TW ETF（0050 337 根）與實際排程觀察。
+
+---
+
 ## 2026-11-18T13:32+08:00｜Codex｜美股更新失敗與ETF修復狀態
 
 使用者詢問美股剛剛沒更新、0050問題修復了嗎。唯讀實查Railway：08:30排程通過preparation/preflight後啟動，08:32:29 acquisition_failed／unexpected_failure，previous_result_retained；根因尚未定位。active bundle仍TW11/17、US11/16；下一排程15:30。ETF歷史缺口尚未修復，不能將前輪稽核當修復。railway scheduler logs與python3 /private/tmp/daily_stock_cloud_repair.py status皆exit0；短期key撤銷true，無行情改動／下載。未跑app測試；只更新接力文件。
