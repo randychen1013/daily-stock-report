@@ -358,3 +358,21 @@ def test_startup_configuration_error_does_not_prevent_web_process_start(schedule
     assert processes == ['gunicorn', 'caddy']
     assert records[0]['event'] == 'blocked' and records[0]['reason_code'] == 'configuration_unavailable'
     assert 'private-secret' not in json.dumps(records)
+
+
+@pytest.mark.parametrize('reason_code', [
+    'provider_rejected', 'provider_unavailable', 'provider_invalid_payload', 'tw_history_incomplete',
+])
+def test_update_projection_preserves_provider_and_history_regression_codes(scheduler, monkeypatch, capsys, reason_code):
+    result = update(
+        'failed',
+        stage='website',
+        error_code='website_failed',
+        reason_code=reason_code,
+        website={'status': 'held_history_regression'},
+    )
+    harness(monkeypatch, scheduler, [preparation(), preflight(), preparation(), preflight(), (1, result)])
+    finished = [record for record in events(capsys) if record['event'] == 'finished'][0]
+    assert finished['status'] == 'failed'
+    assert finished['reason_code'] == reason_code
+    assert finished['website_status'] == 'held_history_regression'

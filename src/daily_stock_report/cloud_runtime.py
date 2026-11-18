@@ -70,6 +70,46 @@ def ensure_cloud_layout(volume_root: str | Path) -> dict[str, str]:
     }
 
 
+def _us_dir_is_usable(path: Path) -> bool:
+    manifest = path / "manifest.json"
+    if manifest.is_symlink() or not manifest.is_file():
+        return True
+    try:
+        data = strict_json(load_private(manifest))
+    except Exception:
+        return True
+    return not (isinstance(data, dict) and data.get("status") == "incomplete")
+
+
+def _resolve_complete_tw_extras(lroot: Path, sources: Mapping[str, object]) -> str | None:
+    tw_source = sources.get("tw_source_dir")
+    if not isinstance(tw_source, str) or not tw_source:
+        return None
+    src_path = Path(tw_source)
+    if src_path.is_symlink() or not (src_path / "stock-info.json").is_file():
+        return None
+    current_extras = sources.get("tw_extras_dir")
+    if isinstance(current_extras, str) and Path(current_extras).is_symlink():
+        return None
+    events_dir = sources.get("tw_events_dir") if isinstance(sources.get("tw_events_dir"), str) else None
+    from .market_data.extras import resolve_tw_extras_dir, tw_extras_history_complete
+
+    resolved = resolve_tw_extras_dir(src_path, current_extras if isinstance(current_extras, str) else None)
+    if resolved is not None and tw_extras_history_complete(src_path, resolved, events_dir=events_dir):
+        return None
+    daily_sources = lroot / "daily-sources"
+    choices = [lroot / "tw-extras-20261113-v1"]
+    if daily_sources.is_dir() and not daily_sources.is_symlink():
+        choices.extend(sorted(daily_sources.glob("TW-EXTRAS-*"), reverse=True))
+    for choice in dict.fromkeys(choices):
+        if choice.is_dir() and not choice.is_symlink() and tw_extras_history_complete(
+            src_path, choice, events_dir=events_dir
+        ):
+            resolved_str = str(choice.absolute())
+            return None if resolved_str == current_extras else resolved_str
+    return None
+
+
 def _discover_seed_sources(local_root: Path) -> dict[str, str]:
     candidates: dict[str, Path] = {
         "tw_source_dir": local_root / "tw-verification-source-20261113-v1",
@@ -85,7 +125,10 @@ def _discover_seed_sources(local_root: Path) -> dict[str, str]:
         us_dirs = sorted(
             p
             for p in daily_sources.glob("US-*")
-            if p.is_dir() and not p.is_symlink() and not p.name.startswith("US-ETF-")
+            if p.is_dir()
+            and not p.is_symlink()
+            and not p.name.startswith("US-ETF-")
+            and _us_dir_is_usable(p)
         )
         if us_dirs:
             candidates["us_dir"] = us_dirs[-1]
@@ -108,8 +151,12 @@ def _discover_seed_sources(local_root: Path) -> dict[str, str]:
             latest_fast = tw_fast_dirs[-1]
             candidates["tw_source_dir"] = latest_fast / "source"
             candidates["tw_daily_dir"] = latest_fast / "daily"
+    resolved = {key: str(path.absolute()) for key, path in candidates.items()}
+    healed_extras = _resolve_complete_tw_extras(local_root, resolved)
+    if healed_extras is not None:
+        resolved["tw_extras_dir"] = healed_extras
     # Keep imported aliases visible to readiness checks instead of resolving them away.
-    return {key: str(path.absolute()) for key, path in candidates.items()}
+    return resolved
 
 
 def write_cloud_daily_config(
@@ -211,6 +258,8 @@ def sync_cloud_daily_config(local_root: str | Path, layout: Mapping[str, str]) -
     if pointer.is_symlink():
         raise ValueError("Daily source pointer path must not be a symlink")
     if pointer.is_file():
+        pointer_data = None
+        pointer_sources = None
         try:
             pointer_data = strict_json(load_private(pointer))
             pointer_sources = pointer_data.get("sources") if isinstance(pointer_data, dict) else None
@@ -223,10 +272,22 @@ def sync_cloud_daily_config(local_root: str | Path, layout: Mapping[str, str]) -
             # Privacy/JSON failures need explicit readiness diagnostics. Do not
             # erase a current snapshot simply because its imported owner differs.
             stale_pointer = False
+            pointer_data = None
+            pointer_sources = None
         if stale_pointer:
             pointer.unlink()
+        elif isinstance(pointer_sources, dict):
+            healed_pointer = _resolve_complete_tw_extras(lroot, pointer_sources)
+            if healed_pointer is not None:
+                save_private_json(
+                    pointer,
+                    {**pointer_data, "sources": {**pointer_sources, "tw_extras_dir": healed_pointer}},
+                    replace=True,
+                )
 
     needs_write = not config_path.exists()
+    existing: dict = {}
+    sources = None
     if not needs_write:
         try:
             existing = strict_json(load_private(config_path))
@@ -248,8 +309,19 @@ def sync_cloud_daily_config(local_root: str | Path, layout: Mapping[str, str]) -
 
     if needs_write:
         write_cloud_daily_config(lroot, layout)
-    elif existing.get("cloud_import_root") != str(lroot):
-        save_private_json(config_path, {**existing, "cloud_import_root": str(lroot)}, replace=True)
+    else:
+        updated_cfg = dict(existing)
+        changed = False
+        if updated_cfg.get("cloud_import_root") != str(lroot):
+            updated_cfg["cloud_import_root"] = str(lroot)
+            changed = True
+        if isinstance(sources, dict):
+            healed = _resolve_complete_tw_extras(lroot, sources)
+            if healed is not None:
+                updated_cfg["sources"] = {**sources, "tw_extras_dir": healed}
+                changed = True
+        if changed:
+            save_private_json(config_path, updated_cfg, replace=True)
     return config_path
 
 

@@ -29,7 +29,8 @@ INPUT_ISSUE_CODES = frozenset({
     'invalid_source_identity', 'metadata_source_missing',
     'metadata_identity_mismatch', 'metadata_locator_invalid',
     'cloud_scope_violation', 'cloud_layout_invalid', 'owner_repair_denied',
-    'repair_failed', 'file_changed', 'input_limit_exceeded',
+    'repair_failed', 'file_changed', 'input_limit_exceeded', 'tw_history_incomplete',
+    'provider_unavailable', 'provider_rejected', 'provider_invalid_payload',
 })
 _SEED = re.compile(r'(?:tw-(?:verification-source|prices|history-supplement|official-events|extras)-[A-Za-z0-9-]+|us-verification-[A-Za-z0-9-]+|us-etf-metadata)\Z')
 _DAILY = re.compile(r'(?:US-(?:ETF-)?\d{4}-\d{2}-\d{2}(?:-reconcile-[A-Za-z0-9]+)?|TW-(?:EXTRAS-)?\d{4}-\d{2}-\d{2}(?:-fast)?|us-etf-metadata)\Z')
@@ -241,6 +242,12 @@ class _Inputs:
                 extra = resolve_tw_extras_dir(group['tw_source_dir'], group.get('tw_extras_dir'))
                 if extra is not None:
                     self.tree(extra, 'tw_extras_dir')
+                    # During collection, ownership adoption has not happened yet.
+                    # Content verification belongs to the read-only inspection pass.
+                    if not self.repair:
+                        from .market_data.extras import tw_extras_history_complete
+                        if not tw_extras_history_complete(group['tw_source_dir'], extra, events_dir=group.get('tw_events_dir')):
+                            _fail('tw_history_incomplete', 'tw_extras_dir')
                 daily = Path(group.get('tw_daily_dir') or Path(group['tw_source_dir']).parent / 'daily')
                 if daily.exists() or daily.is_symlink():
                     self.tree(daily, 'tw_daily_dir')

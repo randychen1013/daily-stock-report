@@ -5,7 +5,7 @@ validators. Refreshing prices does not certify the declared security universe,
 listing identities or Taiwan corporate-action coverage.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as dt_time, timedelta
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -15,7 +15,16 @@ from pathlib import Path
 import time
 from urllib.parse import urlencode
 
-from .acquisition_io import RawClient, cache_response, load_private, read_cached_response, save_private_json, strict_json
+from .acquisition_io import (
+    ProviderHTTPError,
+    ProviderRequestError,
+    RawClient,
+    cache_response,
+    load_private,
+    read_cached_response,
+    save_private_json,
+    strict_json,
+)
 from .extras import (
     copy_matching_tw_extras,
     discover_tw_extra_targets,
@@ -31,6 +40,13 @@ from .us_verification_snapshot import us_session_close
 from .tw_verification_snapshot import tw_session_close
 
 
+US_EOD_RELEASE_TIME = dt_time(20, 15)
+_US_DEFER_VALUE_ERRORS = frozenset({
+    'Invalid provider response envelope',
+    'Invalid adjustment, date or missing benchmark',
+})
+
+
 def latest_closed_us_session(now):
     """Use the existing explicitly bounded exchange calendar and close times."""
     if not isinstance(now, datetime) or now.utcoffset() is None:
@@ -44,6 +60,27 @@ def latest_closed_us_session(now):
             pass
         cursor -= timedelta(days=1)
     raise ValueError('No supported completed US session')
+
+
+def us_eod_release_time(session):
+    """Return Massive Stocks Basic grouped-daily release boundary in New York time."""
+    close = us_session_close(session)
+    return max(close, datetime.combine(session, US_EOD_RELEASE_TIME, close.tzinfo))
+
+
+def latest_available_us_session(now):
+    """Return the newest US session past the free-tier EOD release window."""
+    if not isinstance(now, datetime) or now.utcoffset() is None:
+        raise ValueError('Current time must have a UTC offset')
+    cursor = now.astimezone(us_session_close(date(2026, 11, 13)).tzinfo).date()
+    for _ in range(12):
+        try:
+            if now >= us_eod_release_time(cursor):
+                return cursor
+        except ValueError:
+            pass
+        cursor -= timedelta(days=1)
+    raise ValueError('No supported available US session')
 
 
 def taiwan_candidate_date(now):
@@ -424,39 +461,66 @@ def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep,
     root = _private_directory(config.get('sync_root', state / 'sources'))
     pointer = state / 'current-sources.json'
     sources = (strict_json(load_private(pointer))['sources'] if pointer.exists() else dict(config['sources']))
-    us_date = latest_closed_us_session(now)
+    us_date = latest_available_us_session(now)
     us_name = 'US-' + us_date.isoformat()
-    if config.get('refresh_adjusted_history', False):
+    reconcile = bool(config.get('refresh_adjusted_history', False))
+    if reconcile:
         us_name += '-reconcile-' + now.strftime('%Y%m%dT%H%M%S%f')
     previous_us = Path(sources['us_dir'])
-    with _source_lock(previous_us):
+    prev_us_etf_dir = sources.get("us_etf_dir")
+    prior_us_valid = False
+    if not reconcile:
         try:
-            us_path = refresh_us_source(previous_us, root / us_name, us_date,
-                                        keys['MASSIVE_API_KEY'], transport=transport, sleep=sleep, clock=clock,
-                                        refresh_adjusted_history=config.get('refresh_adjusted_history', False))
-        finally:
-            rate = root / us_name / 'rate.json'
-            if rate.exists():
-                save_private_json(previous_us / 'rate.json', strict_json(load_private(rate)), replace=True)
-    sources['us_dir'] = str(us_path)
-    if sources.get("us_etf_dir"):
-        us_iso = us_date.isoformat()
-        candidate_etf_dir = root / f"US-ETF-{us_iso}"
-        if is_us_etf_dir_complete_for_date(sources["us_etf_dir"], us_iso):
-            pass
-        elif is_us_etf_dir_complete_for_date(candidate_etf_dir, us_iso):
-            sources["us_etf_dir"] = str(candidate_etf_dir)
-        else:
-            us_etf_dest = _private_directory(candidate_etf_dir)
-            fetch_us_subbrokerage_metadata(
-                us_etf_dest,
-                keys["MASSIVE_API_KEY"],
-                as_of=us_iso,
-                transport=transport,
-                sleep=sleep,
-                clock=clock,
+            prior_identity = strict_json(load_private(previous_us / 'identity.json'))
+            prior_us_valid = (
+                isinstance(prior_identity, dict)
+                and prior_identity.get('schema') == 'us-raw-verification-v1'
+                and date.fromisoformat(prior_identity['as_of']) <= us_date
             )
-            sources["us_etf_dir"] = str(us_etf_dest)
+        except (OSError, ValueError, KeyError, TypeError):
+            prior_us_valid = False
+    try:
+        with _source_lock(previous_us):
+            try:
+                us_path = refresh_us_source(previous_us, root / us_name, us_date,
+                                            keys['MASSIVE_API_KEY'], transport=transport, sleep=sleep, clock=clock,
+                                            refresh_adjusted_history=reconcile)
+            finally:
+                rate = root / us_name / 'rate.json'
+                if rate.exists():
+                    save_private_json(previous_us / 'rate.json', strict_json(load_private(rate)), replace=True)
+        next_us_etf_dir = prev_us_etf_dir
+        if prev_us_etf_dir:
+            us_iso = us_date.isoformat()
+            candidate_etf_dir = root / f"US-ETF-{us_iso}"
+            if is_us_etf_dir_complete_for_date(prev_us_etf_dir, us_iso):
+                pass
+            elif is_us_etf_dir_complete_for_date(candidate_etf_dir, us_iso):
+                next_us_etf_dir = str(candidate_etf_dir)
+            else:
+                us_etf_dest = _private_directory(candidate_etf_dir)
+                fetch_us_subbrokerage_metadata(
+                    us_etf_dest,
+                    keys["MASSIVE_API_KEY"],
+                    as_of=us_iso,
+                    transport=transport,
+                    sleep=sleep,
+                    clock=clock,
+                )
+                next_us_etf_dir = str(us_etf_dest)
+        sources['us_dir'] = str(us_path)
+        if prev_us_etf_dir:
+            sources["us_etf_dir"] = next_us_etf_dir
+    except Exception as exc:
+        if prior_us_valid and (
+            isinstance(exc, (ProviderHTTPError, ProviderRequestError))
+            or (isinstance(exc, ValueError) and str(exc) in _US_DEFER_VALUE_ERRORS)
+        ):
+            sources['us_dir'] = str(previous_us)
+            if prev_us_etf_dir:
+                sources["us_etf_dir"] = prev_us_etf_dir
+        else:
+            raise
     prev_tw_source = sources['tw_source_dir']
     prev_tw_prices = sources['tw_prices_dir']
     with _source_lock(sources['tw_prices_dir']):

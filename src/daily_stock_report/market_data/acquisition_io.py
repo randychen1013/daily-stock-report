@@ -100,6 +100,10 @@ class ProviderHTTPError(ValueError):
         super().__init__("Provider request was rejected")
 
 
+class ProviderRequestError(ValueError):
+    """Transient provider attempts exhausted; no upstream diagnostics retained."""
+
+
 class RawClient:
     """Bounded GET client; callers create and lock their private job directory.
 
@@ -199,8 +203,8 @@ class RawClient:
                 self._check_body(raw)
                 return raw
             if attempt == 2:
-                raise ValueError("Provider request failed after bounded attempts") from None
-        raise ValueError("Provider request failed")
+                raise ProviderRequestError("Provider request failed after bounded attempts") from None
+        raise ProviderRequestError("Provider request failed")
 
 
 def _cached_bytes(path, expected_url):

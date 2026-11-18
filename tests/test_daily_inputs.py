@@ -22,7 +22,8 @@ def seeded_cloud(tmp_path):
     }
     for value in sources.values():
         Path(value).mkdir(parents=True, mode=0o700)
-    save_private_json(Path(sources['tw_source_dir']) / 'plan.json', {'as_of': '2026-11-13'})
+    save_private_json(Path(sources['tw_source_dir']) / 'plan.json', {'as_of': '2026-11-13', 'calendar': ['2026-11-13']})
+    save_private_json(Path(sources['tw_source_dir']) / 'stock-info.json', {'data': []})
     save_private_json(Path(sources['tw_prices_dir']) / 'identity.json', {'schema': 'tw-raw-collection-v1'})
     save_private_json(Path(sources['us_dir']) / 'identity.json', {'schema': 'us-raw-verification-v1', 'as_of': '2026-11-13'})
     save_private_json(Path(sources['us_etf_dir']) / 'tickers-XNAS-000.json', {'results': []})

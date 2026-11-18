@@ -16,7 +16,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from .market_data.acquisition_io import load_private, save_private_json, strict_json
+from .market_data.acquisition_io import load_private, save_private_json, strict_json, ProviderHTTPError, ProviderRequestError
 from .daily_inputs import (
     DailyInputError, inspect_daily_inputs, prepare_cloud_daily_inputs,
     validate_cloud_input_layout,
@@ -40,7 +40,25 @@ def _acquire_daily_lock(lock):
         raise
 
 
+_SAFE_PROVIDER_PAYLOAD_ERRORS = frozenset({
+    'Invalid provider response envelope',
+    'Invalid provider result rows',
+    'Invalid provider pagination',
+    'Invalid or duplicate provider ticker',
+    'Invalid adjustment, date or missing benchmark',
+    'Invalid provider price or timestamp',
+    'Invalid provider timestamp',
+    'Provider date does not match request',
+})
+
+
 def _safe_failure_reason(exc):
+    if isinstance(exc, ProviderRequestError):
+        return {'reason_code': 'provider_unavailable'}
+    if isinstance(exc, ProviderHTTPError):
+        return {'reason_code': 'provider_rejected'}
+    if isinstance(exc, ValueError) and str(exc) in _SAFE_PROVIDER_PAYLOAD_ERRORS:
+        return {'reason_code': 'provider_invalid_payload'}
     if isinstance(exc, DailyInputError):
         return {'reason_code': exc.code, 'role': exc.role}
     return {'reason_code': 'unexpected_failure'}
@@ -104,6 +122,28 @@ def _bundle_metadata(path):
         raise ValueError('Website bundle metadata is invalid') from None
 
 
+def _history_regressed(previous, candidate, metadata):
+    """Compare observed dates, never inferred listing dates or adjusted prices."""
+    with sqlite3.connect(Path(previous).resolve().as_uri() + '?mode=ro', uri=True) as old, sqlite3.connect(Path(candidate).resolve().as_uri() + '?mode=ro', uri=True) as new:
+        old_has = old.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='candles'").fetchone()
+        if not old_has:  # Older metadata-only bundle format has no history to protect.
+            return False
+        if not new.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='candles'").fetchone():
+            return True
+        calendars = {}
+        for market, symbol, raw in old.execute('SELECT market,symbol,series_json FROM candles'):
+            calendar = calendars.get(market)
+            if calendar is None:
+                calendar = calendars[market] = set(json.loads(metadata['sessions_' + market]))
+            required = {bar[0] for bar in json.loads(raw) if bar[0] in calendar}
+            if not required:
+                continue
+            row = new.execute('SELECT series_json FROM candles WHERE market=? AND symbol=?', (market, symbol)).fetchone()
+            if row is None or not required.issubset({bar[0] for bar in json.loads(row[0])}):
+                return True
+    return False
+
+
 def publish_website_bundle(source, output_root, *, snapshot_id):
     """Publish one checked SQLite version without regressing dates or complete coverage.
 
@@ -122,6 +162,8 @@ def publish_website_bundle(source, output_root, *, snapshot_id):
             return {'status': 'held_older_data', 'snapshot_id': previous['snapshot_id']}
         if previous.get('is_full_market_complete') == '1' and metadata.get('is_full_market_complete') != '1':
             return {'status': 'held_incomplete', 'snapshot_id': previous['snapshot_id']}
+        if _history_regressed(target, source, metadata):
+            return {'status': 'held_history_regression', 'snapshot_id': previous['snapshot_id']}
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(prefix='.website-', dir=root, delete=False) as handle:

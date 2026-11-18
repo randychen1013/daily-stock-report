@@ -33,6 +33,7 @@ SAFE_ERROR_CODES = frozenset({
 SAFE_STAGES = frozenset({"preparation", "acquisition", "build", "website", "notifications", "finished"})
 SAFE_WEBSITE_STATUSES = frozenset({
     "published_local", "previous_result_retained", "held_older_data", "held_incomplete",
+    "held_history_regression",
 })
 
 

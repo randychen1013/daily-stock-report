@@ -21,6 +21,7 @@ from .acquisition_io import (
     RawClient,
     cache_response,
     load_private,
+    read_cached_response,
     save_private_json,
     strict_json,
 )
@@ -719,6 +720,34 @@ def _fugle_candles_url(symbol: str, start: date, end: date) -> str:
     )
 
 
+def tw_extras_history_complete(tw_source_dir, directory, *, events_dir=None):
+    """Verify every current target against immutable historical chunk evidence."""
+    try:
+        src, root = Path(tw_source_dir), Path(directory)
+        if root.is_symlink() or not root.is_dir():
+            return False
+        plan_path = src / 'base-plan.json'
+        plan = strict_json(load_private(plan_path if plan_path.exists() else src / 'plan.json'))
+        chunks = _date_chunks(date.fromisoformat(plan['calendar'][0]), date.fromisoformat(plan['as_of']), max_span_days=364)
+        targets = discover_tw_extra_targets(src, events_dir=events_dir)
+        for symbol in targets:
+            for index, (start, end) in enumerate(chunks):
+                path = root / f'prices-{symbol}-{index:02d}.json'
+                absence = path.with_suffix('.absence.json')
+                url = _fugle_candles_url(symbol, start, end)
+                if path.exists() and absence.exists():
+                    return False
+                if absence.exists():
+                    proof = strict_json(load_private(absence))
+                    if proof.get('request_url') != url or proof.get('http_status') != 404:
+                        return False
+                else:
+                    read_cached_response(path, url, lambda payload: _validate_fugle_candles(payload, symbol, start, end))
+        return True
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return False
+
+
 def fetch_tw_extras(
     destination: str | Path,
     tw_source_dir: str | Path,
@@ -875,8 +904,6 @@ def load_tw_extras(
             continue
         first_bar = min(closes)
         listed_on: date | None = info["listed_on"]
-        if listed_on is None and first_bar > first_session:
-            listed_on = first_bar
 
         if info["kind"] == "etf":
             sid = "tw_etf_otc" if info["exchange"] == "TPEx" else "tw_etf_listed"

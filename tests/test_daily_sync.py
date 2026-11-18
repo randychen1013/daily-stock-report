@@ -9,7 +9,8 @@ import pytest
 
 from daily_stock_report.market_data.acquisition_io import save_private_json
 from daily_stock_report.market_data.daily_sync import (
-    latest_closed_us_session, taiwan_candidate_date, refresh_us_source, refresh_tw_source,
+    latest_available_us_session, latest_closed_us_session, taiwan_candidate_date,
+    refresh_us_source, refresh_tw_source, us_eod_release_time,
 )
 from daily_stock_report.market_data.us_verification_fetch import EXCHANGES, us_sessions
 
@@ -41,7 +42,24 @@ def test_naive_execution_time_is_rejected():
     with pytest.raises(ValueError):
         latest_closed_us_session(datetime(2026, 11, 15))
     with pytest.raises(ValueError):
+        latest_available_us_session(datetime(2026, 11, 15))
+    with pytest.raises(ValueError):
         taiwan_candidate_date(datetime(2026, 11, 15))
+
+
+@pytest.mark.parametrize('stamp,expected_closed,expected_available', [
+    ('2026-11-18T08:30:00+08:00', '2026-11-17', '2026-11-16'),
+    ('2026-11-18T09:14:59+08:00', '2026-11-17', '2026-11-16'),
+    ('2026-11-18T09:15:00+08:00', '2026-11-17', '2026-11-17'),
+    ('2026-11-18T15:30:00+08:00', '2026-11-17', '2026-11-17'),
+    ('2026-11-28T09:15:00+08:00', '2026-11-27', '2026-11-27'),
+])
+def test_us_available_session_respects_eod_release_window(stamp, expected_closed, expected_available):
+    now = datetime.fromisoformat(stamp)
+    assert latest_closed_us_session(now).isoformat() == expected_closed
+    assert latest_available_us_session(now).isoformat() == expected_available
+    assert us_eod_release_time(date(2026, 11, 17)).isoformat() == '2026-11-17T20:15:00-05:00'
+    assert us_eod_release_time(date(2026, 11, 27)).isoformat() == '2026-11-27T20:15:00-05:00'
 
 
 def us_identity(as_of):
@@ -289,3 +307,89 @@ def test_refresh_daily_sources_fast_tw_skips_tw_extras_refetch(tmp_path, monkeyp
     assert updated["tw_prices_dir"] == tw_sources["tw_prices_dir"]
     assert updated["tw_extras_dir"] == str(tw_extras)
     assert Path(updated["tw_daily_dir"], "day-2026-11-13.json").is_file()
+
+
+@pytest.mark.parametrize("failure_mode", ["http_403", "empty_envelope"])
+def test_refresh_daily_sources_defers_us_on_provider_rejection_and_still_updates_tw(
+    tmp_path, monkeypatch, failure_mode,
+):
+    from urllib.error import HTTPError
+    from daily_stock_report.market_data.daily_sync import refresh_daily_sources
+    from daily_stock_report.market_data.tw_daily_batch import (
+        TPEX_ESB_LATEST_URL,
+        TPEX_MAINBOARD_QUOTES_URL,
+        TWSE_STOCK_DAY_ALL_URL,
+    )
+    from tests.test_tw_daily_batch import _build_complete_tw_fixture
+
+    root = tmp_path / "daily-sources"
+    root.mkdir(mode=0o700)
+    us_dir = tmp_path / "US-2026-11-12"
+    us_dir.mkdir(mode=0o700)
+    save_private_json(us_dir / "identity.json", us_identity(date(2026, 11, 12)))
+    us_etf_dir = tmp_path / "us-etf-metadata"
+    us_etf_dir.mkdir(mode=0o700)
+
+    tw_sources = _build_complete_tw_fixture(
+        tmp_path,
+        sessions=["2026-11-12"],
+        symbols=[{"symbol": "2330", "listed_on": "1994-09-05", "name": "TSMC", "venue": "twse"}],
+        closes_by_sym={"2330": {"2026-11-12": 2200.0}},
+    )
+
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    creds = tmp_path / "creds.json"
+    save_private_json(creds, {"MASSIVE_API_KEY": "mkey", "FUGLE_API_KEY": "fkey"})
+
+    monkeypatch.setattr(
+        "daily_stock_report.market_data.daily_sync.fetch_us_subbrokerage_metadata",
+        lambda *a, **kw: pytest.fail("deferred US run should not fetch US ETF metadata"),
+    )
+
+    def transport(url: str, headers: dict) -> bytes:
+        if "api.massive.com/stocks/v1/splits" in url:
+            return json.dumps({"status": "OK", "results": []}).encode("utf-8")
+        if "api.massive.com/v3/reference/tickers/types" in url:
+            return json.dumps({"status": "OK", "results": [{"code": "CS"}]}).encode("utf-8")
+        if "api.massive.com/v3/reference/tickers" in url:
+            return json.dumps({"status": "OK", "results": [{"ticker": "AAPL"}]}).encode("utf-8")
+        if "api.massive.com/v2/aggs/grouped/" in url:
+            if failure_mode == "http_403":
+                raise HTTPError(url, 403, "Forbidden", {}, None)
+            return json.dumps({"status": "OK", "results": []}).encode("utf-8")
+        if "candles/IX0001" in url:
+            rows = [{"date": "2026-11-12", "close": 22500.0}, {"date": "2026-11-13", "close": 22600.0}]
+            return json.dumps({"symbol": "IX0001", "data": rows}).encode("utf-8")
+        if url == TWSE_STOCK_DAY_ALL_URL:
+            return (
+                '"日期","證券代號","證券名稱","成交股數","成交金額","開盤價","最高價","最低價","收盤價","漲跌價差","成交筆數"\n'
+                '"1151113","2330","台積電","1000","1000","2210","2220","2200","2215","15","1"\n'
+            ).encode("utf-8")
+        if url == TPEX_MAINBOARD_QUOTES_URL:
+            return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "1240", "Close": "50", "Open": "50", "High": "50", "Low": "50", "TradingShares": "10"}]).encode("utf-8")
+        if url == TPEX_ESB_LATEST_URL:
+            return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    # 2026-11-14 06:00 UTC = 2026-11-14 01:00 EST -> us_date is 2026-11-13, tw_candidate is 2026-11-13.
+    now = datetime(2026, 11, 14, 6, 0, tzinfo=timezone.utc)
+    updated = refresh_daily_sources(
+        {
+            "state_dir": str(state),
+            "sync_root": str(root),
+            "market_data_credentials": str(creds),
+            "sources": {"us_dir": str(us_dir), "us_etf_dir": str(us_etf_dir), **tw_sources},
+        },
+        now=now,
+        transport=transport,
+        sleep=lambda _: None,
+        clock=lambda: now.timestamp(),
+    )
+    assert updated["us_dir"] == str(us_dir)
+    assert updated["us_etf_dir"] == str(us_etf_dir)
+    assert (us_dir / "rate.json").is_file()
+    assert Path(updated["tw_daily_dir"], "day-2026-11-13.json").is_file()
+    saved = json.loads((state / "current-sources.json").read_text(encoding="utf-8"))
+    assert saved["sources"]["us_dir"] == str(us_dir)
+    assert saved["sources"]["tw_daily_dir"] == updated["tw_daily_dir"]
