@@ -5,6 +5,42 @@
 
 ---
 
+## 2026-11-19T22:10+08:00｜Antigravity｜全專案「只做減法」瘦身健檢（規格／測試／程式碼三方對照）與依使用者拍板執行 Tier 1–4 及矛盾 #1–#8 收斂
+
+- **使用者原文**：
+  1. 「請對照專案的規格、測試與程式碼做一次「只做減法」的瘦身健檢：挑出規格裡過期或看 code 就知道的贅述、綁死內部實作的脆弱測試，以及無用的死碼與過度抽象。遇到三者矛盾時不要自行腦補修正，也不要順手新增文件或測試，只列證據交給我裁決。先別改檔，按瘦身效益給我一份具體的「刪除／合併清單」（附檔案與段落位置）。」
+  2. 審閱完健檢清單後明確拍板：「矛盾 #1 採混排+純個股對照、#2/#3 整塊刪，其餘矛盾跟 Tier 1–4 全做，記進 conversation-log」
+- **第一輪唯讀健檢核心證據摘要（交由使用者裁決之 8 項三方矛盾與 Tier 1–4 清單）**：
+  - **三方矛盾 #1–#8**：
+    - **#1 主 PR 排行母體**：`rs.py:30`/`verification.py:33` 預設 `DEFAULT_EXCLUDED_KINDS` 排除 ETF/ETP/興櫃，舊規格（`002`、`025`、`026/validation.md`）與舊測試沿用排除口徑；但 `web_bundle.py:19,39` 與 `026/spec.md:18-19` 已改用 `MIXED_EXCLUDED_KINDS = ("index",)` 全商品混排＋`equity_pr` 純個股對照（`verification_to_dict` 漏輸出 `kind`/`equity_pr`）。→ **拍板**：統一採混排＋純個股對照。
+    - **#2 通知重試政策**：`notifications/policy.py` 定義嚴格 HTTP 狀態重試策略且具獨立測試，但實際上只在 `gmail_delivery.py` 硬傳 `http_status=250` 做無效儀式性呼叫。→ **拍板**：整塊刪除。
+    - **#3 LINE Webhook／綁定系統**：`016`–`024` 保留完整 `integrations/`、`webapp/line_*.py`、`api_line_views.py`、4 模板、9 測試檔與設定，但實際專案已轉為 `web_only` 為主、選用 Telegram/Gmail，線上未啟用 LINE。→ **拍板**：整塊刪除。
+    - **#4 每日更新狀態檔與通知模式**：`daily-automation-mac.md:76` 寫 `state.json` 與過期狀態碼、`requirements-summary.md` 前後矛盾、`config/daily-update.example.json` 缺新欄位。→ **拍板**：全面對齊 `daily-update-status.json`、`web_only` 預設與現行欄位。
+    - **#5 美股開盤／可用日判定**：`daily_sync.py` 同時存在未使用的 `latest_closed_us_session`（`16:00`）與現行 `latest_available_us_session`（`20:15 America/New_York`）。→ **拍板**：刪死函式，保留 `20:15` 規則。
+    - **#6 篩選條件清點與前端檢核**：`daily-screener-web.md` 手算篩選數與實作脫節、`scripts/check_frontend.sh` 檢核死 Node workbook 卻漏檢 `watchlists.mjs`。→ **拍板**：移除易過期手算清單並修正 `check_frontend.sh`。
+    - **#7 部署、建號指令與頁首橫幅**：`AGENTS.md`/`README.md` 仍寫無遠端/無 CI、`cloud-deployment.md:48` 寫 `createsuperuser`（應為 `create_member`）、`base.html`/`context.py` 線上頁首硬編「股票結果僅供開發驗證」。→ **拍板**：全部修正對齊。
+    - **#8 活躍規格指針與結案狀態**：`.specify/feature.json` 仍指 `025`、`026/plan.md` 與 `2026-11-18-market-data-audit.md` 未反映 T014/T015 已完成。→ **拍板**：指向 `026` 並補結案標註。
+  - **Tier 1–4 瘦身清單**：Tier 1（死 Node workbook、`verification_mvp` 合併、`tw_source_audit`、早期探索／原型檔、`specs/001`–`024`、`development-status.md`、`development-handoff.md` 舊快照修剪）；Tier 2（精簡活躍規格／指引、刪零呼叫函式與死 CSS、移除脆弱測試與 25 秒真實 `sleep`）；Tier 3（合併微檔至 `webapp/api_common.py`、刪 `asgi.py`、去重驗證器）；Tier 4（整塊移除 `policy.py`、LINE 系統、舊 Strategy／Preview／SavedRun／NotificationPreview／FinMind pilot／`stock-report` CLI，並以 Django 前向遷移刪除舊表）。
+- **第二輪執行成果（分支 `chore/codebase-slimming` → FF 合併至 `main`，commit `d857035`）**：
+  - **量化瘦身成效**：
+    - 程式／測試／規格 commit **`d857035`**：**386 檔異動、刪除 306 檔、新增 1 支前向遷移檔、`+629 / -19,891` 行（淨減 19,262 行）**；連同 `docs/development-handoff.md` 歷史快照修剪再減約 530 行。
+    - 目錄淨變動：`src/` `-4,072` 行（含新遷移 `0008`）、`tests/` `-7,949` 行、`specs/` `-4,247` 行、`docs/` `-2,310` 行（未計本檔紀錄與 handoff 修剪）、`scripts/` `-498` 行、根目錄 `-214` 行。
+    - Pytest 總數由 2,487 精簡至 **1,093 項**（移除舊子系統與脆弱測試，保留全部核心／安全／日常看盤網覆蓋），總執行時間由 **42.8s 驟降至 7.83s（快 5.5 倍）**。
+  - **關鍵架構與相容處理**：
+    - `rs.py`、`verification.py` 統一以 `MIXED_EXCLUDED_KINDS = ("index",)` 為預設，`verification_to_dict` 輸出 `kind` 與 `equity_pr`；`sample_rankings` 併入 `verification.py`。
+    - `DataSourceError` 移至 `market_data/acquisition_io.py`、`_chunks` 移至 `notifications/__init__.py`、`csrf.py`/`api_input.py`/`services.py` 存活工具與驗證器合併至 `webapp/api_common.py`。
+    - 保留 `demo.py`、`candles.py`（支撐 `settings.production` fail-closed 與 CI HTTP smoke）與 `webapp/models.py` 內的 `preview_expiration()`（確保 `0001_initial.py` 可於空資料庫正常重播）；`/` 與 `LOGIN_REDIRECT_URL` 統一導向 `/screener/`。
+    - 新增 [0008_remove_legacy_strategy_and_line_models.py](../src/daily_stock_report/webapp/migrations/0008_remove_legacy_strategy_and_line_models.py)，採逆向 FK 順序純 `DeleteModel`（避開 SQLite `RemoveField` 遇 `UniqueConstraint` 的 `_remake_table` 錯誤），完整移除舊 Strategy／SavedRun／LINE 相關模型，`ScreenerPreset`、`Watchlist`、`WatchlistItem` 與使用者帳號不受影響。
+    - 保留 `deploy/Caddyfile.vps`（`scripts/cloud_entrypoint.py:316` 實測仍引用）、保留 `data/local/` 與待審重構分支 `chore/maintainability-refactor`（`48ac4ec`）完全未動。
+- **驗證命令與實測結果（最後一次程式與規格修改後）**：
+  - `sh scripts/check.sh`（exit 0）：**1,093 Python tests passed in 7.83s**、Django `check`（0 issues）、`makemigrations --check --dry-run`（`No changes detected`）、`scripts/check_frontend.sh`（含 `watchlists.mjs` 語法檢查與 **23 JS tests passed in 70.17ms**）、`uv build`（sdist + wheel 成功）。
+  - `STOCK_REPORT_STATE_DIR=/tmp/daily-stock-http-slim-20261119 STOCK_REPORT_SMOKE_PORT=8775 sh scripts/check_web_http.sh`（exit 0）：`"status": "passed"`（`healthz`、`login`、`static_assets`、`javascript_modules`、`paired_chart_page`、`authenticated_chart_data`、`screener_and_sectors_pages`、`screener_rs_compare_and_presets`、`watchlists_page_and_api`、`anonymous_access_denied`、`logout` 全過，暫存目錄已刪）。
+  - 全倉活躍 `.md` 相對連結檢查：**0 斷鏈**；`git diff --check`：**0 錯誤**。
+- **待使用者確認／後續**：
+  - 目前變更僅提交於本機 `main`，**尚未 `git push` 至 `origin/main`**；推送將觸發 GitHub Actions 與 Railway 部署並執行 `0008` 刪除線上舊 Strategy／LINE 資料表（不影響會員帳號、常用條件與自選股），待使用者確認後再決定推送時機。
+
+---
+
 ## 2026-11-19T20:59+08:00｜Antigravity｜「文件園丁」全專案規格與指引文件盤點及對照程式碼五大維度健檢（未改其他檔案）
 
 - **使用者原文**：
