@@ -5,6 +5,33 @@
 
 ---
 
+## 2026-11-19T19:17+08:00｜Antigravity｜美股更新卡在 `held_history_regression` 唯讀根因調查與修復提案（未改程式）
+
+- **使用者原文**：
+  1. 「美股有更新嗎 幫我查就好 不要做事」
+  2. 「那現在呢好了嗎」
+  3. 「幫我認真查詢是什麼原因造成的，然後跟我說你接下來要怎麼修，先不要真的改程式。」
+- **Railway 正式站唯讀查證（零檔案修改、零行情請求、兩次暫時 SSH 公鑰皆於 `finally` 撤銷 `temporary_key_revoked=true`）**：
+  - **排程日誌**：Railway `7f43d7ef` 於 `11/18 17:39+08` 與 `11/19 08:37+08` 皆 `complete / published_local`（active bundle 為 TW `2026-11-18`、US `2026-11-17`）。`11/19 15:30` 因 `daily-split-check.json` 偵測到 4 筆拆股／配股（`SPWR`/`MKDW`/`EVFM`/`ANCMF`）觸發全視窗重抓 314 天日 K 至 `16:40` 並完成建置（TW `2026-11-19`、US `2026-11-18`），但於 `16:47:00` 及 `17:37:16` 兩度因 **`status=attention_required`、`website_status=held_history_regression`** 保留舊版 bundle，未切換上線。
+  - **逐檔 SQLite `?mode=ro` 與原始快取比對結論**：
+    - **台股（TW）0 檔回退**（2,724 檔含 364 檔 ETF 全數正常）。
+    - **美股（US）僅 3 檔觸發回退：`GM`、`EP`、`ITGR`**，三檔在 active bundle 各有 `314`/`314`/`313` 根 K 線，於 candidate bundle（`20261119T093013011706Z`）全部歸零（`0` 根、`listed_on=None`、`close=None`、`eff_pr=None`），證實 `_history_regressed` 成功擋下異常歸零。
+    - **直接根因（跨日新鮮清單 vs 凍結舊個股明細）**：`US-2026-11-18/day-2026-11-18.json`（12,636 筆）其實有完整有效報價（`GM` 收 `82.13` 314 根、`EP` 收 `2.73` 314 根、`ITGR` 312 根），但 `daily_sync.py` 每日重抓新 `tickers-*.json`（`2026-11-18`）時，`metadata-source.json` 仍固定指回 6 天前凍結的 `us-verification-20261112-v1/details-*.json`（`2026-11-12`），未局部重抓異動個股明細。`us_verification_snapshot.py` 的 `_identity_reasons` 偵測到跨日欄位變動即清空所有 K 線（`trusted=[]`）：
+      - `GM`：`primary_exchange` 由 `XNYS` 改為 `XNAS`（CIK/FIGI 皆同）→ `metadata_venue_conflict`；
+      - `EP`：`cik` 由 `0001506307` 改為 `0000887396`（FIGI 皆同）→ `metadata_identifier_conflict`；
+      - `ITGR`：`composite_figi` 由 `BBG000BW6JV4` 改為 `BBG000C9XG22`（CIK/`share_class_figi` 皆同）→ `metadata_identifier_conflict`。
+    - **連帶查明既有 `CMS`、`PCG` 懸案**：兩檔在 `11/12` 清單與明細原皆吻合，係因 `11/17` 起 Massive 切換母子公司 CIK（`CMS` `0000201533→0000811156`、`PCG` `0001004980→0000075488`，FIGI 未變）與凍結 `11/12` 明細衝突而被永久歸零。
+  - **另發現兩項結構風險**：
+    1. `daily_update.py` 的 `_history_regressed` 在 `row is None` 無條件攔截，未來只要任一美股普通股正常下市／併購退出 `active=true` 清單，亦會誤卡發布。
+    2. `held_history_regression` 未將市場／數量／範例代碼寫入安全摘要（`daily-update-status.json` 與 scheduler log），診斷困難。
+- **提出修復方案（待使用者同意後動工，尚未改任何程式碼或規格）**：
+  1. **美股局部按需刷新個股明細＋逐檔 `metadata-overrides.json`**（`daily_sync.py`、`us_verification_snapshot.py`、`sector_taxonomy.py`、`verification_runner.py`、`daily_inputs.py`）：`refresh_us_source` 沿用既有 override，並針對有 `_identity_reasons` 衝突及（有界上限內）缺明細新股單獨呼叫 `/v3/reference/tickers/{symbol}?date={as_of}` 存入 `US-<as_of>`；支援逐檔 `metadata_as_of_by_symbol`（維持嚴格 URL/SHA 驗證與同日衝突防護，同時修好 `GM`/`EP`/`ITGR`/`CMS`/`PCG` 與新美股族群標籤）。
+  2. **強化 `_history_regressed` 區分正常下市與異常缺 K 線＋輸出安全診斷摘要**（`daily_update.py`、`cloud_entrypoint.py`）：標的仍存在卻少日／歸零維持零容忍攔截；正常下市同時退出 `stocks`/`candles` 依市場／資產類別與安全門檻放行，整批漏檔或基準消失仍嚴攔；輸出無敏感資訊之 `regression_summary`。
+  3. 實作前補齊規格與 TDD 測試，驗過 `check.sh`＋HTTP smoke 後推部署並重建雲端 bundle 實測恢復。
+- **驗證**：本輪僅進行唯讀日誌與雲端只讀 SQLite／快取探針（`temporary_key_revoked=true`），零程式碼／規格／資料異動；僅記錄本對話並跑 `git diff --check -- docs/conversation-log.md`。
+
+---
+
 ## 2026-11-18T20:32+08:00｜Antigravity｜族群分類來源、多重標籤機制、生技細分與新股自動抓取查證＋SQL 匯出
 
 - **使用者原文**：
