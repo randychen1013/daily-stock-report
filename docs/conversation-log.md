@@ -5,6 +5,30 @@
 
 ---
 
+## 2026-11-19T19:38+08:00｜Antigravity｜以《Software Engineering at Google》測試黃金十誡（Ch 11–14）全面稽核現有測試機制與改進建議（未改程式碼）
+
+- **使用者原文**：整理 Google 測試「黃金十誡（Ch 11–14）」並要求「檢視目前的測試機制有無違反 評估這些準則是否值得遵照 你建議接下來怎麼做或是維持現狀 不要更動現有的程式碼」。
+- **唯讀量化＋靜態／耗時稽核實測結果（零程式碼／測試／規格異動）**：
+  - **測試盤點**：Python 80 檔 / 1,066 支 `def test_*`（358 處 `parametrize`、展開 **2,487 項**收集測試、20,182 行，相對 `src/` 101 檔 / 17,867 行）；Node JS 3 檔 / **37 項**；`scripts/smoke_web.py` 迴路 HTTP 冒煙 **43 項**（`demo` 模式、純 `urllib`、無 JS 執行）；真瀏覽器 E2E **0 項**；未設定 `pytest-cov` 覆蓋率量測。
+  - **十誡逐條實測結論**：
+    1. **第一誡（碧昂絲法則）⚠️ 局部違反**：Python 核心演算法與權限安全覆蓋極佳，但前端 JS 共 3,087 行僅 `chart-model.mjs`（341 行，11%）有單測；`screener.mjs`（1,853 行）、`chart-renderer.mjs`（555 行）、`chart.mjs`（61 行）零行為測試，`watchlists.mjs`（277 行）甚至漏列於 `scripts/check_frontend.sh` 的 `node --check`；跨日／跨目錄實務組合流程亦曾出現線上盲區（ETF 漏載、跨日 `tickers` vs 凍結 `details` 衝突）。
+    2. **第二誡（測試金字塔）⚠️ 局部違反（胖腰＋無頂部）**：2,567 項測試中，純記憶體 Small 占 57.6%（1,479）、帶 `tmp_path`/SQLite 檔案 I/O 占 11.2%（288）、Medium（Django DB/TestClient/subprocess/HTTP smoke）占 31.2%（800）、真瀏覽器 E2E 占 0%；未設 `@pytest.mark.small/medium` 分層。
+    3. **第三誡（測試尺寸限制）❌ 明顯違反**：實跑 `pytest --durations=25` 總計 42.79s，發現 **`tests/test_mixed_universe_pr.py:209`（`test_us_subbrokerage_fetch_and_load_all_yuanta_exchanges_and_exclude_leveraged`）單支就佔 25.02s（58.5%！）**——因呼叫 `fetch_us_subbrokerage_metadata`（L255）漏傳 `sleep=lambda _: None`，觸發真實 `time.sleep(12.5)` 兩次（其餘 2,486 項合計僅 17.77s）。另 `tests/conftest.py` 缺乏預設阻斷真實外網（socket/`urlopen`）護欄；11 檔（30 項）起真實 `subprocess`（含 `test_cloud_scheduler.py:323` 子程序 `time.sleep(5)` 測 timeout）。正向：`settings/test.py` 用 SQLite `:memory:` 與 `MD5PasswordHasher`、無牆上時間依賴。
+    4. **第四誡（不變的測試）⚠️ 局部違反**：核心層極佳（待審重構 `7f4763d` 拆出 171 行至新模組，0 個既有測試需改）；但 `tests/test_screener_web.py:296-338` 直接讀取 `screener.mjs` 原始碼字串做脆弱比對（含 `assert ".addEventListener('pointerdown',()=>activate(p))" not in screener_js`）及 17 個 HTML ID／CSS class 寫死，`smoke_web.py` 與 `test_web.py` 亦大量斷言中文 UI 文案。
+    5. **第五誡（公開 API 測試）⚠️ 輕微違反**：僅 4 處 `import _private`（`test_daily_channels.py`、`test_market_history_readiness.py`、`test_verification_runner.py`）、7 處私有屬性呼叫（集中在 `test_cloud_scheduler.py`）與 9 處 `monkeypatch.setattr` 指向 `_private`。
+    6. **第六誡（狀態而非互動）✅ 大致符合**：全專案 `unittest.mock` 僅 `test_web.py:219`（`getpass`）1 處、`assert_called*` 為 **0 處**；僅編排層（`test_cloud_scheduler.py` 24 處、`test_daily_update_readiness.py` 19 處等，全庫共 134 處 `monkeypatch.setattr` 與 50 處 spy list）有部分呼叫序列斷言。
+    7. **第七誡（行為而非方法）⚠️ 局部違反**：命名高度行為導向，中位數僅 8 行 / 2 `assert`；但存在 46 支 >50 行、9 支 >100 行之巨型綜合測試（最長 `test_mixed_universe_pr.py:314` 達 157 行 / 27 `assert`、`test_screener_web.py:233` 106 行 / 20 `assert`）。
+    8. **第八誡（測試中不寫邏輯）❌ 明顯違反**：187 / 1,066 支（17.5%）測試主體含 `for`（125）／`if`（80）／`while`（1）／`try`（1），常見在 `parametrize` 內以 `if/elif/else` 分流多情境（如 `test_delivery_policy.py`、`test_cli.py`、`test_daily_inputs.py:180-211`）或在斷言動態重算期望（`test_verification.py:45-77`）。
+    9. **第九誡（DAMP 勝過 DRY）⚠️ 局部違反**：`tests/conftest.py` 精簡（55 行），僅 4 個單檔 `autouse` fixture；但存在 **11 處跨測試檔 import 私有 helper**（如 `test_screener_web.py` import `test_web_bundle._sample_market`、`test_cloud_deployment.py` import `test_screener_web._write_test_bundle`）與單檔 11–13 個多層 helper 鏈（`test_line_web.py`、`test_line_api.py`）。
+    10. **第十誡（優先真實依賴與 Fake）✅ 最大強項**：真實 Django ORM/CSRF/Axes＋記憶體 SQLite、可注入 `transport`/`sleep`/`clock`＋輕量 Fake（`Clock`、`_FakeSmtpSsl`、`_FakeServer`、`StopAfterSlots`），幾乎零 mock 框架濫用。
+- **適用性評估與行動建議（不推翻重寫舊測試，採「底子維持現狀＋精準補 4 個高 ROI 缺口＋新測試公約」）**：
+  - **完全遵照**：第一誡（補前端與跨日整合盲區）、第三誡（禁真實 sleep 與外網）、第四～六／十誡（維持既有強項）、第八／九誡（新測試直線自給自足，特別有利多 AI Agent 接力）。
+  - **務實彈性調整**：不必盲目追求 80% 純無 I/O 比例或為教條把 `tmp_path` 換成假檔案系統（測真實權限與 SQLite 更具價值，偏向健康的 Testing Trophy，只需補 2–4 條關鍵瀏覽器 E2E）；切勿花時間重寫已穩定運作的 2,487 支舊測試。
+  - **建議優先序**：P0（10 行內高回報）修 `test_mixed_universe_pr.py:255` 漏傳 `sleep`（pytest 42.8s→17.8s，快 58%）、把 `watchlists.mjs` 加入 `check_frontend.sh`、在 `conftest.py` 加預設禁外網護欄；P1 抽測 `screener.mjs`/`watchlists.mjs` 純邏輯取代 Python grep 字串檢查、評估 2–4 條輕量 Playwright 煙霧、搭配跨日修復補端到端合成測試與 bundle 模式 `/screener/rs-compare/` 200 驗證；P2 隨新需求漸進把跨檔共用 fixture 移至 `tests/helpers/` 並建立 5 條新測試公約。
+- **驗證**：以只讀方式執行 `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -o cache_dir=/tmp/pytest_audit_cache --durations=25 -q`（2,487 passed in 42.79s）與唯讀 AST 分析腳本（已清除 `/tmp/pytest_audit_cache`）；零應用程式／測試／規格修改；僅更新本對話紀錄並執行 `git diff --check -- docs/conversation-log.md`。
+
+---
+
 ## 2026-11-19T19:17+08:00｜Antigravity｜美股更新卡在 `held_history_regression` 唯讀根因調查與修復提案（未改程式）
 
 - **使用者原文**：
