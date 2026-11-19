@@ -291,3 +291,90 @@ def test_verified_ipo_does_not_flag_pre_listing_sessions_as_missing_prices(raw):
     assert q_gap['missing_bar_sessions'] == [gap_day]
     assert 'missing_market_session_prices' in q_gap['reason_codes']
     assert '1 個市場日期缺少報價' in with_post_gap['metadata']['US']['RECENT']['notes']
+
+
+def test_readonly_loader_applies_per_symbol_metadata_overrides_and_keeps_same_day_conflicts_strict(tmp_path, raw):
+    from daily_stock_report.market_data.acquisition_io import save_private_json
+
+    prior_dir = tmp_path / 'prior'
+    prior_dir.mkdir(mode=0o700)
+    current_dir = tmp_path / 'current'
+    current_dir.mkdir(mode=0o700)
+    save_root(current_dir, raw)
+    plan = build_us_source_plan(*raw)
+    reqs = {r['symbol']: r for r in requests_for(plan)}
+
+    prior_date = '2026-11-10'
+    save_private_json(current_dir / 'metadata-source.json', {
+        'schema': 'us-prior-metadata-source-v1',
+        'directory': str(prior_dir.resolve()),
+        'as_of': prior_date,
+    })
+
+    # Prior detail for OLD has stale venue (XNYS vs XNAS) -> would conflict without override.
+    stale_old_url = reqs['OLD']['url'].split('?date=', 1)[0] + '?date=' + prior_date
+    stale_old = source(
+        {'status': 'OK', 'results': {'ticker': 'OLD', 'type': 'CS', 'primary_exchange': 'XNYS',
+                                     'share_class_figi': 'FIGI-OLD', 'list_date': '2020-01-02',
+                                     'market_cap': 1_000_000}},
+        stale_old_url,
+        '2026-11-11T12:00:00+00:00',
+    )
+    save_source(prior_dir / reqs['OLD']['file'], stale_old)
+
+    # Prior detail for ZERO matches cleanly -> stays on prior_date without override.
+    clean_zero_url = reqs['ZERO']['url'].split('?date=', 1)[0] + '?date=' + prior_date
+    clean_zero = source(
+        {'status': 'OK', 'results': {'ticker': 'ZERO', 'type': 'CS', 'primary_exchange': 'XNAS',
+                                     'share_class_figi': 'FIGI-ZERO', 'list_date': '2020-01-02',
+                                     'market_cap': 500_000}},
+        clean_zero_url,
+        '2026-11-11T12:00:00+00:00',
+    )
+    save_source(prior_dir / reqs['ZERO']['file'], clean_zero)
+
+    # Without override, OLD loses all bars due to metadata_venue_conflict.
+    blocked = load_us_verification_snapshot(current_dir)
+    assert blocked['snapshot'].markets[0].history('OLD') == 0
+    assert 'metadata_venue_conflict' in blocked['quality']['rows']['OLD']['reason_codes']
+
+    # Add per-symbol override for OLD at AS_OF (2026-11-12) inside current_dir.
+    fresh_old = detail(
+        raw, 'OLD', primary_exchange='XNAS', share_class_figi='FIGI-OLD',
+        list_date='2020-01-02', market_cap=2_500_000,
+    )
+    save_source(current_dir / reqs['OLD']['file'], fresh_old)
+    save_private_json(current_dir / 'metadata-overrides.json', {
+        'schema': 'us-metadata-overrides-v1',
+        'as_of_by_symbol': {'OLD': AS_OF.isoformat()},
+    })
+
+    healed = load_us_verification_snapshot(current_dir)
+    assert healed['snapshot'].markets[0].history('OLD') == 314
+    assert healed['quality']['rows']['OLD']['reason_codes'] == []
+    assert healed['metadata']['US']['OLD']['market_cap'] == 2_500_000
+    assert healed['metadata']['US']['OLD']['market_cap_as_of'] == AS_OF.isoformat()
+    assert healed['metadata']['US']['ZERO']['market_cap_as_of'] == prior_date
+
+    # Same-day genuine conflict in override still zeroes out bars (never relaxed).
+    bad_empty = detail(raw, 'EMPTY', primary_exchange='XNYS', share_class_figi='FIGI-EMPTY')
+    save_source(current_dir / reqs['EMPTY']['file'], bad_empty)
+    save_private_json(current_dir / 'metadata-overrides.json', {
+        'schema': 'us-metadata-overrides-v1',
+        'as_of_by_symbol': {'OLD': AS_OF.isoformat(), 'EMPTY': AS_OF.isoformat()},
+    }, replace=True)
+    with_same_day_conflict = load_us_verification_snapshot(current_dir)
+    assert 'metadata_venue_conflict' in with_same_day_conflict['quality']['rows']['EMPTY']['reason_codes']
+
+    # Missing override file fails closed.
+    (current_dir / reqs['EMPTY']['file']).unlink()
+    with pytest.raises(ValueError, match='override'):
+        load_us_verification_snapshot(current_dir)
+
+    # Future override date fails closed.
+    save_private_json(current_dir / 'metadata-overrides.json', {
+        'schema': 'us-metadata-overrides-v1',
+        'as_of_by_symbol': {'OLD': '2026-11-13'},
+    }, replace=True)
+    with pytest.raises(ValueError):
+        load_us_verification_snapshot(current_dir)

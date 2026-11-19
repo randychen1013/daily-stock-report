@@ -66,24 +66,106 @@ def write_schedule(path, project_directory, *, config_path=None, web_only=False)
     return _write_private_plist(path, payload)
 
 
+SYNC_SCHEDULE_SLOTS = ((9, 0), (16, 0), (18, 0), (20, 30))
+
+
+def sync_schedule_payload(
+    project_directory,
+    *,
+    project_id,
+    service_id,
+    environment_id,
+    railway_bin=None,
+    hour_minutes=SYNC_SCHEDULE_SLOTS,
+):
+    """Build a LaunchAgent payload that syncs Railway's daily data into local data/local."""
+    for label, value in (('project_id', project_id), ('service_id', service_id), ('environment_id', environment_id)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f'Missing {label} for Railway sync schedule')
+    intervals = []
+    for hour, minute in hour_minutes:
+        if type(hour) is not int or type(minute) is not int or not 0 <= hour <= 23 or not 0 <= minute <= 59:
+            raise ValueError('Invalid sync schedule time')
+        intervals.append({'Hour': hour, 'Minute': minute})
+    if not intervals:
+        raise ValueError('Provide at least one sync schedule time')
+    root = Path(project_directory).resolve()
+    args = [
+        str(root / '.venv/bin/python'),
+        '-m',
+        'daily_stock_report.railway_sync',
+        '--project-dir', str(root),
+        '--project-id', project_id.strip(),
+        '--service-id', service_id.strip(),
+        '--environment-id', environment_id.strip(),
+    ]
+    if railway_bin:
+        args.extend(['--railway-bin', str(Path(railway_bin).expanduser())])
+    return {
+        'Label': 'local.daily-stock-report.sync',
+        'ProgramArguments': args,
+        'WorkingDirectory': str(root),
+        'StartCalendarInterval': intervals,
+        'EnvironmentVariables': {'TZ': 'Asia/Taipei'},
+        'StandardOutPath': str(root / 'data/local/daily-update-state/sync.out.log'),
+        'StandardErrorPath': str(root / 'data/local/daily-update-state/sync.err.log'),
+        'ProcessType': 'Background',
+        'RunAtLoad': False,
+    }
+
+
 def write_web_schedule(path, project_directory, *, port=8000, output_dir=None):
     payload = web_schedule_payload(project_directory, port=port, output_dir=output_dir)
     return _write_private_plist(path, payload)
 
 
+def write_sync_schedule(
+    path,
+    project_directory,
+    *,
+    project_id,
+    service_id,
+    environment_id,
+    railway_bin=None,
+    hour_minutes=SYNC_SCHEDULE_SLOTS,
+):
+    payload = sync_schedule_payload(
+        project_directory,
+        project_id=project_id,
+        service_id=service_id,
+        environment_id=environment_id,
+        railway_bin=railway_bin,
+        hour_minutes=hour_minutes,
+    )
+    return _write_private_plist(path, payload)
+
+
 def main(argv=None):
-    parser = ArgumentParser(description='Write a daily or web launchd plist; does not install or start it')
+    parser = ArgumentParser(description='Write a daily, web, or Railway sync launchd plist; does not install it')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--project-dir', type=Path, default=Path.cwd())
     parser.add_argument('--config', type=Path)
-    parser.add_argument('--kind', choices=('daily', 'web'), default='daily')
+    parser.add_argument('--kind', choices=('daily', 'web', 'sync'), default='daily')
     parser.add_argument('--web-only', action='store_true', help='Configure daily schedule with --no-send (web only)')
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--output-dir', type=Path)
+    parser.add_argument('--project-id')
+    parser.add_argument('--service-id')
+    parser.add_argument('--environment-id')
+    parser.add_argument('--railway-bin')
     args = parser.parse_args(argv)
     try:
         if args.kind == 'web':
             write_web_schedule(args.output, args.project_dir, port=args.port, output_dir=args.output_dir)
+        elif args.kind == 'sync':
+            write_sync_schedule(
+                args.output,
+                args.project_dir,
+                project_id=args.project_id,
+                service_id=args.service_id,
+                environment_id=args.environment_id,
+                railway_bin=args.railway_bin,
+            )
         else:
             write_schedule(args.output, args.project_dir, config_path=args.config, web_only=args.web_only)
     except (ValueError, OSError):

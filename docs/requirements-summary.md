@@ -30,7 +30,7 @@
 ## 5. 每日自動化與雲端一體化
 
 - **預設純網站模式（`delivery_mode: "web_only"`）**：每日盤後增量同步、原子切換 `daily-web-bundle.sqlite3` 並產出 `.xlsx` 即完成；Telegram／Gmail／LINE／Notion 推播退居可選通道，單一失敗不阻擋網站與其他通道。
-- **雲端免 Mac 部署**：單一容器（`Dockerfile` + `Caddy` + 台北時間 `08:30`／`15:30`／`17:30` 排程）運行於 Railway（Singapore + `/data` Volume）或亞洲 VPS；支援美股 EOD 開放門檻（美東 `20:15`）與非阻斷延後、雲端匯入前置檢查與歷史回退發布防線（`held_history_regression`），失敗時保留上一份可用結果。
+- **雲端免 Mac 部署與本機每日同步**：單一容器（`Dockerfile` + `Caddy` + 台北時間 `08:30`／`15:30`／`17:30` 排程）運行於 Railway（Singapore + `/data` Volume）或亞洲 VPS，作為單一外部行情抓取來源以避免免費 API 金鑰併發衝突；支援美股 EOD 開放門檻（美東 `20:15`）、非阻斷延後、美股跨日個股明細按需刷新（`metadata-overrides.json`）、雲端匯入前置檢查與歷史回退發布防線（`held_history_regression` ＋安全 `regression_summary`，區分現役缺 K 與有界美股正常下市）。本機 Mac 透過 `launchd` 定時執行 `railway_sync`（台北時間 `09:00`／`16:00`／`18:00`／`20:30`，以短效可撤銷 SSH 金鑰增量同步原始快取並離線重建驗證相同 `snapshot_id`），確保本機與 Railway 資料每日更新且完全同步，絕不覆蓋會員資料庫或憑證。
 
 ## 6. 後續長期方向（未納入目前實作）
 

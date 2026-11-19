@@ -353,3 +353,32 @@ def test_build_us_sector_taxonomy_refines_3674_solar_and_maps_sic_and_bdcs(tmp_p
     assert taxonomy.symbol_sectors["PAC"] == ("us_shipping_logistics",)
     assert taxonomy.symbol_sectors["SCAT"] == ("us_spac_blank_checks",)
     assert not any(sid.startswith("us_sic_") for sid in taxonomy.sector_names)
+
+
+def test_build_us_sector_taxonomy_prefers_per_symbol_metadata_overrides(tmp_path):
+    base_dir = tmp_path / "base"
+    base_dir.mkdir(mode=0o700)
+    override_dir = tmp_path / "override"
+    override_dir.mkdir(mode=0o700)
+    base_date = date(2026, 11, 12)
+    override_date = date(2026, 11, 18)
+
+    _cached_details_file(base_dir, "OLD", base_date, {
+        "ticker": "OLD", "sic_code": "5812", "sic_description": "RETAIL-EATING PLACES",
+        "description": "Fast-casual restaurant chain.",
+    })
+    _cached_details_file(override_dir, "NEWIPO", override_date, {
+        "ticker": "NEWIPO", "sic_code": "3674", "sic_description": "SEMICONDUCTORS & RELATED DEVICES",
+        "description": "Semiconductor memory and HBM DRAM solutions.",
+    })
+
+    taxonomy = build_us_sector_taxonomy(
+        universe_symbols=["OLD", "NEWIPO"],
+        metadata_dir=base_dir,
+        as_of=base_date,
+        override_dir=override_dir,
+        override_as_of_by_symbol={"NEWIPO": override_date},
+    )
+    assert taxonomy.unmapped_symbols == ()
+    assert taxonomy.symbol_sectors["OLD"] == ("us_food_beverage",)
+    assert "us_memory_storage" in taxonomy.symbol_sectors["NEWIPO"]

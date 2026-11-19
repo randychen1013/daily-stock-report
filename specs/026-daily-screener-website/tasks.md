@@ -13,5 +13,8 @@
 - [x] T013 Audit local/cloud market-data symbols, provenance and active-source selection.
 - [x] T014 Deploy Option A / history-guard revision and restore validated TW ETF history on Railway offline under `.daily.lock`.
 - [x] T015 Add target/history-evidence seed/preflight validation, cloud config healing, US EOD release window (`20:15 America/New_York`) & non-blocking deferral, safe failure codes, and publication history-regression guard.
+- [x] T016 Add on-demand per-symbol US metadata override refresh (`metadata-overrides.json`) across `daily_sync`, `us_verification_snapshot`, `sector_taxonomy`, `verification_runner`, and `daily_inputs`, resolving cross-day exchange/CIK/FIGI conflicts and bounded newly listed US stocks while keeping same-day conflict detection strict.
+- [x] T017 Upgrade `_history_regressed` to distinguish active-stock bar truncation/benchmark loss/TW drops (zero tolerance) from bounded clean US delistings, and expose safe `regression_summary` in `daily-update-status.json` and `cloud-scheduler-v1` logs.
+- [ ] T018 Implement and schedule Railway→Mac synchronized daily data replication (`railway_sync` + `daily_schedule --kind sync` + Mac `launchd`), deploy to Railway, execute live Railway daily update, and verify identical Mac/Railway `snapshot_id`.
 
 > Note: Legacy T007/T008 mandatory Gmail/LINE/Notion external verification tasks were superseded by `delivery_mode: "web_only"` (optional notification channels).

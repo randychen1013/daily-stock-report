@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import tempfile
 
@@ -122,15 +123,31 @@ def _bundle_metadata(path):
         raise ValueError('Website bundle metadata is invalid') from None
 
 
-def _history_regressed(previous, candidate, metadata):
-    """Compare observed dates, never inferred listing dates or adjusted prices."""
+_SAFE_TICKER_RE = re.compile(r'^[A-Z0-9._-]{1,16}$')
+_BENCHMARK_KEYS = frozenset({('TW', 'IX0001'), ('US', 'QQQ')})
+
+
+def _stock_kinds(connection):
+    columns = {row[1] for row in connection.execute('PRAGMA table_info(stocks)')}
+    if 'kind' in columns:
+        return {(m, s): k for m, s, k in connection.execute('SELECT market, symbol, kind FROM stocks')}
+    return {(m, s): None for m, s in connection.execute('SELECT market, symbol FROM stocks')}
+
+
+def _history_regression_report(previous, candidate, metadata):
+    """Compare observed dates; return None when healthy or a bounded safe regression summary."""
     with sqlite3.connect(Path(previous).resolve().as_uri() + '?mode=ro', uri=True) as old, sqlite3.connect(Path(candidate).resolve().as_uri() + '?mode=ro', uri=True) as new:
         old_has = old.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='candles'").fetchone()
         if not old_has:  # Older metadata-only bundle format has no history to protect.
-            return False
+            return None
         if not new.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='candles'").fetchone():
-            return True
+            return {'markets': {'TW': {'truncated_count': 0, 'dropped_count': 0, 'missing_benchmarks': ['IX0001'], 'sample_symbols': ['IX0001']}}}
+        old_stocks = _stock_kinds(old)
+        new_stocks = set(_stock_kinds(new))
         calendars = {}
+        truncated = {'TW': [], 'US': []}
+        dropped = {'TW': [], 'US': []}
+        missing_benchmarks = {'TW': [], 'US': []}
         for market, symbol, raw in old.execute('SELECT market,symbol,series_json FROM candles'):
             calendar = calendars.get(market)
             if calendar is None:
@@ -139,9 +156,53 @@ def _history_regressed(previous, candidate, metadata):
             if not required:
                 continue
             row = new.execute('SELECT series_json FROM candles WHERE market=? AND symbol=?', (market, symbol)).fetchone()
-            if row is None or not required.issubset({bar[0] for bar in json.loads(row[0])}):
-                return True
-    return False
+            if row is not None:
+                if not required.issubset({bar[0] for bar in json.loads(row[0])}):
+                    truncated.setdefault(market, []).append(symbol)
+            elif (market, symbol) in new_stocks:
+                truncated.setdefault(market, []).append(symbol)
+            elif (market, symbol) in _BENCHMARK_KEYS or (market, symbol) not in old_stocks:
+                missing_benchmarks.setdefault(market, []).append(symbol)
+            else:
+                dropped.setdefault(market, []).append((symbol, old_stocks[(market, symbol)]))
+
+        regressed_markets = {}
+        for market in ('TW', 'US'):
+            trunc = sorted(set(truncated.get(market, [])))
+            miss_bm = sorted(set(missing_benchmarks.get(market, [])))
+            drop_items = sorted(set(dropped.get(market, [])))
+            drop_exceeded = False
+            if drop_items:
+                if market != 'US':
+                    drop_exceeded = True
+                else:
+                    old_us_total = sum(1 for m, _ in old_stocks if m == 'US')
+                    max_us_drop = min(50, max(10, int(old_us_total * 0.005)))
+                    if old_us_total < 50 or len(drop_items) > max_us_drop:
+                        drop_exceeded = True
+                    else:
+                        by_kind = {}
+                        for _, kind in drop_items:
+                            if kind:
+                                by_kind[kind] = by_kind.get(kind, 0) + 1
+                        for kind, cnt in by_kind.items():
+                            old_kind_total = sum(1 for (m, _), k in old_stocks.items() if m == 'US' and k == kind)
+                            if old_kind_total >= 20 and cnt > max(5, int(old_kind_total * 0.01)):
+                                drop_exceeded = True
+                                break
+            if trunc or miss_bm or drop_exceeded:
+                drop_syms = [s for s, _ in drop_items] if drop_exceeded else []
+                samples = [
+                    sym for sym in sorted(set(miss_bm + trunc + drop_syms))
+                    if isinstance(sym, str) and _SAFE_TICKER_RE.fullmatch(sym)
+                ][:10]
+                regressed_markets[market] = {
+                    'truncated_count': len(trunc),
+                    'dropped_count': len(drop_syms),
+                    'missing_benchmarks': [s for s in miss_bm if _SAFE_TICKER_RE.fullmatch(s)][:5],
+                    'sample_symbols': samples,
+                }
+        return {'markets': regressed_markets} if regressed_markets else None
 
 
 def publish_website_bundle(source, output_root, *, snapshot_id):
@@ -162,8 +223,13 @@ def publish_website_bundle(source, output_root, *, snapshot_id):
             return {'status': 'held_older_data', 'snapshot_id': previous['snapshot_id']}
         if previous.get('is_full_market_complete') == '1' and metadata.get('is_full_market_complete') != '1':
             return {'status': 'held_incomplete', 'snapshot_id': previous['snapshot_id']}
-        if _history_regressed(target, source, metadata):
-            return {'status': 'held_history_regression', 'snapshot_id': previous['snapshot_id']}
+        regression = _history_regression_report(target, source, metadata)
+        if regression is not None:
+            return {
+                'status': 'held_history_regression',
+                'snapshot_id': previous['snapshot_id'],
+                'regression_summary': regression,
+            }
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(prefix='.website-', dir=root, delete=False) as handle:

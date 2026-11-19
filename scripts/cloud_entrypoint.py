@@ -6,6 +6,7 @@ from datetime import date
 import json
 import os
 from pathlib import Path
+import re
 import selectors
 import socket
 import subprocess
@@ -140,6 +141,42 @@ def _readiness_result(completed, *, preparation):
     return status, result
 
 
+_SAFE_TICKER_RE = re.compile(r"^[A-Z0-9._-]{1,16}$")
+
+
+def _safe_regression_summary(website):
+    raw = website.get("regression_summary") if isinstance(website, dict) else None
+    markets = raw.get("markets") if isinstance(raw, dict) else None
+    if not isinstance(markets, dict):
+        return None
+    projected = {}
+    for market in ("TW", "US"):
+        entry = markets.get(market)
+        if not isinstance(entry, dict):
+            continue
+        truncated = entry.get("truncated_count")
+        dropped = entry.get("dropped_count")
+        if type(truncated) is not int or not 0 <= truncated <= 200_000:
+            truncated = 0
+        if type(dropped) is not int or not 0 <= dropped <= 200_000:
+            dropped = 0
+        benchmarks = [
+            s for s in (entry.get("missing_benchmarks") or [])
+            if isinstance(s, str) and _SAFE_TICKER_RE.fullmatch(s)
+        ][:5]
+        samples = [
+            s for s in (entry.get("sample_symbols") or [])
+            if isinstance(s, str) and _SAFE_TICKER_RE.fullmatch(s)
+        ][:10]
+        projected[market] = {
+            "truncated_count": truncated,
+            "dropped_count": dropped,
+            "missing_benchmarks": benchmarks,
+            "sample_symbols": samples,
+        }
+    return projected or None
+
+
 def _update_summary(completed):
     result = _result_object(completed, schema="daily-update-status-v1")
     status = result.get("status")
@@ -153,6 +190,9 @@ def _update_summary(completed):
     website = result.get("website")
     if isinstance(website, dict) and isinstance(website.get("status"), str) and website["status"] in SAFE_WEBSITE_STATUSES:
         summary["website_status"] = website["status"]
+        regression = _safe_regression_summary(website)
+        if regression is not None:
+            summary["regression_summary"] = regression
     if isinstance(result.get("error_code"), str) and result["error_code"] in SAFE_ERROR_CODES:
         summary["error_code"] = result["error_code"]
     if isinstance(result.get("reason_code"), str) and result["reason_code"] in INPUT_ISSUE_CODES | {"unexpected_failure"}:

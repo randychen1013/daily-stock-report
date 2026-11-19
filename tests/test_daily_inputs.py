@@ -312,3 +312,34 @@ def test_local_public_event_evidence_remains_supported_but_cloud_is_hardened(see
     prepare_cloud_daily_inputs(config)
     assert public.read_text() == '{}'
     assert public.stat().st_mode & 0o777 == 0o600 and events.stat().st_mode & 0o777 == 0o700
+
+
+def test_us_metadata_overrides_are_validated_by_daily_inputs(seeded_cloud):
+    import hashlib
+    from daily_stock_report.daily_inputs import inspect_daily_inputs
+
+    config, root = seeded_cloud
+    us_dir = Path(config['sources']['us_dir'])
+    detail_name = 'details-' + hashlib.sha256(b'GM').hexdigest() + '.json'
+    save_private_json(us_dir / detail_name, {'status': 'OK'})
+    save_private_json(us_dir / 'metadata-overrides.json', {
+        'schema': 'us-metadata-overrides-v1',
+        'as_of_by_symbol': {'GM': '2026-11-13'},
+    })
+    assert inspect_daily_inputs(config)['ready'] is True
+
+    # Missing referenced detail file fails readiness.
+    (us_dir / detail_name).unlink()
+    missing = inspect_daily_inputs(config)
+    assert missing['ready'] is False
+    assert missing['issue_codes'] == [{'code': 'metadata_source_missing', 'role': 'us_metadata'}]
+
+    # Future override date beyond us_dir as_of fails readiness.
+    save_private_json(us_dir / detail_name, {'status': 'OK'})
+    save_private_json(us_dir / 'metadata-overrides.json', {
+        'schema': 'us-metadata-overrides-v1',
+        'as_of_by_symbol': {'GM': '2026-11-14'},
+    }, replace=True)
+    future = inspect_daily_inputs(config)
+    assert future['ready'] is False
+    assert future['issue_codes'] == [{'code': 'metadata_identity_mismatch', 'role': 'us_metadata'}]

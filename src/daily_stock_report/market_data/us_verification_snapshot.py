@@ -119,7 +119,42 @@ def _identity_reasons(candidate, detail):
     return sorted(set(reasons))
 
 
-def build_us_verification_payload(plan, daily_sources, details_mapping, *, metadata_as_of=None):
+METADATA_OVERRIDES_SCHEMA = 'us-metadata-overrides-v1'
+
+
+def load_us_metadata_overrides(destination, max_as_of):
+    """Read optional per-symbol override dates from ``destination/metadata-overrides.json``."""
+    path = Path(destination) / 'metadata-overrides.json'
+    if not (path.exists() or path.is_symlink()):
+        return {}
+    raw = strict_json(load_private(path))
+    if not isinstance(raw, dict) or raw.get('schema') != METADATA_OVERRIDES_SCHEMA:
+        raise ValueError('Invalid US metadata overrides schema')
+    mapping = raw.get('as_of_by_symbol')
+    if not isinstance(mapping, dict):
+        raise ValueError('Invalid US metadata overrides mapping')
+    max_date = max_as_of if isinstance(max_as_of, date) else date.fromisoformat(str(max_as_of))
+    result = {}
+    for symbol, stamp in mapping.items():
+        if (not isinstance(symbol, str) or not symbol or len(symbol) > 128
+                or symbol in ('.', '..') or any(c.isspace() or not c.isprintable() for c in symbol)
+                or not isinstance(stamp, str)):
+            raise ValueError('Invalid US metadata override entry')
+        parsed = date.fromisoformat(stamp)
+        if parsed.isoformat() != stamp or parsed > max_date:
+            raise ValueError('US metadata override date exceeds market date')
+        result[symbol] = parsed
+    return result
+
+
+def build_us_verification_payload(
+    plan,
+    daily_sources,
+    details_mapping,
+    *,
+    metadata_as_of=None,
+    metadata_as_of_by_symbol=None,
+):
     """Return ``payload``, parsed ``snapshot``, workbook ``metadata`` and ``quality``.
 
     Daily sources are an iterable of verified ``CachedSource`` records. Details
@@ -130,11 +165,23 @@ def build_us_verification_payload(plan, daily_sources, details_mapping, *, metad
     """
     requests = {r['symbol']: r for r in requests_for(plan)}
     if metadata_as_of is not None:
-        if (type(metadata_as_of) is not date or metadata_as_of.isoformat() > plan['as_of']):
+        if type(metadata_as_of) is not date or metadata_as_of.isoformat() > plan['as_of']:
             raise ValueError('Metadata evidence date exceeds the market date')
-        for request in requests.values():
-            request['as_of'] = metadata_as_of.isoformat()
-            request['url'] = request['url'].split('?date=', 1)[0] + '?date=' + metadata_as_of.isoformat()
+    overrides = {}
+    if metadata_as_of_by_symbol is not None:
+        if not isinstance(metadata_as_of_by_symbol, Mapping):
+            raise ValueError('Invalid per-symbol metadata date mapping')
+        for symbol, sym_date in metadata_as_of_by_symbol.items():
+            if symbol not in requests:
+                raise ValueError('Unknown symbol in US metadata overrides')
+            if type(sym_date) is not date or sym_date.isoformat() > plan['as_of']:
+                raise ValueError('Metadata override date exceeds the market date')
+            overrides[symbol] = sym_date
+    for symbol, request in requests.items():
+        sym_date = overrides.get(symbol, metadata_as_of)
+        if sym_date is not None:
+            request['as_of'] = sym_date.isoformat()
+            request['url'] = request['url'].split('?date=', 1)[0] + '?date=' + sym_date.isoformat()
     if (plan.get('price_basis_evidence') != 'provider_split_adjusted_cash_dividends_not_adjusted'
             or 'QQQ' in requests or not isinstance(details_mapping, Mapping)
             or set(details_mapping) - set(requests)):
@@ -257,12 +304,15 @@ def build_us_verification_payload(plan, daily_sources, details_mapping, *, metad
             if nonpositive_sessions: notes.append(f'{len(nonpositive_sessions)} 個日期報價為零，未視為有效價格')
             workbook_metadata[symbol] = {'name': candidate['name'], 'venue': candidate['venue'], 'notes': notes}
             cap = detail.get('market_cap')
+            sym_meta_date = overrides.get(symbol, metadata_as_of)
             if (type(cap) in (int, float) and cap > 0 and not any(r.startswith('metadata_') and r.endswith('_conflict') for r in reasons)):
                 workbook_metadata[symbol]['market_cap'] = cap
-                workbook_metadata[symbol]['market_cap_as_of'] = (metadata_as_of.isoformat() if metadata_as_of else plan['as_of'])
-            if metadata_as_of is not None and metadata_as_of.isoformat() < plan['as_of'] and metadata is not None:
-                quality_rows[symbol]['metadata_as_of'] = metadata_as_of.isoformat()
-                notes.append('個股身分／市值資料日期：' + metadata_as_of.isoformat())
+                workbook_metadata[symbol]['market_cap_as_of'] = (sym_meta_date.isoformat() if sym_meta_date else plan['as_of'])
+            if sym_meta_date is not None and sym_meta_date.isoformat() < plan['as_of'] and metadata is not None:
+                quality_rows[symbol]['metadata_as_of'] = sym_meta_date.isoformat()
+                notes.append('個股身分／市值資料日期：' + sym_meta_date.isoformat())
+            elif sym_meta_date is not None and symbol in overrides and metadata is not None:
+                quality_rows[symbol]['metadata_as_of'] = sym_meta_date.isoformat()
     cutoff = max(timestamps).isoformat()
     lineage = {'plan_sha256': plan['plan_sha256'], 'metadata_evidence': sorted(metadata_evidence, key=lambda x: x['symbol'])}
     lineage_hash = hashlib.sha256(json.dumps(lineage, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
@@ -305,25 +355,47 @@ def load_us_verification_snapshot(destination):
         metadata_as_of = date.fromisoformat(prior['as_of'])
         if metadata_as_of.isoformat() > plan['as_of']:
             raise ValueError('Prior metadata date exceeds source date')
-        for request in requests:
-            request['as_of'] = metadata_as_of.isoformat()
-            request['url'] = request['url'].split('?date=', 1)[0] + '?date=' + metadata_as_of.isoformat()
+    overrides = load_us_metadata_overrides(destination, plan['as_of'])
+    candidate_symbols = {request['symbol'] for request in requests}
+    active_overrides = {sym: sym_date for sym, sym_date in overrides.items() if sym in candidate_symbols}
     details = {}
     for request in requests:
-        path = metadata_destination / request['file']; absent = path.with_suffix('.absence.json')
+        symbol = request['symbol']
+        if symbol in active_overrides:
+            sym_date = active_overrides[symbol]
+            request['as_of'] = sym_date.isoformat()
+            request['url'] = request['url'].split('?date=', 1)[0] + '?date=' + sym_date.isoformat()
+            source_dir = destination
+            require_override = True
+        else:
+            if metadata_as_of is not None:
+                request['as_of'] = metadata_as_of.isoformat()
+                request['url'] = request['url'].split('?date=', 1)[0] + '?date=' + metadata_as_of.isoformat()
+            source_dir = metadata_destination
+            require_override = False
+        path = source_dir / request['file']
+        absent = path.with_suffix('.absence.json')
         positive_exists = path.exists() or path.is_symlink()
         absent_exists = absent.exists() or absent.is_symlink()
         if positive_exists and absent_exists:
             raise ValueError('Conflicting US metadata evidence')
         if positive_exists:
-            payload, provenance = read_cached_response(path, request['url'], lambda p: validate_payload(p, request))
-            details[request['symbol']] = CachedSource(payload, provenance)
+            payload, provenance = read_cached_response(path, request['url'], lambda p, r=request: validate_payload(p, r))
+            details[symbol] = CachedSource(payload, provenance)
         elif absent_exists:
-            details[request['symbol']] = MetadataAbsence(strict_json(load_private(absent)))
+            details[symbol] = MetadataAbsence(strict_json(load_private(absent)))
+        elif require_override:
+            raise ValueError('Missing US metadata override evidence')
 
     def daily():
         for day in plan['sessions']:
             payload, provenance = read_cached_response(destination / ('day-' + day + '.json'), _daily_url(day),
                 lambda p, d=day: validate_daily(p, date.fromisoformat(d)))
             yield CachedSource(payload, provenance)
-    return build_us_verification_payload(plan, daily(), details, metadata_as_of=metadata_as_of)
+    return build_us_verification_payload(
+        plan,
+        daily(),
+        details,
+        metadata_as_of=metadata_as_of,
+        metadata_as_of_by_symbol=active_overrides or None,
+    )

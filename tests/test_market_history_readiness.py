@@ -131,6 +131,79 @@ def test_publication_preserves_old_history_and_allows_adjustment_changes(tmp_pat
     old=make(tmp_path/'old.db','old',[['2026-11-12',10],['2026-11-13',11]])
     assert publish_website_bundle(old,output,snapshot_id='old')['status']=='published_local'
     short=make(tmp_path/'short.db','short',[['2026-11-13',11]])
-    assert publish_website_bundle(short,output,snapshot_id='short')['status']=='held_history_regression'
+    short_result=publish_website_bundle(short,output,snapshot_id='short')
+    assert short_result['status']=='held_history_regression'
+    assert short_result['regression_summary']['markets']['TW']['truncated_count']==1
+    assert short_result['regression_summary']['markets']['US']['truncated_count']==1
+    assert short_result['regression_summary']['markets']['TW']['sample_symbols']==['0050']
     revised=make(tmp_path/'revised.db','revised',[['2026-11-12',5],['2026-11-13',5.5]])
     assert publish_website_bundle(revised,output,snapshot_id='revised')['status']=='published_local'
+
+
+def test_history_guard_distinguishes_bounded_us_delisting_from_truncation_and_tw_drops(tmp_path):
+    import sqlite3
+    from daily_stock_report.daily_update import publish_website_bundle
+
+    sessions = ['2026-11-12', '2026-11-13']
+    full_bars = [['2026-11-12', 10], ['2026-11-13', 11]]
+
+    def make_bundle(path, identity, tw_rows, us_rows, *, include_benchmarks=True):
+        with sqlite3.connect(path) as con:
+            con.execute('CREATE TABLE meta(key TEXT,value TEXT)')
+            con.executemany('INSERT INTO meta VALUES (?,?)', [
+                ('snapshot_id', identity), ('as_of_TW', '2026-11-13'), ('as_of_US', '2026-11-13'),
+                ('sessions_TW', json.dumps(sessions)), ('sessions_US', json.dumps(sessions)),
+            ])
+            con.execute('CREATE TABLE stocks(market TEXT,symbol TEXT,kind TEXT)')
+            con.execute('CREATE TABLE candles(market TEXT,symbol TEXT,series_json TEXT)')
+            for sym, kind, bars in tw_rows:
+                con.execute('INSERT INTO stocks VALUES (?,?,?)', ('TW', sym, kind))
+                if bars is not None:
+                    con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', sym, json.dumps(bars)))
+            for sym, kind, bars in us_rows:
+                con.execute('INSERT INTO stocks VALUES (?,?,?)', ('US', sym, kind))
+                if bars is not None:
+                    con.execute('INSERT INTO candles VALUES (?,?,?)', ('US', sym, json.dumps(bars)))
+            if include_benchmarks:
+                con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', 'IX0001', json.dumps(full_bars)))
+                con.execute('INSERT INTO candles VALUES (?,?,?)', ('US', 'QQQ', json.dumps(full_bars)))
+        return path
+
+    tw_base = [('2330', 'common_stock', full_bars), ('0050', 'etf', full_bars)]
+    us_base = [(f'S{i:03d}', 'common_stock', full_bars) for i in range(60)] + [
+        (f'E{i:02d}', 'etf', full_bars) for i in range(25)
+    ]
+
+    out = tmp_path / 'out'
+    out.mkdir(mode=0o700)
+    assert publish_website_bundle(make_bundle(tmp_path / 'v1.db', 'v1', tw_base, us_base), out, snapshot_id='v1')['status'] == 'published_local'
+
+    # 1. Active US stock zeroed out (GM/EP/ITGR bug) -> ALWAYS blocked with sample_symbols!
+    us_zeroed = [(s, k, [] if s in ('S001', 'S002') else b) for s, k, b in us_base]
+    res_zeroed = publish_website_bundle(make_bundle(tmp_path / 'zeroed.db', 'zeroed', tw_base, us_zeroed), out, snapshot_id='zeroed')
+    assert res_zeroed['status'] == 'held_history_regression'
+    assert res_zeroed['regression_summary']['markets']['US']['truncated_count'] == 2
+    assert res_zeroed['regression_summary']['markets']['US']['sample_symbols'] == ['S001', 'S002']
+
+    # 2. TW ETF dropped completely -> ALWAYS blocked (zero tolerance for TW).
+    tw_dropped = [row for row in tw_base if row[0] != '0050']
+    res_tw = publish_website_bundle(make_bundle(tmp_path / 'tw_drop.db', 'tw_drop', tw_dropped, us_base), out, snapshot_id='tw_drop')
+    assert res_tw['status'] == 'held_history_regression'
+    assert res_tw['regression_summary']['markets']['TW']['dropped_count'] == 1
+    assert res_tw['regression_summary']['markets']['TW']['sample_symbols'] == ['0050']
+
+    # 3. Missing benchmark -> ALWAYS blocked.
+    res_bench = publish_website_bundle(make_bundle(tmp_path / 'no_bench.db', 'no_bench', tw_base, us_base, include_benchmarks=False), out, snapshot_id='no_bench')
+    assert res_bench['status'] == 'held_history_regression'
+    assert 'QQQ' in res_bench['regression_summary']['markets']['US']['missing_benchmarks']
+
+    # 4. Mass US ETF drop (10 of 25 ETFs disappear) -> blocked by per-kind safety cap!
+    us_etf_mass_drop = [row for row in us_base if not (row[1] == 'etf' and int(row[0][1:]) < 10)]
+    res_mass = publish_website_bundle(make_bundle(tmp_path / 'mass.db', 'mass', tw_base, us_etf_mass_drop), out, snapshot_id='mass')
+    assert res_mass['status'] == 'held_history_regression'
+    assert res_mass['regression_summary']['markets']['US']['dropped_count'] == 10
+
+    # 5. Clean bounded US delisting (2 of 60 common stocks leave both stocks & candles) -> ALLOWED!
+    us_delisted = [row for row in us_base if row[0] not in ('S058', 'S059')]
+    res_ok = publish_website_bundle(make_bundle(tmp_path / 'delist.db', 'delist', tw_base, us_delisted), out, snapshot_id='delist')
+    assert res_ok['status'] == 'published_local'

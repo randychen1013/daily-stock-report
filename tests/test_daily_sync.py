@@ -377,3 +377,189 @@ def test_refresh_daily_sources_defers_us_on_provider_rejection_and_still_updates
     saved = json.loads((state / "current-sources.json").read_text(encoding="utf-8"))
     assert saved["sources"]["us_dir"] == str(us_dir)
     assert saved["sources"]["tw_daily_dir"] == updated["tw_daily_dir"]
+
+
+def test_us_refresh_refreshes_conflicting_and_missing_metadata_overrides_and_carries_forward(tmp_path):
+    from urllib.error import HTTPError
+    from daily_stock_report.market_data.us_verification_snapshot import load_us_verification_snapshot
+    from tests.test_us_verification_snapshot import save_source, source
+
+    root_url = "https://api.massive.com"
+    base_as_of = date(2026, 11, 12)
+    day1_as_of = date(2026, 11, 13)
+    day2_as_of = date(2026, 11, 16)
+    base_sessions = us_sessions(base_as_of, 2)
+    day1_sessions = us_sessions(day1_as_of, 2)
+    day2_sessions = us_sessions(day2_as_of, 2)
+
+    def write_complete_us_dir(directory: Path, as_of: date, sessions: list[date], rows_by_venue: dict, bars_by_day: dict):
+        directory.mkdir(mode=0o700, exist_ok=True)
+        save_private_json(directory / "identity.json", {
+            "schema": "us-raw-verification-v1",
+            "as_of": as_of.isoformat(),
+            "sessions": [d.isoformat() for d in sessions],
+            "exchanges": list(EXCHANGES),
+            "adjusted": True,
+            "include_otc": False,
+        })
+        types_src = source(
+            {"status": "OK", "results": [{"code": c, "description": c, "asset_class": "stocks", "locale": "us"} for c in ("CS", "ADRC", "ETF")]},
+            root_url + "/v3/reference/tickers/types?asset_class=stocks&locale=us",
+            "2026-11-17T12:00:00+00:00",
+        )
+        save_source(directory / "ticker-types.json", types_src)
+        from urllib.parse import urlencode
+        for venue in EXCHANGES:
+            url = root_url + "/v3/reference/tickers?" + urlencode({
+                "market": "stocks", "locale": "us", "exchange": venue, "active": "true",
+                "date": as_of.isoformat(), "limit": 1000, "sort": "ticker", "order": "asc",
+            })
+            save_source(directory / f"tickers-{venue}-0001.json", source({"status": "OK", "results": rows_by_venue.get(venue, [])}, url, "2026-11-17T12:00:00+00:00"))
+        for day in sessions:
+            url = root_url + f"/v2/aggs/grouped/locale/us/market/stocks/{day.isoformat()}?adjusted=true&include_otc=false"
+            results = [{"T": sym, "c": price, "t": int(datetime.fromisoformat(day.isoformat() + "T12:00:00+00:00").timestamp() * 1000)}
+                       for sym, price in bars_by_day[day.isoformat()].items()]
+            save_source(directory / f"day-{day.isoformat()}.json", source({"status": "OK", "adjusted": True, "results": results}, url, "2026-11-17T12:00:00+00:00"))
+        save_private_json(directory / "manifest.json", {"status": "raw_acquisition_complete", "as_of": as_of.isoformat()})
+
+    # Seed 2026-11-12 base directory with GM on XNYS, EP with old CIK, OK unchanged.
+    base_dir = tmp_path / "us-base"
+    write_complete_us_dir(
+        base_dir,
+        base_as_of,
+        base_sessions,
+        {
+            "XNAS": [
+                {"ticker": "QQQ", "name": "QQQ", "primary_exchange": "XNAS", "type": "ETF", "active": True, "market": "stocks", "locale": "us"},
+                {"ticker": "OK", "name": "OK Co", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0001"},
+            ],
+            "XNYS": [
+                {"ticker": "GM", "name": "GM Co", "primary_exchange": "XNYS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0002"},
+                {"ticker": "EP", "name": "EP Co", "primary_exchange": "XNYS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0003"},
+            ],
+            "XASE": [
+                {"ticker": "ASE1", "name": "ASE Co", "primary_exchange": "XASE", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0005"},
+            ],
+        },
+        {d.isoformat(): {"QQQ": 500, "OK": 100, "GM": 80, "EP": 3, "ASE1": 15} for d in base_sessions},
+    )
+    for sym, venue, cik in (("OK", "XNAS", "0001"), ("GM", "XNYS", "0002"), ("EP", "XNYS", "0003"), ("ASE1", "XASE", "0005")):
+        fname = "details-" + hashlib.sha256(sym.encode()).hexdigest() + ".json"
+        url = f"{root_url}/v3/reference/tickers/{sym}?date={base_as_of.isoformat()}"
+        save_source(base_dir / fname, source(
+            {"status": "OK", "results": {"ticker": sym, "type": "CS", "primary_exchange": venue, "cik": cik, "list_date": "2020-01-02", "market_cap": 1000}},
+            url,
+            "2026-11-13T12:00:00+00:00",
+        ))
+
+    # Day 1 (2026-11-13) ALREADY acquired on disk (simulates Railway US-2026-11-18 stuck on conflicts):
+    # GM moved to XNAS, EP changed CIK to 9999, NEWIPO appeared without base detail, MISS404 returns 404.
+    day1_dir = tmp_path / "US-2026-11-13"
+    write_complete_us_dir(
+        day1_dir,
+        day1_as_of,
+        day1_sessions,
+        {
+            "XNAS": [
+                {"ticker": "QQQ", "name": "QQQ", "primary_exchange": "XNAS", "type": "ETF", "active": True, "market": "stocks", "locale": "us"},
+                {"ticker": "OK", "name": "OK Co", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0001"},
+                {"ticker": "GM", "name": "GM Co", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0002"},
+                {"ticker": "NEWIPO", "name": "New IPO", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0004"},
+                {"ticker": "MISS404", "name": "Miss 404", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us"},
+            ],
+            "XNYS": [
+                {"ticker": "EP", "name": "EP Co", "primary_exchange": "XNYS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "9999"},
+            ],
+            "XASE": [
+                {"ticker": "ASE1", "name": "ASE Co", "primary_exchange": "XASE", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0005"},
+            ],
+        },
+        {d.isoformat(): {"QQQ": 505, "OK": 101, "GM": 82, "EP": 3.5, "NEWIPO": 25, "MISS404": 10, "ASE1": 16} for d in day1_sessions},
+    )
+    save_private_json(day1_dir / "metadata-source.json", {
+        "schema": "us-prior-metadata-source-v1",
+        "directory": str(base_dir.resolve()),
+        "as_of": base_as_of.isoformat(),
+    })
+
+    fetched_urls = []
+
+    def day1_transport(url: str, headers: dict) -> bytes:
+        fetched_urls.append(url)
+        if "/tickers/GM?date=2026-11-13" in url:
+            return json.dumps({"status": "OK", "results": {"ticker": "GM", "type": "CS", "primary_exchange": "XNAS", "cik": "0002", "list_date": "2020-01-02", "market_cap": 2000}}).encode()
+        if "/tickers/EP?date=2026-11-13" in url:
+            return json.dumps({"status": "OK", "results": {"ticker": "EP", "type": "CS", "primary_exchange": "XNYS", "cik": "9999", "list_date": "2020-01-02", "market_cap": 3000}}).encode()
+        if "/tickers/NEWIPO?date=2026-11-13" in url:
+            return json.dumps({"status": "OK", "results": {"ticker": "NEWIPO", "type": "CS", "primary_exchange": "XNAS", "cik": "0004", "list_date": "2026-11-13", "market_cap": 4000}}).encode()
+        if "/tickers/MISS404?date=2026-11-13" in url:
+            raise HTTPError(url, 404, "Not Found", {}, None)
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    # Calling refresh_us_source on SAME as_of heals day1_dir in place!
+    returned = refresh_us_source(
+        day1_dir, day1_dir, day1_as_of, "mkey",
+        transport=day1_transport, sleep=lambda _: None, clock=lambda: 1794900000.0,
+    )
+    assert returned == day1_dir
+    assert len(fetched_urls) == 4  # EP, GM, MISS404, NEWIPO (never OK!)
+    overrides = json.loads((day1_dir / "metadata-overrides.json").read_text())
+    assert overrides["as_of_by_symbol"] == {
+        "EP": "2026-11-13", "GM": "2026-11-13", "MISS404": "2026-11-13", "NEWIPO": "2026-11-13",
+    }
+    snap = load_us_verification_snapshot(day1_dir)
+    assert snap["snapshot"].markets[0].history("GM") == 2
+    assert snap["snapshot"].markets[0].history("EP") == 2
+    assert snap["snapshot"].markets[0].instrument("NEWIPO").listed_on == date(2026, 11, 13)
+    assert snap["quality"]["rows"]["MISS404"]["metadata_status"] == "not_found"
+
+    # Re-running on same day requires ZERO network calls!
+    refresh_us_source(
+        day1_dir, day1_dir, day1_as_of, "mkey",
+        transport=lambda u, h: pytest.fail(f"already overridden day must not refetch: {u}"),
+        sleep=lambda _: None, clock=lambda: 1794900000.0,
+    )
+
+    # Day 2 (2026-11-16): GM/EP/NEWIPO/MISS404 carry forward without re-fetching!
+    day2_dir = tmp_path / "US-2026-11-16"
+    day2_calls = []
+
+    def day2_transport(url: str, headers: dict) -> bytes:
+        day2_calls.append(url)
+        if "/stocks/v1/splits" in url:
+            return json.dumps({"status": "OK", "results": []}).encode()
+        if "/v3/reference/tickers/types" in url:
+            return json.dumps({"status": "OK", "results": [{"code": c, "description": c, "asset_class": "stocks", "locale": "us"} for c in ("CS", "ADRC", "ETF")]}).encode()
+        if "/v3/reference/tickers?" in url:
+            if "exchange=XNAS" in url:
+                rows = [
+                    {"ticker": "QQQ", "name": "QQQ", "primary_exchange": "XNAS", "type": "ETF", "active": True, "market": "stocks", "locale": "us"},
+                    {"ticker": "OK", "name": "OK Co", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0001"},
+                    {"ticker": "GM", "name": "GM Co", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0002"},
+                    {"ticker": "NEWIPO", "name": "New IPO", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0004"},
+                    {"ticker": "MISS404", "name": "Miss 404", "primary_exchange": "XNAS", "type": "CS", "active": True, "market": "stocks", "locale": "us"},
+                ]
+            elif "exchange=XNYS" in url:
+                rows = [{"ticker": "EP", "name": "EP Co", "primary_exchange": "XNYS", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "9999"}]
+            else:
+                rows = [{"ticker": "ASE1", "name": "ASE Co", "primary_exchange": "XASE", "type": "CS", "active": True, "market": "stocks", "locale": "us", "cik": "0005"}]
+            return json.dumps({"status": "OK", "results": rows}).encode()
+        if "/v2/aggs/grouped/locale/us/market/stocks/2026-11-16" in url:
+            ts = int(datetime.fromisoformat("2026-11-16T12:00:00+00:00").timestamp() * 1000)
+            return json.dumps({"status": "OK", "adjusted": True, "results": [
+                {"T": s, "c": p, "t": ts} for s, p in (("QQQ", 510), ("OK", 102), ("GM", 83), ("EP", 3.6), ("NEWIPO", 26), ("MISS404", 11), ("ASE1", 17))
+            ]}).encode()
+        raise AssertionError(f"Unexpected Day 2 URL (should carry overrides forward without refetch): {url}")
+
+    refresh_us_source(
+        day1_dir, day2_dir, day2_as_of, "mkey",
+        transport=day2_transport, sleep=lambda _: None, clock=lambda: 1795000000.0,
+    )
+    assert not any("/v3/reference/tickers/" in u and "types" not in u for u in day2_calls)
+    day2_overrides = json.loads((day2_dir / "metadata-overrides.json").read_text())
+    assert day2_overrides["as_of_by_symbol"] == {
+        "EP": "2026-11-13", "GM": "2026-11-13", "MISS404": "2026-11-13", "NEWIPO": "2026-11-13",
+    }
+    snap2 = load_us_verification_snapshot(day2_dir)
+    assert snap2["snapshot"].markets[0].history("GM") == 2
+    assert snap2["snapshot"].markets[0].history("EP") == 2

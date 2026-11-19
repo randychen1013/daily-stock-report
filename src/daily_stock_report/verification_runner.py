@@ -21,7 +21,7 @@ from .market_data.extras import (
 )
 from .market_data.sector_taxonomy import build_tw_sector_taxonomy, build_us_sector_taxonomy
 from .market_data.tw_verification_snapshot import load_tw_verification_snapshot
-from .market_data.us_verification_snapshot import load_us_verification_snapshot
+from .market_data.us_verification_snapshot import load_us_metadata_overrides, load_us_verification_snapshot
 from .models import Market, Snapshot
 from .market_cap import tw_market_cap_metadata
 from .notifications.gmail_delivery import load_delivery_credentials, send_gmail_report
@@ -363,10 +363,13 @@ def run_daily_verification(
         prior_metadata = strict_json(load_private(us_path / 'metadata-source.json'))
         us_tax_path = Path(prior_metadata['directory'])
         us_tax_date = date.fromisoformat(prior_metadata['as_of'])
+    us_tax_overrides = load_us_metadata_overrides(us_path, us_market.as_of)
     us_tax = build_us_sector_taxonomy(
         universe_symbols=(r.symbol for r in us_market.rows),
         metadata_dir=us_tax_path,
         as_of=us_tax_date,
+        override_dir=us_path if us_tax_overrides else None,
+        override_as_of_by_symbol=us_tax_overrides or None,
     )
     us_tax = merge_extras_into_taxonomy("US", us_tax, extra_instruments["US"])
     taxonomies = {"TW": tw_tax, "US": us_tax}

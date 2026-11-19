@@ -376,3 +376,31 @@ def test_update_projection_preserves_provider_and_history_regression_codes(sched
     assert finished['status'] == 'failed'
     assert finished['reason_code'] == reason_code
     assert finished['website_status'] == 'held_history_regression'
+
+
+def test_update_projection_projects_safe_regression_summary_and_strips_unsafe_values(scheduler, monkeypatch, capsys):
+    result = update(
+        'attention_required',
+        stage='finished',
+        website={
+            'status': 'held_history_regression',
+            'regression_summary': {
+                'markets': {
+                    'US': {
+                        'truncated_count': 3,
+                        'dropped_count': 0,
+                        'missing_benchmarks': [],
+                        'sample_symbols': ['EP', 'GM', 'ITGR', '/secret/path/leak'],
+                    },
+                    'BAD': {'truncated_count': 99},
+                }
+            },
+        },
+    )
+    harness(monkeypatch, scheduler, [preparation(), preflight(), preparation(), preflight(), (1, result)])
+    finished = [record for record in events(capsys) if record['event'] == 'finished'][0]
+    assert finished['website_status'] == 'held_history_regression'
+    assert finished['regression_summary'] == {
+        'US': {'truncated_count': 3, 'dropped_count': 0, 'missing_benchmarks': [], 'sample_symbols': ['EP', 'GM', 'ITGR']}
+    }
+    assert '/secret/path' not in json.dumps(finished)

@@ -5,7 +5,7 @@ validators. Refreshing prices does not certify the declared security universe,
 listing identities or Taiwan corporate-action coverage.
 """
 
-from datetime import date, datetime, time as dt_time, timedelta
+from datetime import date, datetime, time as dt_time, timedelta, timezone
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from .acquisition_io import (
     ProviderHTTPError,
@@ -35,12 +35,20 @@ from .extras import (
 from .tw_daily_batch import fetch_tw_daily_batch
 from .tw_history_supplement import build_supplement_plan
 from .tw_verification_fetch import collect as collect_tw, requests_for as tw_requests
-from .us_verification_fetch import EXCHANGES, NEW_YORK, acquire as acquire_us, us_sessions
-from .us_verification_snapshot import us_session_close
+from .us_metadata_fetch import requests_for as us_metadata_requests, validate_payload as validate_us_detail
+from .us_verification_adapter import load_us_source_plan
+from .us_verification_fetch import EXCHANGES, NEW_YORK, ORIGIN, acquire as acquire_us, us_sessions
+from .us_verification_snapshot import (
+    METADATA_OVERRIDES_SCHEMA,
+    _identity_reasons,
+    load_us_metadata_overrides,
+    us_session_close,
+)
 from .tw_verification_snapshot import tw_session_close
 
 
 US_EOD_RELEASE_TIME = dt_time(20, 15)
+MAX_NEW_MISSING_METADATA = 20
 _US_DEFER_VALUE_ERRORS = frozenset({
     'Invalid provider response envelope',
     'Invalid adjustment, date or missing benchmark',
@@ -136,8 +144,148 @@ def _prior_days_cover_splits(previous: Path, sessions, split_events: dict) -> bo
     return True
 
 
+def _save_metadata_overrides(target_dir: Path, as_of_by_symbol: dict[str, str]) -> None:
+    if not as_of_by_symbol:
+        return
+    save_private_json(
+        target_dir / 'metadata-overrides.json',
+        {
+            'schema': METADATA_OVERRIDES_SCHEMA,
+            'as_of_by_symbol': {sym: as_of_by_symbol[sym] for sym in sorted(as_of_by_symbol)},
+        },
+        replace=True,
+    )
+
+
+def _refresh_us_metadata_overrides(
+    target_dir: Path,
+    key: str,
+    *,
+    prior_dir: Path | None = None,
+    max_new_missing: int = MAX_NEW_MISSING_METADATA,
+    transport=None,
+    sleep=time.sleep,
+    clock=time.time,
+) -> dict[str, str]:
+    """Refresh per-symbol US ticker details only for cross-day conflicts and bounded new stocks."""
+    if not (target_dir / 'manifest.json').is_file() or not (target_dir / 'metadata-source.json').is_file():
+        return {}
+    plan = load_us_source_plan(target_dir)
+    as_of_iso = plan['as_of']
+    prior_meta = strict_json(load_private(target_dir / 'metadata-source.json'))
+    base_dir = Path(prior_meta['directory'])
+    base_as_of = prior_meta['as_of']
+    local_overrides = {sym: dt.isoformat() for sym, dt in load_us_metadata_overrides(target_dir, as_of_iso).items()}
+    prior_overrides = (
+        {sym: dt.isoformat() for sym, dt in load_us_metadata_overrides(prior_dir, as_of_iso).items()}
+        if prior_dir is not None and prior_dir.resolve() != target_dir.resolve()
+        else {}
+    )
+    candidates = {row['symbol']: row for row in plan['universe']}
+    requests = {r['symbol']: r for r in us_metadata_requests(plan)}
+
+    next_overrides: dict[str, str] = {}
+    conflict_queue: list[str] = []
+    missing_queue: list[str] = []
+
+    def _inspect_existing(directory: Path, req: dict, sym_as_of: str):
+        path = directory / req['file']
+        absent = path.with_suffix('.absence.json')
+        if path.is_file():
+            dated_req = {
+                **req,
+                'as_of': sym_as_of,
+                'url': ORIGIN + '/v3/reference/tickers/' + quote(req['symbol'], safe='') + '?date=' + sym_as_of,
+            }
+            payload, _ = read_cached_response(path, dated_req['url'], lambda p, r=dated_req: validate_us_detail(p, r))
+            return 'detail', path, payload
+        if absent.is_file():
+            return 'absence', absent, None
+        return None, None, None
+
+    for symbol in sorted(candidates):
+        req = requests[symbol]
+        source_kind = None
+        source_path = None
+        source_payload = None
+        source_as_of = None
+        origin_tier = None
+
+        if symbol in local_overrides:
+            source_as_of = local_overrides[symbol]
+            source_kind, source_path, source_payload = _inspect_existing(target_dir, req, source_as_of)
+            origin_tier = 'local'
+        if source_kind is None and symbol in prior_overrides and prior_dir is not None:
+            source_as_of = prior_overrides[symbol]
+            source_kind, source_path, source_payload = _inspect_existing(prior_dir, req, source_as_of)
+            origin_tier = 'prior'
+        if source_kind is None:
+            source_as_of = base_as_of
+            source_kind, source_path, source_payload = _inspect_existing(base_dir, req, base_as_of)
+            origin_tier = 'base'
+
+        if source_kind == 'detail':
+            reasons = _identity_reasons(candidates[symbol], source_payload['results'])
+            if not reasons:
+                if origin_tier == 'local':
+                    next_overrides[symbol] = source_as_of
+                elif origin_tier == 'prior' and source_path is not None:
+                    _copy_private(source_path, target_dir / source_path.name)
+                    next_overrides[symbol] = source_as_of
+            elif source_as_of == as_of_iso:
+                # Genuine same-day conflict already fetched; keep override without infinite refetch.
+                if origin_tier == 'local':
+                    next_overrides[symbol] = as_of_iso
+                elif origin_tier == 'prior' and source_path is not None:
+                    _copy_private(source_path, target_dir / source_path.name)
+                    next_overrides[symbol] = as_of_iso
+            else:
+                conflict_queue.append(symbol)
+        elif source_kind == 'absence':
+            if origin_tier == 'local':
+                next_overrides[symbol] = source_as_of
+            elif origin_tier == 'prior' and source_path is not None:
+                _copy_private(source_path, target_dir / source_path.name)
+                next_overrides[symbol] = source_as_of
+        else:
+            missing_queue.append(symbol)
+
+    _save_metadata_overrides(target_dir, next_overrides)
+    fetch_queue = conflict_queue + missing_queue[:max(0, int(max_new_missing))]
+    if not fetch_queue:
+        return next_overrides
+
+    client = RawClient(target_dir, key, transport, sleep, clock, provider='Massive')
+    for symbol in fetch_queue:
+        req = requests[symbol]
+        detail_path = target_dir / req['file']
+        absent_path = detail_path.with_suffix('.absence.json')
+        try:
+            cache_response(
+                client,
+                req['file'],
+                req['url'],
+                lambda payload, r=req: validate_us_detail(payload, r),
+            )
+        except ProviderHTTPError as error:
+            if error.status_code != 404:
+                raise
+            if not absent_path.exists():
+                save_private_json(absent_path, {
+                    'schema': 'us-metadata-absence-v1',
+                    'request_url': req['url'],
+                    'http_status': 404,
+                    'observed_at': datetime.fromtimestamp(clock(), timezone.utc).isoformat(),
+                    'metadata_verified': False,
+                })
+        next_overrides[symbol] = as_of_iso
+        _save_metadata_overrides(target_dir, next_overrides)
+    return next_overrides
+
+
 def refresh_us_source(previous, destination, as_of, key, *, transport=None,
-                      sleep=time.sleep, clock=time.time, refresh_adjusted_history=False):
+                      sleep=time.sleep, clock=time.time, refresh_adjusted_history=False,
+                      max_new_missing_metadata=MAX_NEW_MISSING_METADATA):
     """Refresh dated references/new grouped days while retaining metadata provenance.
 
     Set refresh_adjusted_history after split/correction evidence, or for a complete
@@ -148,6 +296,16 @@ def refresh_us_source(previous, destination, as_of, key, *, transport=None,
     if date.fromisoformat(old['as_of']) > as_of:
         raise ValueError('US daily source cannot move backwards')
     if old['as_of'] == as_of.isoformat() and not refresh_adjusted_history:
+        if (previous / 'manifest.json').is_file() and (previous / 'metadata-source.json').is_file():
+            _refresh_us_metadata_overrides(
+                previous,
+                key,
+                prior_dir=None,
+                max_new_missing=max_new_missing_metadata,
+                transport=transport,
+                sleep=sleep,
+                clock=clock,
+            )
         return previous
     sessions = us_sessions(as_of, len(old['sessions']))
     destination = _private_directory(destination)
@@ -192,9 +350,19 @@ def refresh_us_source(previous, destination, as_of, key, *, transport=None,
     if not (destination/'metadata-source.json').exists():
         save_private_json(destination/'metadata-source.json', metadata_source)
     acquire_us(destination, as_of, key, count=len(sessions), transport=transport, sleep=sleep, clock=clock)
+    overrides = _refresh_us_metadata_overrides(
+        destination,
+        key,
+        prior_dir=previous,
+        max_new_missing=max_new_missing_metadata,
+        transport=transport,
+        sleep=sleep,
+        clock=clock,
+    )
     save_private_json(destination/'daily-sync-quality.json', {
         'schema': 'daily-source-quality-v1', 'as_of': as_of.isoformat(),
         'universe_as_of': as_of.isoformat(), 'metadata_as_of': metadata_source['as_of'],
+        'metadata_overrides_count': len(overrides),
         'adjusted_history_refreshed': bool(refresh_adjusted_history),
         'full_market_verified': False,
         'limitations': ['prior_dated_identity_metadata_explicitly_retained',

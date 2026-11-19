@@ -4,6 +4,7 @@ No function fetches data. ``prepare_cloud_daily_inputs`` requires the caller to
 hold the updater's daily lock; general private-file validation stays unchanged.
 """
 from datetime import date
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -270,6 +271,12 @@ class _Inputs:
                 self.tree(candidate, 'us_etf_companion')
                 for path in candidate.glob('tickers-*.json'):
                     self.json(path, 'us_etf_companion')
+        active_identity = self.json(us / 'identity.json', 'us_dir')
+        try:
+            active_as_of = date.fromisoformat(active_identity['as_of'])
+        except (ValueError, TypeError, KeyError):
+            _fail('invalid_source_identity', 'us_dir')
+        self._us_metadata_overrides(us, active_as_of)
         pointer = us / 'metadata-source.json'
         if not (pointer.exists() or pointer.is_symlink()):
             return
@@ -295,14 +302,40 @@ class _Inputs:
         identity = self.json(target / 'identity.json', 'us_metadata')
         if identity.get('schema') != 'us-raw-verification-v1' or identity.get('as_of') != metadata_date.isoformat():
             _fail('metadata_identity_mismatch', 'us_metadata')
-        active_identity = self.json(us / 'identity.json', 'us_dir')
-        try:
-            if metadata_date > date.fromisoformat(active_identity['as_of']):
-                _fail('metadata_identity_mismatch', 'us_metadata')
-        except (ValueError, TypeError, KeyError):
+        if metadata_date > active_as_of:
             _fail('metadata_identity_mismatch', 'us_metadata')
         if relocate:
             self.locators[pointer] = (prior, {**prior, 'directory': str(target)})
+
+    def _us_metadata_overrides(self, us, active_as_of):
+        override_path = us / 'metadata-overrides.json'
+        if not (override_path.exists() or override_path.is_symlink()):
+            return
+        overrides = self.json(override_path, 'us_metadata')
+        mapping = overrides.get('as_of_by_symbol')
+        if overrides.get('schema') != 'us-metadata-overrides-v1' or not isinstance(mapping, dict):
+            _fail('metadata_identity_mismatch', 'us_metadata')
+        for symbol, stamp in mapping.items():
+            if (not isinstance(symbol, str) or not symbol or len(symbol) > 128
+                    or symbol in ('.', '..') or any(c.isspace() or not c.isprintable() for c in symbol)
+                    or not isinstance(stamp, str)):
+                _fail('metadata_identity_mismatch', 'us_metadata')
+            try:
+                parsed = date.fromisoformat(stamp)
+            except ValueError:
+                _fail('metadata_identity_mismatch', 'us_metadata')
+            if parsed.isoformat() != stamp or parsed > active_as_of:
+                _fail('metadata_identity_mismatch', 'us_metadata')
+            digest = hashlib.sha256(symbol.encode()).hexdigest()
+            detail = us / f'details-{digest}.json'
+            absent = us / f'details-{digest}.absence.json'
+            pos = detail.exists() or detail.is_symlink()
+            neg = absent.exists() or absent.is_symlink()
+            if pos and neg:
+                _fail('metadata_identity_mismatch', 'us_metadata')
+            if not pos and not neg:
+                _fail('metadata_source_missing', 'us_metadata')
+            self.json(detail if pos else absent, 'us_metadata')
 
     def credentials(self):
         keys = self.json(self.config.get('market_data_credentials'), 'market_data_credentials')

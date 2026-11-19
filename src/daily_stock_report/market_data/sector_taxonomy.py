@@ -377,6 +377,8 @@ def build_us_sector_taxonomy(
     universe_symbols: Iterable[str],
     metadata_dir: Path,
     as_of: date,
+    override_dir: Path | None = None,
+    override_as_of_by_symbol: Mapping[str, date] | None = None,
 ) -> SectorTaxonomy:
     """Build fine-grained US SectorTaxonomy from verified cached Massive ticker details."""
     universe = sorted({sym.strip() for sym in universe_symbols if sym and sym.strip()})
@@ -386,11 +388,16 @@ def build_us_sector_taxonomy(
 
     for sym in universe:
         digest = hashlib.sha256(sym.encode("utf-8")).hexdigest()
-        cache_path = metadata_dir / f"details-{digest}.json"
+        if override_dir is not None and override_as_of_by_symbol and sym in override_as_of_by_symbol:
+            cache_path = override_dir / f"details-{digest}.json"
+            sym_as_of = override_as_of_by_symbol[sym]
+        else:
+            cache_path = metadata_dir / f"details-{digest}.json"
+            sym_as_of = as_of
         if not cache_path.is_file():
             unmapped.append(sym)
             continue
-        expected_url = MASSIVE_TICKER_URL.format(symbol=quote(sym, safe=""), as_of=as_of.isoformat())
+        expected_url = MASSIVE_TICKER_URL.format(symbol=quote(sym, safe=""), as_of=sym_as_of.isoformat())
         payload, _ = read_cached_response(cache_path, expected_url, _validate_details_payload)
         classes = _classify_us_result(payload["results"])
         if not classes:
