@@ -5,6 +5,50 @@
 
 ---
 
+## 2026-11-19T20:59+08:00｜Antigravity｜「文件園丁」全專案規格與指引文件盤點及對照程式碼五大維度健檢（未改其他檔案）
+
+- **使用者原文**：
+  1. 要求扮演細心照護專案上下文的「文件園丁」，盤點目前專案所有規格書與指引文件（含 `docs/`、`README`、`CLAUDE.md`／`.cursorrules` 等）並對照實際程式碼進行 5 維度健檢（與程式碼脫節、矛盾、冗餘與噪音、關鍵不足、難以維護與擴展）；要求修剪優先於新增、標註 P0／P1／P2 與具體「刪除／合併／更新／歸檔」位置、先列報告不要直接修改任何檔案，並在執行前確認額度避免做到一半中斷。
+  2. 追補指示：「加進去對話每次對話都要詳實記錄我才能檢討」（明確重申**每次對話含純問答／唯讀稽核都必須詳實寫入 `docs/conversation-log.md` 供使用者檢討**；後續若做滾動歸檔亦不得刪減對話細節）。
+- **資源／額度評估（依憲章 VII）**：無法讀取精確剩餘額度數值故不宣稱百分比；本輪於新會話完成全倉唯讀盤點與程式碼交叉核對未中斷，後續修正建議採 P0 → P1 → P2 三批次小增量提交。
+- **全專案盤點量化結果**：
+  - 全倉（排除 `.git`/`.venv`/`data/local`）共 **260 份 `.md`（12,358 行 / 約 1.20 MB）**，跨檔相對 Markdown 連結 **0 斷鏈**。
+  - 根目錄**不存在** `CLAUDE.md`、`.cursorrules`、`.cursor/rules`、`GEMINI.md`、`ARCHITECTURE.md`，跨 Agent 唯一自動載入規則檔為 `AGENTS.md`（137L）；另有 `README.md`（171L）、`初步專案想法.md`（46L）與空草稿 `temp.ipynb`。
+  - `.specify/`＋`.agents/skills/`（15 `.md` / 3,047L / 157 KB，工具託管按需載入）；`docs/`（40 `.md` / 4,218L / 559 KB，其中 `conversation-log.md` 740L/143 KB/48 輪、`development-handoff.md` 554L/92 KB/29 快照合計佔 42%，`docs/egm/` 14 檔 1,035L/107 KB）；`specs/025`–`026` 活躍規格（16 `.md` / 774L / 124 KB）；`specs/001`–`024` 歷史規格（24 夾 / 186 `.md` / 3,965L / 339 KB）。
+- **五大維度健檢發現與具體修剪建議（待使用者拍板採納項目）**：
+  1. **【與程式碼脫節】**：
+     - **P0** `AGENTS.md:122-124`、`README.md:149,166`、`docs/development-status.md:62` 仍稱「無遠端 Git／未設定 CI」，實務 `origin` 已綁 GitHub Actions + Railway Wait-for-CI 自動部署（推 `main` 會重啟容器）→ 更新對齊。
+     - **P0** `docs/integrations/daily-automation-mac.md:76` 寫錯狀態檔（`state.json`）與狀態枚舉（`sent/already_sent/skipped_unconfigured/failed`），實際 `daily_update.py:271` 與 `daily_channels.py:135-172` 為 `<output_root>/daily-update-status.json`＋`<channel>-<sha256>.json` 及 `provider_accepted/already_accepted/not_configured/disabled/missing_credentials/invalid_credentials/invalid_credentials_or_receipt/delivery_unknown` → 更新 L76。
+     - **P0** `config/daily-update.example.json` 缺 `delivery_mode`、`telegram_credentials`、`prune_old_run_bundles`、`tw_extras_dir`、`tw_daily_dir`、`us_etf_dir` → 更新補齊。
+     - **P0** `.specify/feature.json:1` 仍指向 `specs/025-full-market-verification` 而非主力 `specs/026-daily-screener-website` → 更新。
+     - **P0** `specs/025-full-market-verification/contracts/verification.md:5-14` 未反映 `rs.py`/`verification.py` 新增之 `excluded_kinds`、`MIXED_EXCLUDED_KINDS`、`VerificationSecurity.kind` 與 `equity_pr` → 更新契約並註明 `verification_to_dict` 目前輸出邊界。
+     - **P1** `docs/integrations/daily-screener-web.md:33-49` 篩選條件數（寫 16 布林／20 數值、4 類型鈕、僅列 `/screener/lows/`）落後 `screener.mjs:22-69`（實為 19 布林／24 數值、5 類型鈕，並已有 `/screener/rs-compare/`、`ScreenerPreset`、`/watchlists/`、三段密度切換與手機導覽列）→ 更新精簡。
+     - **P1** `README.md` 停留在 11/13（003–025 初期），完全未涵蓋 026 看盤網、`run_screener_web.sh`、`run_daily_verification.sh`、`Dockerfile`、`settings.private_cloud`、Railway、Telegram → 重寫精簡至 ~80–100 行。
+     - **P1** `docs/integrations/cloud-deployment.md:48` 建議 `createsuperuser`，與專案無 Admin、無管理員例外模型及專用指令 `create_member` 不符 → 改推薦 `create_member <username>`。
+  2. **【矛盾】**：
+     - **P0** ETF／興櫃是否納入主 PR 與 `/sectors/` 排行打架：`specs/026/validation.md:12,41`、`specs/002/spec.md:27`、`specs/025/spec.md:73,121` 寫排除（`rank=9999`），但 `specs/026/spec.md:18-19` 與實作（`sector_hierarchy.py:93-99`、`web_bundle.py:19,39`）已改全商品混排＋純個股對照 PR → 補註取代界線。
+     - **P0** 單檔前後自相矛盾：`docs/requirements-summary.md`（頂部寫 010/011、574 Python 與多處待定，尾部 L175–214 推翻）、`docs/development-status.md`（頂部 11/18 Railway 2,487 測試，底部 L57–109 寫無遠端／8765 運行中／11/13 進度）、`specs/026/plan.md:12` 與 `docs/data-quality/2026-11-18-market-data-audit.md:5` 仍寫 pending／尚未修復而 `tasks.md:16-17` 已勾選 T014/T015 完成 → 各自修剪／加結案橫幅對齊。
+     - **P1** `docs/antigravity-collaboration.md:6-30` 指示開工讀 025 與做 11/14 初始任務，與 `AGENTS.md` 統一接力規則衝突 → 刪舊段落、保留 worktree 與手機 Remote Control 安全指引。
+     - **P1** `docs/requirements-summary.md:24-32`（三通知日用門檻）與 L193（`web_only` 為主、通知可選）未對齊 → 統一更新。
+  3. **【冗餘與噪音】**：
+     - **P1** 違反單一真相來源（11/18 狀態重複貼入 6 檔）→ 明確分工（`development-handoff.md` 管即時狀態與測試數、`requirements-summary.md` 只寫現行有效需求、`026/spec.md` 只寫規格行為）；建議刪除或精簡 `docs/development-status.md`。
+     - **P1** `docs/development-handoff.md`（29 快照含 22 處 `/private/tmp/` 與 `session53156`）與 `docs/conversation-log.md`（48 輪）持續膨脹 → 建議舊段滾動歸檔至 `docs/archive/`（保留 100% 原始內容供檢討，不刪內容）。
+     - **P1** 早期探索／概念審查／競品研究（`docs/egm/reviews/concept-001/` 8 檔、5 份舊 EGM 草稿、`project-intake.md`、`development-tools/tooling-research`、`market-alternatives`、`alternatives-fit-assessment`、`alternatives-deep-trendspider`、`初步專案想法.md`，共 ~220 KB）→ 歸檔至 `docs/archive/`，保留 `screener-filter-catalog.md`、`rs-note-verification.md`、`natural-language-examples.md` 在活躍區。
+     - **P2** 刪除根目錄空檔 `temp.ipynb`；將 `daily-automation-mac.md:50,68` 硬編碼 `/Users/randychen/...` 改為 `<repo-path>`（全倉共 52 處個人路徑多隨歸檔一併移除）。
+  4. **【關鍵不足（缺了會導致 AI 寫錯程式碼）】**：
+     - **P0** `AGENTS.md` 缺乏技術不變量速查 → 建議於文末精簡補 25–30 行 `## Engineering invariants`：(1) `CSRF_COOKIE_HTTPONLY=True`＋嚴格 CSP（JS 禁讀 `document.cookie` 取 token，必讀 DOM `input[name="csrfmiddlewaretoken"]`，API 走 `member_methods`+`read_json_object`）；(2) `Fraction`＋`ROUND_HALF_UP`、三值邏輯禁前值填補、禁 `first_bar` 推 `listed_on`；(3) `load_private` (`O_NOFOLLOW`/`0600`/`uid`)、`.daily.lock`、`sync_cloud_daily_config` 先於 `--prepare-cloud-inputs`、`resolve_us_etf_metadata_dirs()` 隱式搜尋上層；(4) `settings.production` 強制 `demo` vs `settings.private_cloud`＋`PRIVATE_OWNER_USE=1`；(5) `Strategy`（跨人唯讀）vs `ScreenerPreset`/`Watchlist`（個人私有）邊界與 `check.sh`/`check_web_http.sh`/`check_frontend.sh` 漏檢 `watchlists.mjs` 提醒。
+     - **P0** `specs/026-daily-screener-website/` 缺乏 `contracts/web-and-bundle.md`（現有新路由與 `web-bundle-v2` 5 張 SQLite 表無濃縮契約）→ 以瘦身 `026/spec.md` 換取一份 60–80 行精簡契約表。
+     - **P1** `docs/integrations/cloud-deployment.md` 補充「美股每日更新 `tickers-*.json` 但 `metadata-source.json` 凍結指回舊 `details-*.json`」之現行營運邊界。
+  5. **【難以維護與擴展】**：
+     - **P1** `specs/026/spec.md` 單行過度膨脹（55 行 21 KB，單句逾千字）→ 拆短條列並將實作契約移往 `contracts/`。
+     - **P1** `docs/requirements-summary.md` 時間線交錯倒置 → 重整為 ~100–120 行現行有效需求總表。
+     - **P1** `specs/001`–`024`（24 夾 186 檔 339 KB）干擾檢索 → 提二選一供使用者拍板：**選項 A** 保留原路徑＋新增 `specs/README.md` 分層標示活躍與封存（零斷鏈，較推薦）；**選項 B** 移入 `specs/archive/` 並更新活躍檔連結。
+     - **P2** `.agents/skills/` 與 `.specify/` 維持原狀不破壞 Spec Kit；另順帶提醒本機尚有 45 個舊分支、2 個已合併之 `/private/tmp/` 舊 worktree（待審 `chore/maintainability-refactor` 未動）與已被 `workbook_xlsx.py` 取代的 `scripts/verification-workbook/`。
+- **待使用者確認事項**：要採納哪些批次／項目（Batch 1 全部 P0、Batch 2 P1、Batch 3 P2）、`specs/001`–`024` 採選項 A 或 B、`docs/development-status.md` 採直接合併進 `development-handoff.md` 或縮減保留 20 行索引。
+- **驗證與異動範圍**：全程唯讀健檢零應用程式／測試／規格異動；依使用者追補指示僅新增本則詳實對話紀錄於 `docs/conversation-log.md` 並執行 `git diff --check -- docs/conversation-log.md` 後本機提交（未推送 `origin/main`）。
+
+---
+
 ## 2026-11-19T19:38+08:00｜Antigravity｜以《Software Engineering at Google》測試黃金十誡（Ch 11–14）全面稽核現有測試機制與改進建議（未改程式碼）
 
 - **使用者原文**：整理 Google 測試「黃金十誡（Ch 11–14）」並要求「檢視目前的測試機制有無違反 評估這些準則是否值得遵照 你建議接下來怎麼做或是維持現狀 不要更動現有的程式碼」。
