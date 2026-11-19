@@ -16,8 +16,75 @@ import {
 } from './chart-model.mjs';
 import { createSyncChartController } from './chart-renderer.mjs';
 
-const app = document.getElementById('screener-app');
+const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);
+
+export function resolveScreenerHydrationPlan({ explicitSector = '', draft = null, defaultPreset = null } = {}) {
+  const hasExplicitSector = Boolean(explicitSector);
+  if (draft?.config) {
+    return {
+      source: 'draft',
+      presetId: draft.presetId || '',
+      config: draft.config,
+      applySector: !hasExplicitSector,
+      applyFilters: !hasExplicitSector,
+      runRemote: !hasExplicitSector,
+      statusText: hasExplicitSector ? '已切換至指定族群（保留圖表偏好設定）。' : '已自動套用台美共用草稿。',
+    };
+  }
+  if (defaultPreset?.config) {
+    return {
+      source: 'default_preset',
+      presetId: defaultPreset.id || '',
+      config: defaultPreset.config,
+      applySector: !hasExplicitSector,
+      applyFilters: !hasExplicitSector,
+      runRemote: !hasExplicitSector,
+      statusText: hasExplicitSector
+        ? '已切換至指定族群（保留預設圖表偏好）。'
+        : `已套用預設條件「${defaultPreset.name}」`,
+    };
+  }
+  return {
+    source: 'none',
+    presetId: '',
+    config: null,
+    applySector: false,
+    applyFilters: false,
+    runRemote: false,
+    statusText: '',
+  };
+}
+
+export async function hydrateInitialScreenerView({
+  explicitSector = '',
+  draft = null,
+  defaultPreset = null,
+  setActivePresetId,
+  renderPresetSelect,
+  setPresetStatus,
+  applyConfig,
+  renderFallback,
+}) {
+  const plan = resolveScreenerHydrationPlan({ explicitSector, draft, defaultPreset });
+  let outcome = { applied: false, listUpdated: false };
+  if (plan.config) {
+    setActivePresetId(plan.presetId);
+    renderPresetSelect();
+    outcome = (await applyConfig(plan.config, {
+      applySector: plan.applySector,
+      applyFilters: plan.applyFilters,
+      runRemote: plan.runRemote,
+    })) || { applied: false, listUpdated: false };
+    if (outcome.applied && plan.statusText) {
+      setPresetStatus(plan.statusText);
+    }
+  }
+  if (!outcome.listUpdated) {
+    renderFallback();
+  }
+  return outcome;
+}
 
 const numericFields = [
   ['eff_pr', 'PR 強度（全納排混排）', 1, 99],
@@ -1363,7 +1430,7 @@ async function initialize() {
 
   async function applyConfig(rawConfig, { applySector = true, applyFilters = true, runRemote = true } = {}) {
     const cfg = adaptConfigForMarket(rawConfig, marketContextOptions());
-    if (!cfg) return;
+    if (!cfg) return { applied: false, listUpdated: false };
     setLockLower(cfg.lock_lower, { skipSave: true });
     if (cfg.lower_symbol && isValidInstrument(cfg.lower_symbol)) state.lower = cfg.lower_symbol;
     setDual(cfg.dual, { skipSave: true });
@@ -1407,7 +1474,9 @@ async function initialize() {
           $('rs-compare-status').textContent += '（若跨市場日期為休市日，請微調 T1 / T2）';
         }
       }
+      return { applied: true, listUpdated: true };
     }
+    return { applied: true, listUpdated: false };
   }
 
   async function refreshPresets() {
@@ -1825,20 +1894,19 @@ async function initialize() {
   const explicitSymbol = urlParams.get('symbol');
   const draft = loadLocalDraft();
   const defaultPreset = presets.find(p => p.is_default && p.market === market) || presets.find(p => p.is_default);
-  if (draft?.config) {
-    state.activePresetId = draft.presetId || '';
-    renderPresetSelect();
-    await applyConfig(draft.config, { applySector: !explicitSector, applyFilters: !explicitSector, runRemote: !explicitSector });
-    $('preset-status').textContent = '已自動套用台美共用草稿。';
-  } else if (defaultPreset) {
-    state.activePresetId = defaultPreset.id;
-    renderPresetSelect();
-    await applyConfig(defaultPreset.config, { applySector: !explicitSector, applyFilters: !explicitSector, runRemote: !explicitSector });
-    $('preset-status').textContent = `已套用預設條件「${defaultPreset.name}」`;
-  } else {
-    renderMeta();
-    updateList({ skipDraftSave: true });
-  }
+  await hydrateInitialScreenerView({
+    explicitSector,
+    draft,
+    defaultPreset,
+    setActivePresetId: id => { state.activePresetId = id; },
+    renderPresetSelect,
+    setPresetStatus: msg => { $('preset-status').textContent = msg; },
+    applyConfig,
+    renderFallback: () => {
+      renderMeta();
+      updateList({ skipDraftSave: true });
+    },
+  });
   if (explicitSymbol && isValidInstrument(explicitSymbol) && state.upper !== explicitSymbol) {
     selectSymbol(explicitSymbol, 'upper');
   }

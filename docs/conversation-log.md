@@ -5,6 +5,23 @@
 
 ---
 
+## 2026-11-19T23:37+08:00｜Antigravity｜修復前端兩項實測問題（桌面看盤左右白邊＋族群統計跳轉看盤卡在「載入中」）並推送部署
+
+- **使用者原文**：「前端要修 第一 下面的看盤 旁邊有白邊很難看 第二族群統計 點完族群跳到看盤後 卡住」（附 Railway 正式環境寬螢幕截圖：看盤左右有大塊淺灰白邊，且已選中「資安與網路安全 (51)」卻卡在「載入中」／「載入標的」）。
+- **根因定位**：
+  1. **桌面左右白邊**：`app.css` 先前僅在 `@media(max-width:800px)` 才將 `html/body:has(.market-workspace)` 設為 `#0b141e` 與 `main.wide-main { max-width: none; margin: 0; padding: 0 }`；在桌面寬螢幕（>800px）上 `body` 仍維持 `#f2f5f3` 且 `main.wide-main` 限制於 `1480px`/`1680px` 居中，造成深色看盤卡片四周出現大塊白邊。
+  2. **點族群跳看盤卡住**：`screener.mjs` 的 `initialize()` 在網址帶 `?sector=...`（`explicitSector` 有值）且裝置已有 `localStorage` 草稿或預設條件組合時，會呼叫 `applyConfig(..., { applySector: false, applyFilters: false, runRemote: false })`；然而 `applyConfig` 僅在 `if (applyFilters)` 內部呼叫 `readFilters()`（進而呼叫 `updateList()`／`renderList()`／`loadChart()`），`applyFilters === false` 時直接結束且不進入 `else`，導致清單與圖表永遠不會初始化，卡在初始 HTML 的「載入中／載入標的」。
+- **修復實作與規格／測試對齊**：
+  - `src/daily_stock_report/webapp/static/webapp/app.css`：全尺寸啟用 `html/body:has(.market-workspace)` 深色背景 `#0b141e`、`main.wide-main` 滿版寬無外距、`.market-workspace` 無邊框滿版延伸、`.top` 對齊 `padding: 14px 24px`、`footer` 深色銜接，同時保留平板（`<=1150px`）與手機（`<=800px`）既有內距；非 `.market-workspace` 頁面不受影響。
+  - `src/daily_stock_report/webapp/static/webapp/screener.mjs`：加上 `typeof document !== 'undefined'` 守衛，抽出並匯出 `resolveScreenerHydrationPlan` 與 `hydrateInitialScreenerView`；`applyConfig` 明確回傳 `{ applied, listUpdated }`，於 `hydrateInitialScreenerView` 確保只要 `!outcome.listUpdated`（含 `?sector=...` 搭草稿／預設組合或草稿損毀）必呼叫 `renderMeta(); updateList({ skipDraftSave: true })`。維持零跨檔新 import，避免瀏覽器舊快取 `chart-model.mjs` 不相容。
+  - 更新 `specs/026-daily-screener-website/spec.md` 與 `tests/chart_model.test.mjs`（先 RED 後 GREEN，覆蓋 4 種初始化路徑）。
+- **驗證結果（最後編輯後）**：
+  - `sh scripts/check.sh`：**1,107 Python tests passed in 7.86s**、Django `check`（0 issues）、`makemigrations --check --dry-run`（`No changes detected`）、`scripts/check_frontend.sh`（**24 JS tests passed in 63.98ms**）、`uv build`（sdist + wheel）全部 exit 0。
+  - `STOCK_REPORT_STATE_DIR=/tmp/daily-stock-http-ui-20261119 STOCK_REPORT_SMOKE_PORT=8777 sh scripts/check_web_http.sh`：`"status": "passed"`（11 項冒煙全過，暫存目錄已刪）。
+  - `git diff --check`：0 錯誤；推送至 `origin/main` 並核對 Railway Wait-for-CI 部署上線。
+
+---
+
 ## 2026-11-19T23:28+08:00｜Antigravity｜推送瘦身與遷移 `0008`、完成 T016–T018 美股按需明細刷新／OpenFIGI 雙 CIK 修正與 Railway→Mac 每日同步排程並實盤驗收
 
 - **使用者原文**：「可以 然後修正今天美股沒更新的問題 按照你今天在另外一個對話的建議 另外 本機跟railway 資料都必須每日更新 必須同步」

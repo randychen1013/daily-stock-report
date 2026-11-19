@@ -552,3 +552,82 @@ test('narrow mobile canvas uses compact left margin and places volume label insi
     globalThis.requestAnimationFrame = savedRaf;
   }
 });
+
+test('screener deep-link from sector statistics always renders list and chart even with saved draft or default preset', async () => {
+  const {resolveScreenerHydrationPlan, hydrateInitialScreenerView} = await import('../src/daily_stock_report/webapp/static/webapp/screener.mjs');
+
+  const draft = {presetId: '', config: {dual: true, scale_mode: 'log', filters: [{key: 'eff_pr', op: 'gte', value: 85}]}};
+  const preset = {id: 'p1', name: 'My Preset', market: 'ALL', is_default: true, config: {dual: false, filters: []}};
+
+  const planExplicit = resolveScreenerHydrationPlan({explicitSector: 'tw_cybersecurity', draft, defaultPreset: preset});
+  assert.equal(planExplicit.source, 'draft');
+  assert.equal(planExplicit.applySector, false);
+  assert.equal(planExplicit.applyFilters, false);
+  assert.equal(planExplicit.runRemote, false);
+
+  const planNormal = resolveScreenerHydrationPlan({explicitSector: '', draft, defaultPreset: preset});
+  assert.equal(planNormal.source, 'draft');
+  assert.equal(planNormal.applySector, true);
+  assert.equal(planNormal.applyFilters, true);
+
+  // Case 1: ?sector=... + saved draft -> applyConfig runs with applyFilters=false (listUpdated=false),
+  // so hydrateInitialScreenerView MUST invoke renderFallback() to populate the sector list and load chart.
+  let fallbackCount = 0;
+  let lastStatus = '';
+  await hydrateInitialScreenerView({
+    explicitSector: 'tw_cybersecurity',
+    draft,
+    defaultPreset: null,
+    setActivePresetId: () => {},
+    renderPresetSelect: () => {},
+    setPresetStatus: msg => { lastStatus = msg; },
+    applyConfig: async (_cfg, opts) => ({applied: true, listUpdated: Boolean(opts.applyFilters)}),
+    renderFallback: () => { fallbackCount += 1; },
+  });
+  assert.equal(fallbackCount, 1);
+  assert.ok(lastStatus.includes('指定族群'));
+
+  // Case 2: ?sector=... + defaultPreset (no draft) -> MUST also invoke renderFallback().
+  let fallbackPreset = 0;
+  let presetIdSet = null;
+  await hydrateInitialScreenerView({
+    explicitSector: 'tw_cybersecurity',
+    draft: null,
+    defaultPreset: preset,
+    setActivePresetId: id => { presetIdSet = id; },
+    renderPresetSelect: () => {},
+    setPresetStatus: () => {},
+    applyConfig: async (_cfg, opts) => ({applied: true, listUpdated: Boolean(opts.applyFilters)}),
+    renderFallback: () => { fallbackPreset += 1; },
+  });
+  assert.equal(presetIdSet, 'p1');
+  assert.equal(fallbackPreset, 1);
+
+  // Case 3: Normal /screener/ + saved draft (applyFilters=true -> listUpdated=true) -> does NOT double-render.
+  let fallbackNormal = 0;
+  await hydrateInitialScreenerView({
+    explicitSector: '',
+    draft,
+    defaultPreset: null,
+    setActivePresetId: () => {},
+    renderPresetSelect: () => {},
+    setPresetStatus: () => {},
+    applyConfig: async (_cfg, opts) => ({applied: true, listUpdated: Boolean(opts.applyFilters)}),
+    renderFallback: () => { fallbackNormal += 1; },
+  });
+  assert.equal(fallbackNormal, 0);
+
+  // Case 4: Corrupt draft where applyConfig returns {applied: false, listUpdated: false} -> falls back safely.
+  let fallbackCorrupt = 0;
+  await hydrateInitialScreenerView({
+    explicitSector: '',
+    draft,
+    defaultPreset: null,
+    setActivePresetId: () => {},
+    renderPresetSelect: () => {},
+    setPresetStatus: () => {},
+    applyConfig: async () => ({applied: false, listUpdated: false}),
+    renderFallback: () => { fallbackCorrupt += 1; },
+  });
+  assert.equal(fallbackCorrupt, 1);
+});
