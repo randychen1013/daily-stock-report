@@ -12,7 +12,7 @@ import pytest
 from daily_stock_report.market_data.acquisition_io import save_private_json
 from daily_stock_report.notifications.gmail_delivery import (
     GmailCredentials,
-    load_gmail_credentials,
+    load_delivery_credentials,
     main as gmail_main,
     send_gmail_report,
 )
@@ -72,9 +72,9 @@ class _FailingSmtp:
         raise AssertionError("Should not send after auth failure")
 
 
-def test_load_gmail_credentials_enforces_0600_and_validates_fields(tmp_path):
+def test_load_delivery_credentials_enforces_0600_and_validates_fields(tmp_path):
     creds_path = _write_creds(tmp_path / "gmail.json")
-    loaded = load_gmail_credentials(creds_path)
+    loaded = load_delivery_credentials(creds_path)
     assert isinstance(loaded, GmailCredentials)
     assert loaded.sender_email == "sender@example.com"
     assert "secret-app-password-1234" not in repr(loaded)
@@ -82,7 +82,7 @@ def test_load_gmail_credentials_enforces_0600_and_validates_fields(tmp_path):
     # World-readable permissions must be rejected.
     os.chmod(creds_path, 0o644)
     with pytest.raises(ValueError):
-        load_gmail_credentials(creds_path)
+        load_delivery_credentials(creds_path)
 
 
 def test_send_gmail_report_attaches_xlsx_uses_tls_and_records_receipt(tmp_path):

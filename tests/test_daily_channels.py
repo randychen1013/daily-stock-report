@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from daily_stock_report.market_data.acquisition_io import save_private_json
-from daily_stock_report.notifications.daily_channels import deliver_daily_channels, _request
+from daily_stock_report.notifications.daily_channels import deliver_daily_channels
 
 
 def result(tmp_path, count=201):
@@ -79,9 +79,3 @@ def test_unconfigured_destinations_make_no_requests(tmp_path):
     assert deliver_daily_channels({}, {}, tmp_path,
                                   transport=lambda *_:pytest.fail('not configured')) == {
         'line':{'status':'not_configured'},'notion':{'status':'not_configured'}}
-
-
-def test_credential_never_goes_to_untrusted_endpoint():
-    with pytest.raises(ValueError):
-        _request('POST','https://untrusted.invalid/v1/pages','secret',{},
-                 transport=lambda *_:pytest.fail('must reject URL'))

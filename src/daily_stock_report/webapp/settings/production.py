@@ -33,8 +33,6 @@ CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 SECURE_HSTS_PRELOAD = False
-SESSION_COOKIE_NAME = "stock_report_session"
-CSRF_COOKIE_NAME = "stock_report_csrf"
 # No trusted proxy headers or cross-origin exemptions are inferred.
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
 
@@ -48,6 +46,3 @@ if not STATIC_ROOT.is_absolute():
     raise ImproperlyConfigured("Deployment static path must be absolute.")
 SESSION_COOKIE_NAME = f"stock_report_{DEPLOYMENT_ENVIRONMENT}_session"
 CSRF_COOKIE_NAME = f"stock_report_{DEPLOYMENT_ENVIRONMENT}_csrf"
-
-LINE_CHANNEL_SECRET = os.environ.get('STOCK_REPORT_LINE_CHANNEL_SECRET')
-LINE_BOT_USER_ID = os.environ.get('STOCK_REPORT_LINE_BOT_USER_ID')

@@ -1,7 +1,0 @@
-# Feature: LINE mixed typed evidence
-
-Given同一signed batch混合binding與unfollow/leave，Whenverify_line_events一次驗簽／parse，Then回兩種既有frozen DTO的有序tuple。任何支援類別錯誤或同ID跨類別矛盾都整批拒絕，不讓呼叫者先處理binding再發現失效事件壞掉。
-
-Given既有verify_binding_events／verify_lifecycle_events，When原caller使用，Then維持原subset契約，不因另一類別的malformed event而改變舊行為。新mixed API是後續統一ledger的輸入，現有HTTP仍binding-only。
-
-單一新增API，沒有DB／HTTP／clock／state／revoke。TDD先missing publicAPI RED。room與非支援事件沿用忽略，binding standby忽略、lifecycle兩mode保留。事件發生順序不由arrival推論。

@@ -8,7 +8,6 @@ import pytest
 
 from daily_stock_report.models import SnapshotValidationError
 from daily_stock_report.rs import score_security
-from daily_stock_report.screen import report_to_dict, screen
 from daily_stock_report.snapshot import load_snapshot, parse_snapshot
 from daily_stock_report.verification import build_verification_export, verification_to_dict
 
@@ -185,27 +184,3 @@ def test_observed_snapshot_roundtrips_through_json_loader(payload_factory, tmp_p
     destination = tmp_path / "observed.json"
     destination.write_text(json.dumps(payload))
     assert load_snapshot(destination) == parse_snapshot(payload)
-
-
-@pytest.mark.parametrize("listed", [None, "1980-12-12"])
-def test_screen_serialization_preserves_observation_evidence_without_research_labels(payload_factory, listed):
-    payload = observed_payload(payload_factory)
-    instrument = observed_listing(payload, listed)
-    report = report_to_dict(screen(parse_snapshot(payload)))
-    assert report["schema_version"] == "3"
-    assert report["mode"] == "offline_validation"
-    assert report["scope"] == "declared_snapshot_universe"
-    assert report["price_basis"] == "split-adjusted-price-v1"
-    assert "research_warnings" not in report
-    assert "full_market_verified" not in report
-    securities = {row["symbol"]: row for row in report["markets"][0]["securities"]}
-    observed = securities["US_S0"]
-    assert observed["listed_on"] == listed
-    assert observed["history_start"] == instrument["history_start"]
-    assert observed["history_sessions_is_lower_bound"] is True
-    assert observed["history_sessions"] == 314
-    assert observed["periods"] == [63, 126, 189, 252]
-    assert observed["score_status"] == "computed"
-    known = securities["US_S1"]
-    assert known["history_start"] is None
-    assert known["history_sessions_is_lower_bound"] is False

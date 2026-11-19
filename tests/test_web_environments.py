@@ -80,24 +80,3 @@ print(json.dumps([issue.id for issue in issues]))
     result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     assert set(json.loads(result.stdout)) == {"security.W005", "security.W021"}
-
-
-@pytest.mark.parametrize("environment", ["dev", "production", "test"])
-@pytest.mark.parametrize("configured", [False, True])
-def test_line_channel_is_explicit_and_test_settings_ignore_runtime_credentials(tmp_path, environment, configured):
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("DJANGO_", "STOCK_REPORT_")) and key != "APP_BUILD_REF"}
-    env.update(production_values(tmp_path), STOCK_REPORT_STATE_DIR=str(tmp_path / "development"),
-               DJANGO_SETTINGS_MODULE=f"daily_stock_report.webapp.settings.{environment}")
-    if configured:
-        env.update(STOCK_REPORT_LINE_CHANNEL_SECRET="dummy-line-secret-not-a-credential",
-                   STOCK_REPORT_LINE_BOT_USER_ID="U" + "a" * 32)
-    code = '''import django,json;django.setup()
-from django.conf import settings as s
-print(json.dumps([s.LINE_CHANNEL_SECRET is not None,s.LINE_BOT_USER_ID is not None]))
-'''
-    result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=15)
-    assert result.returncode == 0, result.stderr
-    expected = configured and environment != "test"
-    assert json.loads(result.stdout) == [expected, expected]
-    assert "dummy-line-secret" not in result.stdout + result.stderr

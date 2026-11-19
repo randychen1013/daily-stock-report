@@ -14,7 +14,7 @@ import sqlite3
 import tempfile
 from urllib.parse import parse_qs, quote, urlsplit
 
-from .market_data.importer import DataSourceError
+from .market_data.acquisition_io import DataSourceError
 from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
 from .rs import MIXED_EXCLUDED_KINDS, compare_two_date_rs
 from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member, rank_market_sectors
@@ -26,8 +26,8 @@ from .verification import (
     VerificationMarket,
     VerificationSecurity,
     build_verification_export,
+    sample_rankings,
 )
-from .verification_mvp import sample_rankings
 from .technical_indicators import INDICATOR_VERSION, compute_daily_indicators
 from .sector_hierarchy import HIERARCHY_VERSION, enrich_hierarchy, sector_path
 

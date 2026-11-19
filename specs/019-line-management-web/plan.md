@@ -1,5 +1,0 @@
-# 019計畫
-
-沿用Django全域login middleware／CSRF／private headers。line_views.py處理render、固定錯誤翻譯與嚴格form parsing、sensitive_post_parameters；line_webhook_view.py獨立僅豁免HMAC route，bounded rawread。模板webapp/line_{connections,ticket,intent,error}.html，base nav。line_connection_services新增owner-only get及_owned(lock=False)供GET，不能把select_for_update帶到無transaction的PG讀取。SQLite本輪已驗，PG未驗。
-
-不使用任意owner／target／bot表單欄位；服務決定caller identity、bot與nonce。一次性ticket只在建立回應中，其他狀態服務不回code。HTTP測試代理與實作檔案分工；另代理只讀審查CSRF單一豁免、未登入callback、密碼與code洩漏。實際本機HTTPsmoke驗未配置頁面、CSRF與callback disabled，合成signed roundtrip以測試client隔離資料／config，不在開發DB假造真實LINE連結。

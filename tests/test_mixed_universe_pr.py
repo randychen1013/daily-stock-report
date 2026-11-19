@@ -20,8 +20,7 @@ from daily_stock_report.market_data.extras import (
 from daily_stock_report.market_data.sector_taxonomy import build_tw_sector_taxonomy
 from daily_stock_report.models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
 from daily_stock_report.sectors import SectorTaxonomy, rank_market_sectors
-from daily_stock_report.verification import PURE_EQUITY_KINDS, build_verification_export
-from daily_stock_report.verification_mvp import sample_rankings
+from daily_stock_report.verification import PURE_EQUITY_KINDS, build_verification_export, sample_rankings
 from daily_stock_report.web_bundle import (
     WEB_BUNDLE_FILENAME,
     ExtraInstrument,
@@ -256,6 +255,7 @@ def test_us_subbrokerage_fetch_and_load_all_yuanta_exchanges_and_exclude_leverag
         us_etf_dir,
         "test-key",
         transport=fake_transport,
+        sleep=lambda _: None,
         exchanges=("ARCX", "BATS"),
     )
     assert any("exchange=ARCX" in u for u in seen_urls)

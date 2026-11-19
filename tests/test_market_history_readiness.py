@@ -32,20 +32,6 @@ def test_history_evidence_checks_current_targets_not_manifest(tmp_path):
     assert items[0].listed_on is None
 
 
-def test_seed_prefers_verified_old_history_to_new_incomplete_targets(tmp_path):
-    from daily_stock_report.cloud_runtime import _discover_seed_sources
-    source=tmp_path/'tw-verification-source-20261113-v1'
-    source.mkdir(mode=0o700)
-    save_private_json(source/'plan.json', {'as_of':'2026-11-13','calendar':['2026-11-13']})
-    save_private_json(source/'stock-info.json', {'data':[{'stock_id':'0050','stock_name':'ETF','industry_category':'ETF','type':'twse','date':'2026-11-13'}]})
-    old=tmp_path/'tw-extras-20261113-v1'
-    fetch_tw_extras(old,source,'test-key',include_taiex=False,transport=lambda *_:json.dumps({'symbol':'0050','data':[]}).encode(),sleep=lambda _:None)
-    bad=tmp_path/'daily-sources/TW-EXTRAS-2026-11-16'
-    bad.mkdir(parents=True,mode=0o700)
-    save_private_json(bad/'extras-manifest.json',{'status':'complete','target_symbols':0})
-    assert _discover_seed_sources(tmp_path)['tw_extras_dir']==str(old)
-
-
 def test_provider_exhaustion_is_safe_and_distinguishable(tmp_path):
     import pytest
     from daily_stock_report.market_data.acquisition_io import RawClient, ProviderRequestError, ProviderHTTPError

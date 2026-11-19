@@ -1,10 +1,16 @@
-"""Pure report and destination-free projections for Gmail, LINE and Notion."""
+"""Daily notification delivery adapters (Gmail, Telegram, optional LINE/Notion)."""
 
-from .report import Report, ReportError, ReportSection, ReportStock, build_report
-from .notion_page import notion_daily_page_plan
-from .formats import gmail_preview, line_batches, notion_batches
-from .policy import PolicyError, Readiness, RetryPlan, assess_delivery, retry_plan
 
-__all__ = ["Report", "ReportError", "build_report", "gmail_preview", "line_batches", "notion_batches",
-           "PolicyError", "Readiness", "RetryPlan", "assess_delivery", "retry_plan",
-           "ReportSection", "ReportStock", "notion_daily_page_plan"]
+def _chunks(text: str, limit: int):
+    start, used = 0, 0
+    for index, char in enumerate(text):
+        size = 2 if ord(char) > 0xFFFF else 1
+        if used + size > limit:
+            yield text[start:index]
+            start, used = index, 0
+        used += size
+    if start < len(text):
+        yield text[start:]
+
+
+__all__ = ["_chunks"]

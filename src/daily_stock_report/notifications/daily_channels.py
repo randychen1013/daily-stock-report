@@ -14,7 +14,7 @@ from urllib.request import Request, build_opener
 from uuid import UUID, uuid4
 
 from ..market_data.acquisition_io import _NoRedirect, load_private, save_private_json, strict_json
-from .formats import _chunks
+from . import _chunks
 
 
 def _request(method, url, token, payload, *, version=None, retry_key=None, transport=None):
@@ -54,10 +54,7 @@ def _rich(text):
 
 
 def _line(config, result, *, transport=None):
-    token, targets = config.get('channel_access_token'), config.get('targets')
-    if (not isinstance(targets, list) or not targets or len(targets) != len(set(targets))
-            or any(not isinstance(t, str) or not re.fullmatch(r'[UCR][0-9a-f]{32}', t) for t in targets)):
-        raise ValueError('Invalid LINE targets')
+    token, targets = config['channel_access_token'], config['targets']
     messages = [{'type': 'text', 'text': part}
                 for part in _chunks(Path(result['body_path']).read_text(encoding='utf-8'), 5000)]
     for target in targets:
@@ -84,11 +81,8 @@ def _table_rows(result, market):
 
 
 def _notion(config, result, *, transport=None):
-    token = config.get('integration_token')
-    try:
-        parent = str(UUID(config.get('parent_page_id')))
-    except (ValueError, TypeError, AttributeError):
-        raise ValueError('Invalid Notion parent page') from None
+    token = config['integration_token']
+    parent = str(UUID(config['parent_page_id']))
     version = '2022-06-28'
     body = Path(result['body_path']).read_text(encoding='utf-8')
     blocks = [{'object': 'block', 'type': 'paragraph', 'paragraph': {'rich_text': _rich(part)}}

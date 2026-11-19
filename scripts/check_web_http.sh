@@ -4,8 +4,6 @@ set -eu
 cd "$(dirname "$0")/.."
 : "${STOCK_REPORT_STATE_DIR:?Provide a new temporary state directory}"
 smoke_port=${STOCK_REPORT_SMOKE_PORT:-8766}
-# The ordinary smoke verifies the disabled-channel path, never runtime secrets.
-unset STOCK_REPORT_LINE_CHANNEL_SECRET STOCK_REPORT_LINE_BOT_USER_ID
 uv run --locked python - "$smoke_port" <<'PY'
 import socket,sys
 port=int(sys.argv[1])

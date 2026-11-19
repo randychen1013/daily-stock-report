@@ -14,7 +14,6 @@ import pytest
 from daily_stock_report.market_data.acquisition_io import save_private_json
 from daily_stock_report.notifications.gmail_delivery import (
     load_delivery_credentials,
-    load_gmail_credentials,
     main as gmail_main,
     send_gmail_report,
 )
@@ -27,7 +26,6 @@ from daily_stock_report.notifications.gmail_oauth import (
     build_authorization_url,
     exchange_authorization_code,
     generate_pkce_pair,
-    load_gmail_oauth_credentials,
     load_oauth_client_config,
     main as oauth_main,
     parse_authorization_response,
@@ -200,7 +198,7 @@ def test_exchange_and_refresh_enforce_scope_and_redact_secrets(tmp_path):
         )
 
     # Refresh token redacts secrets on upstream error.
-    creds = load_gmail_oauth_credentials(_write_oauth_creds(tmp_path / "oauth.json"))
+    creds = load_delivery_credentials(_write_oauth_creds(tmp_path / "oauth.json"))
     assert isinstance(creds, GmailOAuthCredentials)
     assert "client-secret-xyz" not in repr(creds)
     assert "1//refresh-token-secret" not in repr(creds)
@@ -218,8 +216,6 @@ def test_load_delivery_credentials_disambiguates_smtp_and_oauth_and_rejects_hybr
     oauth_path = _write_oauth_creds(tmp_path / "oauth.json")
     loaded = load_delivery_credentials(oauth_path)
     assert isinstance(loaded, GmailOAuthCredentials)
-    with pytest.raises(ValueError, match="SMTP|app password"):
-        load_gmail_credentials(oauth_path)
 
     hybrid_path = _write_oauth_creds(tmp_path / "hybrid.json", app_password="legacy-pw")
     with pytest.raises(ValueError, match="Ambiguous|auth_mode|hybrid"):
@@ -286,7 +282,7 @@ def test_send_gmail_report_oauth2_sends_mime_updates_rotated_refresh_and_saves_r
     assert "client-secret" not in receipt_text
 
     # Rotated refresh token is safely persisted back with 0600 permissions.
-    reloaded = load_gmail_oauth_credentials(creds_path)
+    reloaded = load_delivery_credentials(creds_path)
     assert reloaded.refresh_token == "1//rotated-refresh-token"
     assert (creds_path.stat().st_mode & 0o777) == 0o600
 
@@ -331,7 +327,7 @@ def test_oauth_setup_cli_manual_mode_writes_0600_credentials_without_echo(tmp_pa
     assert "saved-refresh" not in out_text
     assert "client-secret-xyz" not in out_text
     assert (out_path.stat().st_mode & 0o777) == 0o600
-    saved = load_gmail_oauth_credentials(out_path)
+    saved = load_delivery_credentials(out_path)
     assert saved.sender_email == "me@gmail.com"
     assert saved.recipient_email == "me@gmail.com"
     assert saved.refresh_token == "1//saved-refresh"

@@ -28,7 +28,6 @@ def sorting_score(value: Fraction) -> str:
     return f"{sign}{magnitude // SCALE}.{magnitude % SCALE:012d}"
 
 
-DEFAULT_EXCLUDED_KINDS: tuple[str, ...] = ("etf", "index")
 MIXED_EXCLUDED_KINDS: tuple[str, ...] = ("index",)
 
 
@@ -36,7 +35,7 @@ def score_security(
     market: Market,
     symbol: str,
     *,
-    excluded_kinds: Collection[str] = DEFAULT_EXCLUDED_KINDS,
+    excluded_kinds: Collection[str] = MIXED_EXCLUDED_KINDS,
 ) -> ScoreResult:
     instrument = market.instrument(symbol)
     history = market.history(symbol)

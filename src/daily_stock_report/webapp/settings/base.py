@@ -17,7 +17,6 @@ MIDDLEWARE = [
 ]
 ROOT_URLCONF = "daily_stock_report.webapp.urls"
 WSGI_APPLICATION = "daily_stock_report.webapp.wsgi.application"
-ASGI_APPLICATION = "daily_stock_report.webapp.asgi.application"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True,
               "OPTIONS": {"context_processors": ["django.template.context_processors.request",
                          "django.contrib.auth.context_processors.auth", "django.contrib.messages.context_processors.messages",
@@ -30,7 +29,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "strategy-list"
+LOGIN_REDIRECT_URL = "screener"
 LOGOUT_REDIRECT_URL = "login"
 LANGUAGE_CODE = "zh-hant"
 TIME_ZONE = "Asia/Taipei"
@@ -61,13 +60,9 @@ AXES_CLIENT_IP_CALLABLE = "daily_stock_report.webapp.security.client_ip"
 AXES_LOCKOUT_TEMPLATE = "webapp/locked.html"
 AXES_VERBOSE = False
 STOCK_REPORT_SOURCE = "demo"
-STOCK_REPORT_SAMPLE_DIR = None
 STOCK_REPORT_OUTPUT_DIR = None
 
 DEPLOYMENT_ENVIRONMENT = "development"
 APP_BUILD_REF = "local"
 
-CSRF_FAILURE_VIEW = 'daily_stock_report.webapp.csrf.failure'
-
-LINE_CHANNEL_SECRET = None
-LINE_BOT_USER_ID = None
+CSRF_FAILURE_VIEW = "daily_stock_report.webapp.api_common.csrf_failure_view"

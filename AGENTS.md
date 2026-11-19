@@ -39,8 +39,7 @@ histories. Never rely on the user repeating previous chat context.
   5. Concrete next tasks and concurrency constraints (never edit the same
      working tree or run competing Fugle/Massive download workers simultaneously).
 - **Keep top status current**: Never bury the latest status underneath older
-  sections; also keep the top summary in `docs/development-status.md` aligned
-  when baseline test counts or active milestones advance.
+  sections in `docs/development-handoff.md`.
 
 ## New requirements triage (Specs & Tests)
 
@@ -119,9 +118,9 @@ create branches, commit, merge, or revert changes within the authorized work.
   exclusions for machine-local state.
 - Report the current branch and new commit hash when a meaningful advance is
   committed. If a commit cannot be made, state the concrete reason.
-- No remote is configured at baseline. Local commits are not an off-machine
-  backup. Do not invent a remote destination or publish project files while
-  only local progress tracking is requested.
+- `origin` is configured on GitHub Actions with Railway Wait-for-CI deployment;
+  do not push to `origin` unless explicitly requested or deploying an accepted
+  release.
 
 ## Commit identity
 

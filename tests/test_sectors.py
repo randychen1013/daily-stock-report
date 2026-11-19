@@ -7,14 +7,6 @@ import json
 import pytest
 
 from daily_stock_report.models import ScoreResult
-from daily_stock_report.notifications import (
-    ReportError,
-    build_report,
-    gmail_preview,
-    line_batches,
-    notion_batches,
-    notion_daily_page_plan,
-)
 from daily_stock_report.sectors import (
     MarketSectorSummary,
     SectorTaxonomy,
@@ -23,14 +15,12 @@ from daily_stock_report.sectors import (
     sector_summary_from_dict,
     sector_summary_to_dict,
 )
-from daily_stock_report.strategy_config import default_settings
 from daily_stock_report.verification import (
     MovingAverageColumns,
     RsLineHistory,
     VerificationMarket,
     VerificationSecurity,
 )
-from daily_stock_report.webapp.evaluation import evaluate_settings
 
 
 def _row(
@@ -246,47 +236,6 @@ def test_sector_summary_round_trip_and_notification_report_projection():
     encoded = sector_summary_to_dict(summary)
     round_tripped = sector_summary_from_dict(encoded)
     assert round_tripped == summary
-
-    base_result = evaluate_settings(default_settings())
-    report_without = build_report(
-        run_id="00000000-0000-0000-0000-000000000123",
-        name="每日清單",
-        revision=1,
-        run_day=date(2026, 11, 13),
-        build_ref="tests",
-        result=base_result,
-    )
-    report_with = build_report(
-        run_id="00000000-0000-0000-0000-000000000123",
-        name="每日清單",
-        revision=1,
-        run_day=date(2026, 11, 13),
-        build_ref="tests",
-        result=base_result,
-        sector_summary=(summary,),
-    )
-
-    assert "記憶體" in report_with.text and "各族群強勢比較" in report_with.text
-    assert "記憶體" in report_with.introduction
-    assert "記憶體" not in report_without.text
-    assert "記憶體" in "".join(m["text"] for b in line_batches(report_with) for m in b)
-    assert "記憶體" in "".join(
-        blk["paragraph"]["rich_text"][0]["text"]["content"] for b in notion_batches(report_with) for blk in b
-    )
-    plan = notion_daily_page_plan(report_with)
-    assert "記憶體" in json.dumps(plan["page"], ensure_ascii=False)
-    assert gmail_preview(report_with)["raw"]
-
-    with pytest.raises(ReportError):
-        build_report(
-            run_id="00000000-0000-0000-0000-000000000123",
-            name="每日清單",
-            revision=1,
-            run_day=date(2026, 11, 13),
-            build_ref="tests",
-            result=base_result,
-            sector_summary="bad",
-        )
 
 
 def test_rank_market_sectors_validates_inputs():

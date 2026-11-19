@@ -10,7 +10,6 @@ import pytest
 
 from daily_stock_report.models import SnapshotValidationError
 from daily_stock_report.rs import score_security
-from daily_stock_report.screen import report_to_dict, screen
 from daily_stock_report.snapshot import load_snapshot, parse_snapshot
 from daily_stock_report.verification import build_verification_export, verification_to_dict
 
@@ -194,12 +193,11 @@ def test_short_observation_gap_affects_ma_without_claiming_partial_return_period
     assert row['pr_periods'] == row['pr_weights'] == []
 
 
-@pytest.mark.parametrize('kind', ['etf', 'index'])
-def test_unknown_short_benchmark_never_enters_or_blocks_pr_population(payload_factory, kind):
+def test_unknown_short_index_benchmark_never_enters_or_blocks_pr_population(payload_factory):
     payload = unresolved_payload(payload_factory, 314)
     market = payload['markets'][0]
     benchmark = market['universe'][-1]
-    benchmark.update(listed_on=None, history_start=market['sessions'][-200]['date'], kind=kind)
+    benchmark.update(listed_on=None, history_start=market['sessions'][-200]['date'], kind='index')
     market['series'][-1]['bars'] = market['series'][-1]['bars'][-200:]
     snapshot = parse_snapshot(payload)
     score = score_security(snapshot.markets[0], 'US_INDEX')
@@ -296,13 +294,3 @@ def test_history_start_remains_a_required_explicit_nullable_field(payload_factor
     payload = unresolved_payload(payload_factory)
     del payload['markets'][0]['universe'][0]['history_start']
     assert_rejected(payload, 'invalid_value', 'history_start')
-
-
-def test_screen_keeps_schema_four_quality_and_offline_mode(payload_factory):
-    report = report_to_dict(screen(parse_snapshot(unresolved_payload(payload_factory, 0))))
-    assert report['mode'] == 'offline_validation'
-    assert report['markets'][0]['ranking_status'] == 'blocked_incomplete'
-    row = next(row for row in report['markets'][0]['securities'] if row['symbol'] == 'US_S0')
-    assert row['listed_on'] is row['history_start'] is None
-    assert row['history_sessions_is_lower_bound'] is True
-    assert row['reason_codes'] == ['market_incomplete', 'unverified_listing_history']

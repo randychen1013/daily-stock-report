@@ -53,8 +53,6 @@ def test_chart_pages_and_json_require_login_and_keep_selection_read_only(client)
     assert data["stock"]["symbol"] == "US_S3" and data["benchmark"]["symbol"] == "US_INDEX"
     assert all(isinstance(row["close"], str) for row in data["stock"]["candles"])
     assert "no-store" in response["Cache-Control"]
-    from daily_stock_report.webapp.models import Strategy, SettingPreview
-    assert Strategy.objects.count() == SettingPreview.objects.count() == 0
 
 
 @pytest.mark.django_db
@@ -74,18 +72,3 @@ def test_unavailable_source_is_not_a_normal_empty_chart(client, settings):
     settings.STOCK_REPORT_SOURCE = "not-configured"
     response = client.get("/charts/US/data/")
     assert response.status_code == 503 and response.json()["error"] == "data_unavailable"
-
-
-def test_demo_preview_and_chart_use_identical_low_observations(monkeypatch):
-    from daily_stock_report.webapp import evaluation
-    from daily_stock_report.strategy_config import default_settings
-    captured = {}
-    def record(snapshot, **kwargs):
-        captured.update(kwargs["lows"])
-        return {"status": "complete"}
-    monkeypatch.setattr(evaluation, "preview", record)
-    evaluation.evaluate_settings(default_settings())
-    source = load_chart_source()
-    for market, series in source.candles.items():
-        for symbol, rows in series.items():
-            assert [(row.date, row.low) for row in rows] == [(row.date, row.low) for row in captured[market][symbol]]

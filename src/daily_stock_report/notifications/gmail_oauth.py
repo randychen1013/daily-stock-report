@@ -224,14 +224,6 @@ def parse_gmail_oauth_credentials(raw: Mapping[str, object]) -> GmailOAuthCreden
     )
 
 
-def load_gmail_oauth_credentials(path: str | Path) -> GmailOAuthCredentials:
-    """Read 0600 non-symlink Gmail OAuth 2.0 credentials."""
-    raw = strict_json(load_private(Path(path)))
-    if not isinstance(raw, Mapping):
-        raise ValueError("Credentials JSON must be an object")
-    return parse_gmail_oauth_credentials(raw)
-
-
 def generate_pkce_pair() -> tuple[str, str]:
     """Generate RFC 7636 PKCE verifier and S256 challenge."""
     verifier = secrets.token_urlsafe(48)

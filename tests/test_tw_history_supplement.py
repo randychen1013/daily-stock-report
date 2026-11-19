@@ -2,15 +2,13 @@
 
 from copy import deepcopy
 from datetime import date
-import fcntl
 import hashlib
 import json
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from daily_stock_report.market_data.tw_history_supplement import build_supplement_plan, collect_after_primary
-from daily_stock_report.market_data.acquisition_io import save_private_json
+from daily_stock_report.market_data.tw_history_supplement import build_supplement_plan
 from daily_stock_report.market_data.tw_verification_fetch import collect, requests_for
 
 
@@ -177,159 +175,3 @@ def test_supplement_cannot_reuse_the_original_job_directory(tmp_path):
     with pytest.raises(ValueError, match='Different collection identity'):
         collect(directory, build_supplement_plan(original), 'prices', 'fixture-key', max_new=0,
                 transport=lambda *_: pytest.fail('no network'), sleep=lambda _: None, clock=lambda: 1000)
-
-
-@pytest.fixture
-def completed_primary(tmp_path):
-    original = original_plan()
-    directory = tmp_path / 'primary'
-    def transport(url, headers):
-        symbol = urlsplit(url).path.rsplit('/', 1)[-1]
-        start = parse_qs(urlsplit(url).query)['from'][0]
-        return json.dumps({'symbol': symbol, 'data': [{'date': start, 'close': 100}]}).encode()
-    collect(directory, original, 'prices', 'fixture-key', transport=transport,
-            sleep=lambda _: None, clock=lambda: 1000)
-    return original, build_supplement_plan(original), directory, tmp_path / 'supplement'
-
-
-def test_queue_respects_provider_interval_and_holds_primary_lock_during_collection(completed_primary):
-    original, supplement, primary, destination = completed_primary
-    calls = []
-    def pause(seconds):
-        calls.append(('sleep', seconds))
-    def collector(actual_destination, actual_plan, mode, key):
-        calls.append(('collect', actual_destination, actual_plan, mode, key))
-        with (primary / '.lock').open('r+') as competing:
-            with pytest.raises(BlockingIOError):
-                fcntl.flock(competing, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return {'status': 'fixture_complete', 'full_market_verified': False}
-    before = {path.name: path.read_bytes() for path in primary.iterdir()}
-    result = collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                                   collector=collector, sleep=pause)
-    assert calls == [('sleep', 1.1), ('collect', destination, supplement, 'prices', 'fixture-key')]
-    assert result == {'status': 'fixture_complete', 'full_market_verified': False}
-    assert before == {path.name: path.read_bytes() for path in primary.iterdir()}
-    with (primary / '.lock').open('r+') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
-def test_nonblocking_queue_will_not_compete_with_running_primary(completed_primary):
-    original, supplement, primary, destination = completed_primary
-    with (primary / '.lock').open('r+') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        with pytest.raises(ValueError, match='Primary collection is still running'):
-            collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                                  wait=False, collector=lambda *_: pytest.fail('must not collect'),
-                                  sleep=lambda _: pytest.fail('must not sleep'))
-
-
-@pytest.mark.parametrize('field,value', [
-    ('status', 'incomplete'), ('requested_requests', 0), ('completed_requests', 0),
-    ('completed_requests', True), ('mode', 'dividends'), ('as_of', '2026-11-12'),
-    ('candidate_stocks', 999), ('full_market_verified', True),
-])
-def test_queue_rejects_failed_or_mismatched_primary_manifest_before_any_request(
-    completed_primary, field, value,
-):
-    original, supplement, primary, destination = completed_primary
-    manifest = json.loads((primary / 'manifest.json').read_text())
-    manifest[field] = value
-    save_private_json(primary / 'manifest.json', manifest, replace=True)
-    with pytest.raises(ValueError, match='Primary collection is not complete'):
-        collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                              collector=lambda *_: pytest.fail('must not collect'),
-                              sleep=lambda _: pytest.fail('must not sleep'))
-
-
-def test_queue_rejects_a_different_primary_identity(completed_primary):
-    original, supplement, primary, destination = completed_primary
-    identity = json.loads((primary / 'identity.json').read_text())
-    identity['plan_sha256'] = '0' * 64
-    save_private_json(primary / 'identity.json', identity, replace=True)
-    with pytest.raises(ValueError, match='Primary collection identity does not match'):
-        collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                              collector=lambda *_: pytest.fail('must not collect'), sleep=lambda _: None)
-
-
-@pytest.mark.parametrize('mutation', ['parent', 'missing_candidate', 'renamed_candidate'])
-def test_queue_requires_the_exact_supplement_derived_from_original_plan(completed_primary, mutation):
-    original, supplement, primary, destination = completed_primary
-    if mutation == 'parent':
-        supplement['parent_plan_sha256'] = '0' * 64
-    elif mutation == 'missing_candidate':
-        supplement['universe'].pop()
-    else:
-        supplement['universe'][0]['name'] = 'changed'
-    checksum(supplement)
-    with pytest.raises(ValueError, match='Supplement does not match its primary plan'):
-        collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                              collector=lambda *_: pytest.fail('must not collect'), sleep=lambda _: None)
-
-
-@pytest.mark.parametrize('relation', ['same', 'child', 'parent', 'symlink'])
-def test_queue_refuses_overlapping_or_symlink_destination(completed_primary, relation):
-    original, supplement, primary, destination = completed_primary
-    if relation == 'same':
-        destination = primary
-    elif relation == 'child':
-        destination = primary / 'nested'
-    elif relation == 'parent':
-        destination = primary.parent
-    else:
-        destination.symlink_to(primary, target_is_directory=True)
-    with pytest.raises(ValueError):
-        collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                              collector=lambda *_: pytest.fail('must not collect'), sleep=lambda _: None)
-
-
-@pytest.mark.parametrize('unsafe', ['directory_public', 'lock_public', 'lock_symlink'])
-def test_queue_requires_a_private_owned_primary_job_and_regular_lock(completed_primary, unsafe):
-    original, supplement, primary, destination = completed_primary
-    if unsafe == 'directory_public':
-        primary.chmod(0o755)
-    elif unsafe == 'lock_public':
-        (primary / '.lock').chmod(0o644)
-    else:
-        target = primary / 'other-lock'
-        (primary / '.lock').rename(target)
-        (primary / '.lock').symlink_to(target)
-    with pytest.raises(ValueError):
-        collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                              collector=lambda *_: pytest.fail('must not collect'), sleep=lambda _: None)
-
-
-def test_queue_releases_primary_lock_after_supplement_failure(completed_primary):
-    original, supplement, primary, destination = completed_primary
-    def reject(*_):
-        raise ValueError('fixture rejection')
-    with pytest.raises(ValueError, match='fixture rejection'):
-        collect_after_primary(destination, supplement, original, primary, 'fixture-key',
-                              collector=reject, sleep=lambda _: None)
-    with (primary / '.lock').open('r+') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
-def test_queue_cli_failure_prints_only_safe_metadata(completed_primary, tmp_path):
-    import subprocess
-    import sys
-
-    original, supplement, primary, destination = completed_primary
-    source = tmp_path / 'original-plan.json'
-    selected = tmp_path / 'supplement-plan.json'
-    keys = tmp_path / 'fixture-keys.json'
-    save_private_json(source, original); save_private_json(selected, supplement)
-    save_private_json(keys, {'FUGLE_API_KEY': 'sensitive-fixture-value'})
-    manifest = json.loads((primary / 'manifest.json').read_text())
-    manifest['status'] = 'incomplete'
-    save_private_json(primary / 'manifest.json', manifest, replace=True)
-    result = subprocess.run([sys.executable, '-m', 'daily_stock_report.market_data.tw_history_supplement',
-        '--primary-plan', str(source), '--primary-directory', str(primary), '--plan', str(selected),
-        '--destination', str(destination), '--key-file', str(keys), '--no-wait'],
-        capture_output=True, text=True, timeout=5)
-    assert result.returncode == 1
-    assert result.stderr == ''
-    assert 'sensitive-fixture-value' not in result.stdout
-    assert str(keys) not in result.stdout
-    messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert messages[0]['status'] == 'waiting_for_primary'
-    assert messages[-1] == {'status': 'incomplete', 'error_code': 'supplement_not_completed'}

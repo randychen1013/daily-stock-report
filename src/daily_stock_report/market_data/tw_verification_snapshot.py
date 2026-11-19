@@ -32,7 +32,6 @@ from .us_verification_adapter import CachedSource
 
 TAIPEI = ZoneInfo("Asia/Taipei")
 BENCHMARK_SYMBOL = "IX0001"
-BENCHMARK_NAME = "發行量加權股價指數"
 _ROC_RE_SLASH = re.compile(r"^(\d{2,3})[/.](\d{2})[/.](\d{2})$")
 _ROC_RE_COMPACT = re.compile(r"^(\d{2,3})(\d{2})(\d{2})$")
 _ROC_RE_CJK = re.compile(r"^(\d{2,3})年(\d{2})月(\d{2})日$")

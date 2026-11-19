@@ -7,8 +7,9 @@ from urllib.parse import urlencode
 import re
 
 from django.conf import settings
+from django.contrib.auth.decorators import login_not_required
 from django.http import Http404, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
 
@@ -22,6 +23,19 @@ from daily_stock_report.web_bundle import (
     resolve_bundle_path,
 )
 from daily_stock_report.swings import SwingConfigurationError
+
+
+@login_not_required
+@require_GET
+def healthz(request):
+    """Minimal liveness probe without credentials or market data."""
+    return JsonResponse({"status": "ok"})
+
+
+@require_GET
+def home_redirect(request):
+    """Redirect authenticated root traffic directly to the quick screener."""
+    return redirect("screener")
 
 
 @require_GET

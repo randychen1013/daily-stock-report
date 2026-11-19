@@ -13,8 +13,7 @@ import pytest
 from daily_stock_report.market_data import DataSourceError
 from daily_stock_report.models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
 from daily_stock_report.sectors import SectorTaxonomy, rank_market_sectors
-from daily_stock_report.verification import build_verification_export
-from daily_stock_report.verification_mvp import sample_rankings
+from daily_stock_report.verification import build_verification_export, sample_rankings
 from daily_stock_report.web_bundle import (
     WEB_BUNDLE_FILENAME,
     export_web_bundle,

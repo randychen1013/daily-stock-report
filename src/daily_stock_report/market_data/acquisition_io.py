@@ -23,6 +23,14 @@ _PROVIDERS = {
 }
 
 
+class DataSourceError(Exception):
+    """Safe public error without upstream diagnostics or local filesystem paths."""
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(message)
+
+
 def _number(value):
     try:
         return type(value) in (int, float) and math.isfinite(value)

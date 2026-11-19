@@ -15,6 +15,7 @@ from daily_stock_report.verification import (
     build_verification_export,
     moving_average_columns,
     rs_line_history,
+    sample_rankings,
     verification_to_dict,
 )
 
@@ -373,18 +374,19 @@ def test_missing_stock_series_stays_visible_with_independent_column_reasons(payl
     assert row.rs_line.reason_codes == ("missing_rs_line_price",)
 
 
-def test_export_includes_us_adr_reit_and_excludes_etf_and_indexes(payload_factory):
+def test_export_includes_mixed_tradeable_assets_excludes_indexes_and_tracks_pure_equity_pr(payload_factory):
     payload = payload_factory(histories=(253,) * 5, markets=("US",))
     market_payload = payload["markets"][0]
     kinds = ("common_stock", "adr", "reit", "etf", "index")
     for item, kind in zip(market_payload["universe"][:5], kinds):
         item["kind"] = kind
     benchmark = next(item for item in market_payload["universe"] if item["symbol"] == "US_INDEX")
-    benchmark["kind"] = "etf"
+    benchmark["kind"] = "index"
     result = build_verification_export(parse_snapshot(payload)).markets[0]
-    assert [row.symbol for row in result.rows] == ["US_S0", "US_S1", "US_S2"]
-    assert result.stock_count == result.ranked_count == 3
-    assert [row.pr for row in result.rows] == [50, 50, 50]
+    assert [row.symbol for row in result.rows] == ["US_S0", "US_S1", "US_S2", "US_S3"]
+    assert result.stock_count == result.ranked_count == 4
+    assert [row.pr for row in result.rows] == [50, 50, 50, 50]
+    assert [row.equity_pr for row in result.rows] == [50, 50, 50, None]
 
 
 def test_empty_eligible_stock_universe_produces_an_empty_declared_table(payload_factory):
@@ -460,8 +462,8 @@ def test_json_rows_have_explicit_filter_columns_and_exact_pr_weight_metadata(pay
     result = verification_to_dict(build_verification_export(parse_snapshot(payload)))
     row = result["markets"][0]["rows"][0]
     assert set(row) == {
-        "symbol", "close", "sma50", "sma150", "sma200", "sma50_gt150", "sma50_gt200",
-        "sma150_gt200", "ma_reason_codes", "pr", "pr_status", "score_status", "history_sessions",
+        "symbol", "kind", "close", "sma50", "sma150", "sma200", "sma50_gt150", "sma50_gt200",
+        "sma150_gt200", "ma_reason_codes", "pr", "equity_pr", "pr_status", "score_status", "history_sessions",
         "short_history", "pr_periods", "pr_weights", "pr_raw", "rs_line_new_high_3m",
         "rs_line_latest_confirmed_high_date", "rs_line_checked_sessions", "rs_line_requested_sessions",
         "rs_line_window_complete", "rs_line_reason_codes",
@@ -498,3 +500,19 @@ def test_json_confirmed_rs_line_high_keeps_boolean_and_iso_date(payload_factory)
     assert row["rs_line_window_complete"] is True
     assert row["rs_line_reason_codes"] == []
     assert json.loads(json.dumps(row, allow_nan=False)) == row
+
+
+def test_sample_ranking_does_not_change_blocked_full_market_pr(payload_factory):
+    p = payload_factory(histories=(253, 253, 253), markets=("US",))
+    p["markets"][0]["series"][2]["bars"].pop()
+    before = deepcopy(p)
+    export = build_verification_export(parse_snapshot(p))
+    rankings = sample_rankings(export)
+    assert all(r.pr is None for r in export.markets[0].rows)
+    assert rankings == {"US": {"US_S0": 50, "US_S1": 50}}
+    assert p == before
+
+
+def test_single_score_never_becomes_a_fake_percentile(payload_factory):
+    p = payload_factory(histories=(253, 1), markets=("US",))
+    assert sample_rankings(build_verification_export(parse_snapshot(p))) == {"US": {}}

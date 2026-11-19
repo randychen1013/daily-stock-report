@@ -10,7 +10,7 @@ from datetime import date, datetime
 from fractions import Fraction
 
 from .models import Market, ScoreResult, Snapshot
-from .rs import rank_scores, score_security
+from .rs import MIXED_EXCLUDED_KINDS, rank_scores, score_security
 
 
 @dataclass(frozen=True)
@@ -150,7 +150,7 @@ def _market_table(
     market: Market,
     *,
     include_listing_quality: bool = False,
-    excluded_kinds: tuple[str, ...] = ("etf", "index"),
+    excluded_kinds: tuple[str, ...] = MIXED_EXCLUDED_KINDS,
 ) -> VerificationMarket:
     symbols = sorted(item.symbol for item in market.universe if item.kind not in excluded_kinds)
     scores = {symbol: score_security(market, symbol, excluded_kinds=excluded_kinds) for symbol in symbols}
@@ -189,12 +189,33 @@ def _market_table(
 def build_verification_export(
     snapshot: Snapshot,
     *,
-    excluded_kinds: tuple[str, ...] = ("etf", "index"),
+    excluded_kinds: tuple[str, ...] = MIXED_EXCLUDED_KINDS,
 ) -> VerificationExport:
     return VerificationExport(snapshot.snapshot_id, snapshot.is_demo, snapshot.schema_version,
         snapshot.price_basis, snapshot.cutoff, 'declared_snapshot_universe',
         tuple(_market_table(market, include_listing_quality=snapshot.schema_version == '4', excluded_kinds=excluded_kinds)
               for market in sorted(snapshot.markets, key=lambda item: item.market)))
+
+
+def sample_rankings(export: VerificationExport, *, kinds=None) -> dict[str, dict[str, int]]:
+    """Rank exact computed raw scores separately, optionally filtered to instrument kinds."""
+    allowed = set(kinds) if kinds is not None else None
+    return {
+        market.market: {
+            symbol: rank.rs
+            for symbol, rank in rank_scores(
+                {
+                    row.symbol: row.score.raw
+                    for row in market.rows
+                    if row.score.score_status == "computed"
+                    and row.score.raw is not None
+                    and (allowed is None or getattr(row, "kind", "common_stock") in allowed)
+                }
+            ).items()
+            if rank.rs is not None
+        }
+        for market in export.markets
+    }
 
 
 def verification_to_dict(export: VerificationExport) -> dict:
@@ -207,10 +228,11 @@ def verification_to_dict(export: VerificationExport) -> dict:
         for row in market.rows:
             ma, line, score = row.moving_averages, row.rs_line, row.score
             encoded = {
-                'symbol': row.symbol, 'close': number(row.close),
+                'symbol': row.symbol, 'kind': row.kind, 'close': number(row.close),
                 'sma50': number(ma.sma50), 'sma150': number(ma.sma150), 'sma200': number(ma.sma200),
                 'sma50_gt150': ma.above_50_150, 'sma50_gt200': ma.above_50_200, 'sma150_gt200': ma.above_150_200,
-                'ma_reason_codes': list(ma.reason_codes), 'pr': row.pr, 'pr_status': row.ranking_status,
+                'ma_reason_codes': list(ma.reason_codes), 'pr': row.pr, 'equity_pr': row.equity_pr,
+                'pr_status': row.ranking_status,
                 'score_status': score.score_status, 'history_sessions': score.history_sessions,
                 'short_history': score.history_sessions < 253, 'pr_periods': list(score.periods),
                 'pr_weights': [{'period': period, 'numerator': weight.numerator, 'denominator': weight.denominator}

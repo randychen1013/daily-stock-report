@@ -11,9 +11,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404
 
-from .api_common import ApiInputError
+from .api_common import ApiInputError, ServiceConflict, require_member, strict_bool, validate_display_name, validate_market
 from .models import ScreenerPreset
-from .services import ServiceConflict, require_member
 
 MAX_PRESETS_PER_MARKET = 50
 MAX_FILTERS = 80
@@ -48,18 +47,11 @@ ALLOWED_RS_COMPARE_KEYS = {"benchmark", "first", "second", "min_gain_pct", "requ
 
 
 def validate_preset_market(raw: object) -> str:
-    if raw not in ALLOWED_MARKETS:
-        raise ApiInputError("invalid_market", 400)
-    return str(raw)
+    return validate_market(raw, ALLOWED_MARKETS)
 
 
 def validate_preset_name(raw: object) -> str:
-    if not isinstance(raw, str):
-        raise ApiInputError("invalid_name", 400)
-    name = raw.strip()
-    if not name or len(name) > 80 or any(ord(ch) < 32 for ch in name):
-        raise ApiInputError("invalid_name", 400)
-    return name
+    return validate_display_name(raw)
 
 
 def _bounded_str(val: object, max_len: int) -> str:
@@ -69,9 +61,7 @@ def _bounded_str(val: object, max_len: int) -> str:
 
 
 def _strict_bool(val: object) -> bool:
-    if type(val) is not bool:
-        raise ApiInputError("invalid_preset_config", 400)
-    return val
+    return strict_bool(val, "invalid_preset_config")
 
 
 def _finite_number(val: object) -> float:

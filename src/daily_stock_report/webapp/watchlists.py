@@ -8,9 +8,8 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.http import Http404
 
-from .api_common import ApiInputError
+from .api_common import ApiInputError, ServiceConflict, require_member, strict_bool, validate_display_name, validate_market
 from .models import Watchlist, WatchlistItem
-from .services import ServiceConflict, require_member
 
 ALLOWED_MARKETS = ("TW", "US")
 MAX_WATCHLISTS_PER_MARKET = 20
@@ -19,18 +18,11 @@ SYMBOL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
 
 
 def validate_watchlist_market(raw: object) -> str:
-    if raw not in ALLOWED_MARKETS:
-        raise ApiInputError("invalid_market", 400)
-    return str(raw)
+    return validate_market(raw, ALLOWED_MARKETS)
 
 
 def validate_watchlist_name(raw: object) -> str:
-    if not isinstance(raw, str):
-        raise ApiInputError("invalid_name", 400)
-    name = raw.strip()
-    if not name or len(name) > 80 or any(ord(ch) < 32 for ch in name):
-        raise ApiInputError("invalid_name", 400)
-    return name
+    return validate_display_name(raw)
 
 
 def validate_watchlist_symbol(raw: object) -> str:
@@ -52,9 +44,7 @@ def validate_watchlist_note(raw: object) -> str:
 
 
 def _strict_bool(raw: object) -> bool:
-    if type(raw) is not bool:
-        raise ApiInputError("invalid_default_flag", 400)
-    return raw
+    return strict_bool(raw, "invalid_default_flag")
 
 
 def watchlist_item_data(item: WatchlistItem) -> dict[str, object]:

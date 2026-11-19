@@ -24,9 +24,9 @@
     - [ ] T006e2 補齊49檔缺上市日股之歷史reference與alias證據、核對1,003檔缺價原因，不能從首次bar推IPO。
     - [x] T006e3 全候選schema4 materializer與真實5672列試算、品質sidecar；未解除PR完整性閘門。
 - [ ] T007 真實可篩選XLSX／視覺與欄位核對、Gmail本人寄送與receipt（方案一已確立保留嚴格閘門並採研究樣本版寄送；待本人於本機完成 `gmail.send` OAuth 2.0 授權寫入 `data/local/gmail-credentials.json` 後執行 `scripts/run_daily_verification.sh` 寄送）。
-- [x] MVP-DELIVERY 本人新授權明示範圍之最小可用附件／Gmail，已驗receipt及附件readback，不能勾選T007；範圍見mvp-delivery.md。
+- [x] MVP-DELIVERY 本人新授權明示範圍之最小可用附件／Gmail，已驗receipt及附件readback，不能勾選T007。
 - [x] T008 細粒度族群分類（如記憶體／散熱／功率元件）與各市場前 5 強綜合強勢摘要模組（含通知報告投影與覆蓋揭露）。
 - [x] T009 台股全量驗證快照整合（合併轉板補史、減資／面額變更／除權息純股本還原、官方停牌／無量缺日與真實缺漏分離），補齊台股完整技術欄位。
-- [x] T010 專案原生 Python `openpyxl` 獨立 `.xlsx` 匯出（總覽＋前 5 強族群／台股／美股）、整合每日執行入口 `verification_runner`（含 `--preflight` 與 `scripts/run_daily_verification.sh`）及獨立安全 Gmail 寄送 CLI（支援 `gmail.send` OAuth 2.0 與隔離 SMTP、`delivery-receipt.json`）。
+- [x] T010 專案原生 Python `openpyxl` 獨立 `.xlsx` 匯出（總覽＋前 5 強族群／台股／美股）、整合每日執行入口 `verification_runner`（搭配 `daily_update --preflight` 與 `scripts/run_daily_verification.sh`）及獨立安全 Gmail 寄送 CLI（支援 `gmail.send` OAuth 2.0 與隔離 SMTP、`delivery-receipt.json`）。
 
 T001→T002→T003/T004→T005；T006依外部資料帳號／授權與價格口徑，不得假稱完成；T007依T006、T008、T009、T010。此tasks涵蓋完整使用者目標，準備單位完成不能將T006/T007勾選。

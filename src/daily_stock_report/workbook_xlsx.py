@@ -14,8 +14,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .sectors import MarketSectorSummary, SectorTaxonomy
-from .verification import PURE_EQUITY_KINDS, VerificationExport, VerificationMarket, VerificationSecurity
-from .verification_mvp import sample_rankings
+from .verification import PURE_EQUITY_KINDS, VerificationExport, VerificationMarket, VerificationSecurity, sample_rankings
 
 SUMMARY_SHEET_NAME = "每日總覽＆前5強族群"
 STOCK_HEADERS: tuple[str, ...] = (

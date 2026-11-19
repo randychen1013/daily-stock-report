@@ -47,21 +47,6 @@ _US_DEFER_VALUE_ERRORS = frozenset({
 })
 
 
-def latest_closed_us_session(now):
-    """Use the existing explicitly bounded exchange calendar and close times."""
-    if not isinstance(now, datetime) or now.utcoffset() is None:
-        raise ValueError('Current time must have a UTC offset')
-    cursor = now.astimezone(us_session_close(date(2026, 11, 13)).tzinfo).date()
-    for _ in range(12):
-        try:
-            if now >= us_session_close(cursor):
-                return cursor
-        except ValueError:
-            pass
-        cursor -= timedelta(days=1)
-    raise ValueError('No supported completed US session')
-
-
 def us_eod_release_time(session):
     """Return Massive Stocks Basic grouped-daily release boundary in New York time."""
     close = us_session_close(session)

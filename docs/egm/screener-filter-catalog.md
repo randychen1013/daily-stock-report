@@ -19,7 +19,7 @@
 | F09 | Selected swing-low comparison | Benchmark makes a lower second low while the stock makes a higher second low | Calculation, combined-preview API, and settings workflows exist. This is not wired into the daily bundle screener. Requires explicit dates and confirmation/window settings, suitable low-price history, and integration. |
 | F10 | Today's RS-line high | Within a 252-session window including today, the ratio touches or strictly exceeds the previous 251 sessions' high | Configurable core condition exists, but this is different from the bundle's historical RS event. It requires daily-screener integration and separate labels. |
 
-These options reuse [verification fields](../../src/daily_stock_report/verification.py), [the current bundle](../../src/daily_stock_report/web_bundle.py), [the filter model](../../src/daily_stock_report/webapp/static/webapp/chart-model.mjs), and [the combined low-point preview](../../src/daily_stock_report/preview.py). Existing calculations do not guarantee complete current market coverage.
+These options reuse [verification fields](../../src/daily_stock_report/verification.py), [the current bundle](../../src/daily_stock_report/web_bundle.py), [the filter model](../../src/daily_stock_report/webapp/static/webapp/chart-model.mjs), and [swing-low helpers](../../src/daily_stock_report/swings.py). Existing calculations do not guarantee complete current market coverage.
 
 ## Confirmed filters requiring new calculation or data integration
 

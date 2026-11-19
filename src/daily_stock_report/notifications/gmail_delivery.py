@@ -26,7 +26,6 @@ from .gmail_oauth import (
     validate_email_addr,
     validate_header_str,
 )
-from .policy import retry_plan
 
 _MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 _SMTP_AUTH_MODE = "smtp_app_password"
@@ -96,14 +95,6 @@ def load_delivery_credentials(path: str | Path) -> GmailCredentials | GmailOAuth
     if auth_mode == _SMTP_AUTH_MODE or auth_mode is None:
         return _parse_smtp_credentials(raw)
     raise ValueError("Unsupported auth_mode in Gmail credentials file")
-
-
-def load_gmail_credentials(path: str | Path) -> GmailCredentials:
-    """Read 0600 non-symlink Gmail SMTP credentials without leaking secrets."""
-    raw = strict_json(load_private(Path(path)))
-    if not isinstance(raw, Mapping):
-        raise ValueError("Credentials JSON must be an object")
-    return _parse_smtp_credentials(raw)
 
 
 def _read_attachment(path: Path) -> tuple[bytes, str, str]:
@@ -246,20 +237,9 @@ def send_gmail_report(
 
     if isinstance(creds, GmailOAuthCredentials):
         transport_meta = _deliver_via_oauth2(creds, creds_file, msg, http_transport=http_transport)
-        default_receipt_id = str(transport_meta.get("provider_message_id") or "gmail-api-200-accepted")
     else:
         transport_meta = _deliver_via_smtp(creds, msg, smtp_ssl_cls=smtp_ssl_cls, smtp_cls=smtp_cls)
-        default_receipt_id = "smtp-250-accepted"
 
-    plan = retry_plan(
-        "gmail",
-        phase="response",
-        first_attempt_at=sent_at,
-        now=sent_at,
-        attempt=1,
-        http_status=250,
-        receipt_id=att_sha[:32] if att_sha else default_receipt_id,
-    )
     receipt: dict[str, object] = {
         "status": "provider_accepted",
         "channel": "gmail",
@@ -273,8 +253,8 @@ def send_gmail_report(
         "attachment_bytes": att_bytes,
         "policy_status": policy_status,
         "is_full_market_complete": is_full_market_complete,
-        "retry_action": plan.action,
-        "retry_reason": plan.reason,
+        "retry_action": "accepted",
+        "retry_reason": "provider_accepted",
         "receipt_uri_hint": quote(att_name) if att_name else None,
     }
     if receipt_path is not None:

@@ -9,24 +9,10 @@ import pytest
 
 from daily_stock_report.market_data.acquisition_io import save_private_json
 from daily_stock_report.market_data.daily_sync import (
-    latest_available_us_session, latest_closed_us_session, taiwan_candidate_date,
+    latest_available_us_session, taiwan_candidate_date,
     refresh_us_source, refresh_tw_source, us_eod_release_time,
 )
 from daily_stock_report.market_data.us_verification_fetch import EXCHANGES, us_sessions
-
-
-@pytest.mark.parametrize('stamp,expected', [
-    ('2026-11-13T20:59:59+00:00', '2026-11-12'),
-    ('2026-11-13T21:00:00+00:00', '2026-11-13'),
-    ('2026-11-15T12:00:00+00:00', '2026-11-13'),
-    ('2026-11-27T18:00:00+00:00', '2026-11-27'),
-    ('2026-11-27T17:59:59+00:00', '2026-11-25'),
-    ('2027-01-04T21:00:00+00:00', '2027-01-04'),
-    ('2027-11-26T18:00:00+00:00', '2027-11-26'),
-    ('2028-07-03T17:00:00+00:00', '2028-07-03'),
-])
-def test_us_completed_session_with_holiday_weekend_and_early_close(stamp, expected):
-    assert latest_closed_us_session(datetime.fromisoformat(stamp)).isoformat() == expected
 
 
 @pytest.mark.parametrize('stamp,expected', [
@@ -40,23 +26,21 @@ def test_taiwan_completed_weekday_candidate(stamp, expected):
 
 def test_naive_execution_time_is_rejected():
     with pytest.raises(ValueError):
-        latest_closed_us_session(datetime(2026, 11, 15))
-    with pytest.raises(ValueError):
         latest_available_us_session(datetime(2026, 11, 15))
     with pytest.raises(ValueError):
         taiwan_candidate_date(datetime(2026, 11, 15))
 
 
-@pytest.mark.parametrize('stamp,expected_closed,expected_available', [
-    ('2026-11-18T08:30:00+08:00', '2026-11-17', '2026-11-16'),
-    ('2026-11-18T09:14:59+08:00', '2026-11-17', '2026-11-16'),
-    ('2026-11-18T09:15:00+08:00', '2026-11-17', '2026-11-17'),
-    ('2026-11-18T15:30:00+08:00', '2026-11-17', '2026-11-17'),
-    ('2026-11-28T09:15:00+08:00', '2026-11-27', '2026-11-27'),
+@pytest.mark.parametrize('stamp,expected_available', [
+    ('2026-11-18T08:30:00+08:00', '2026-11-16'),
+    ('2026-11-18T09:14:59+08:00', '2026-11-16'),
+    ('2026-11-18T09:15:00+08:00', '2026-11-17'),
+    ('2026-11-18T15:30:00+08:00', '2026-11-17'),
+    ('2026-11-28T09:15:00+08:00', '2026-11-27'),
+    ('2027-01-05T01:15:00+00:00', '2027-01-04'),
 ])
-def test_us_available_session_respects_eod_release_window(stamp, expected_closed, expected_available):
+def test_us_available_session_respects_eod_release_window(stamp, expected_available):
     now = datetime.fromisoformat(stamp)
-    assert latest_closed_us_session(now).isoformat() == expected_closed
     assert latest_available_us_session(now).isoformat() == expected_available
     assert us_eod_release_time(date(2026, 11, 17)).isoformat() == '2026-11-17T20:15:00-05:00'
     assert us_eod_release_time(date(2026, 11, 27)).isoformat() == '2026-11-27T20:15:00-05:00'

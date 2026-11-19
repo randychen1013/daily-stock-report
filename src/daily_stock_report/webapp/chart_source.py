@@ -8,12 +8,11 @@ from django.conf import settings
 from daily_stock_report import parse_snapshot
 from daily_stock_report.candles import demo_candles
 from daily_stock_report.demo import demo_snapshot
-from daily_stock_report.market_data import DataSourceError, build_research_candle_input, build_research_snapshot
+from daily_stock_report.market_data import DataSourceError
 from daily_stock_report.models import Snapshot
 from daily_stock_report.sector_hierarchy import enrich_hierarchy
 from daily_stock_report.technical_indicators import compute_daily_indicators
-from daily_stock_report.verification import build_verification_export
-from daily_stock_report.verification_mvp import sample_rankings
+from daily_stock_report.verification import build_verification_export, sample_rankings
 from daily_stock_report.web_bundle import (
     BundleSourceChangedError,
     load_bundle_chart_payload,
@@ -77,7 +76,7 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
     if bundle_mode_enabled():
         bundle_path = resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR)
         overview = load_screener_overview(bundle_path, market)
-        overview["source_name"] = "本機每日驗證快照（股本事件還原價）"
+        overview["source_name"] = "每日驗證快照（股本事件還原價）"
         overview["source_mode"] = "verification-daily"
         return overview
     if settings.STOCK_REPORT_SOURCE == "verification-daily":
@@ -208,16 +207,6 @@ def load_chart_source():
     if settings.STOCK_REPORT_SOURCE == "demo":
         snapshot = parse_snapshot(demo_snapshot())
         return ChartSource(snapshot, demo_candles(snapshot), "合成示範資料（非真實行情）", ["synthetic_data"])
-    if settings.STOCK_REPORT_SOURCE == "finmind-local" and settings.DEBUG and settings.STOCK_REPORT_SAMPLE_DIR:
-        imported = build_research_snapshot(settings.STOCK_REPORT_SAMPLE_DIR)
-        snapshot = parse_snapshot(imported.snapshot)
-        candles = {}
-        for market in snapshot.markets:
-            selected = build_research_candle_input(settings.STOCK_REPORT_SAMPLE_DIR, market.market)
-            if selected.quality["manifest_sha256"] != imported.quality["manifest_sha256"]:
-                raise DataSourceError("source_changed", "The chart source changed during preparation.")
-            candles[market.market] = selected.candles
-        return ChartSource(snapshot, candles, "本機非商業研究樣本（調整口徑未核實）", imported.quality["limitations"])
     raise DataSourceError("source_not_configured", "The chart source is not available.")
 
 

@@ -1,7 +1,6 @@
 """Owner-private JSON endpoints for ScreenerPreset persistence."""
 
-from .api_common import api_response, member_methods
-from .api_input import read_json_object
+from .api_common import api_response, member_methods, read_json_object
 from .screener_presets import (
     create_owner_preset,
     delete_owner_preset,

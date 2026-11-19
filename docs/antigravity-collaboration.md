@@ -1,32 +1,7 @@
 # Antigravity 協作接續
 
-此文件提供使用者分工時可採用的接續方式；實際任務及修改範圍仍以使用者指派為準。
+此文件提供使用者分工時可採用的接續方式；實際任務及修改範圍仍以使用者指派為準。開工同步與接力規則一律依根目錄 [AGENTS.md](../AGENTS.md) 執行。
 安裝、登入及遠端連線是不同步驟，不能以安裝完成宣稱另一個代理已開始工作。
-
-## 接手前必讀
-
-1. 根目錄 [AGENTS.md](../AGENTS.md) 及[專案憲章](../.specify/memory/constitution.md)。
-2. `git status --short --branch`、`git log -8 --oneline`、`git worktree list`，確認當前版本及其他工作。
-3. [025 規格](../specs/025-full-market-verification/spec.md)、[任務](../specs/025-full-market-verification/tasks.md)
-   及 [MVP 交付紀錄](../specs/025-full-market-verification/mvp-delivery.md)。
-4. [台股面額事件證據](../specs/025-full-market-verification/par-value-evidence.md)，以及受指派模組的計畫、介面與驗證紀錄。
-
-`development-status.md` 與 `development-handoff.md` 包含較早階段的描述；
-若與目前提交或更新的功能交付紀錄不同，須核對後再接續。
-2026-11-14 的範圍明示 MVP 已寄送，完整全市場 T006／T007 仍未完成。
-
-## 可供使用者指派的第一份任務
-
-適合先分出的獨立工作是台股企業事件第一手證據研究。以下可直接作為任務內容：
-
-> 先閱讀上述協作規則與 025 文件，再核對 8422、4747 的正式換股比例及生效日，
-> 以及 6919 的實際恢復交易日期。先確認現有紀錄是否已補齊，避免重做。
-> 回報可讀的原始公告網址、原文依據、已證明事項與剩餘缺口，區分推論與正式證據。
-> 先做唯讀研究；不修改程式、不啟動行情下載 worker、不讀取或輸出憑證，
-> 不從四捨五入後的參考價推算股份倍率。
-
-這是建議的初始任務，尚不表示已交給 Antigravity 執行。計算核心、下載及整合工作
-可繼續由原代理處理；新增實作分工時，先指定各自負責的檔案及介面。
 
 ## 同時修改程式
 

@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, build_opener
 
 from ..market_data.acquisition_io import _NoRedirect, load_private, save_private_json, strict_json
-from .formats import _chunks
+from . import _chunks
 
 _TELEGRAM_TOKEN_RE = re.compile(r"^\d{3,20}:[A-Za-z0-9_-]{3,200}$")
 _TELEGRAM_URL_RE = re.compile(

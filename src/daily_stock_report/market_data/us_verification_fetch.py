@@ -3,7 +3,6 @@
 from datetime import date, datetime, timedelta
 import fcntl
 import json
-import math
 import os
 from pathlib import Path
 import stat
@@ -15,6 +14,7 @@ from .acquisition_io import (
     MAX_BYTES,
     RawClient as _Client,
     _NoRedirect,
+    _number,
     cache_response as _cached,
     load_private as _read,
     save_private_json as _save,
@@ -99,13 +99,6 @@ def _symbols(rows, field):
     return found
 
 
-def _number(value):
-    try:
-        return type(value) in (int, float) and math.isfinite(value)
-    except (ValueError, OverflowError):
-        return False
-
-
 def validate_daily(payload, session: date) -> int:
     """Validate raw envelope/date coverage, without certifying usable stock prices."""
     rows = _rows(payload, ("OK", "DELAYED"))
@@ -131,7 +124,6 @@ def validate_tickers(payload) -> int:
     return len(rows)
 
 
-INTERVAL = 12.5
 EXCHANGES = ("XNAS", "XNYS", "XASE")
 
 

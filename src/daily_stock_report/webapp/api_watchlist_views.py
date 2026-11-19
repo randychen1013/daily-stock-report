@@ -1,7 +1,6 @@
 """Owner-private JSON endpoints for Watchlist and WatchlistItem maintenance."""
 
-from .api_common import api_response, member_methods
-from .api_input import read_json_object
+from .api_common import api_response, member_methods, read_json_object
 from .watchlists import (
     create_owner_watchlist,
     delete_owner_watchlist,

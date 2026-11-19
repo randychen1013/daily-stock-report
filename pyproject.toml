@@ -10,7 +10,6 @@ dependencies = [
 ]
 
 [project.scripts]
-stock-report = "daily_stock_report.cli:main"
 stock-report-web = "daily_stock_report.webapp.manage:main"
 
 [build-system]
