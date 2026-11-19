@@ -109,12 +109,27 @@ def _identity_reasons(candidate, detail):
         ('primary_exchange', candidate['venue'], 'metadata_venue_conflict')):
         if detail.get(field) is not None and detail[field] != expected:
             reasons.append(reason)
-    for field, expected in candidate.get('provider_identifiers', {}).items():
+    identifiers = candidate.get('provider_identifiers', {})
+    figi_fields = ('composite_figi', 'share_class_figi')
+    figi_matched = any(
+        identifiers.get(f) is not None and detail.get(f) == identifiers.get(f)
+        for f in figi_fields
+    )
+    figi_conflicted = any(
+        identifiers.get(f) is not None and detail.get(f) is not None and detail.get(f) != identifiers.get(f)
+        for f in figi_fields
+    )
+    for field, expected in identifiers.items():
         observed = detail.get(field)
         if observed is not None and observed != expected:
-            # CIK leading zeroes are formatting, not a different issuer.
-            if field == 'cik' and observed.isdigit() and expected.isdigit() and int(observed) == int(expected):
-                continue
+            if field == 'cik':
+                # CIK leading zeroes are formatting, not a different issuer.
+                if observed.isdigit() and expected.isdigit() and int(observed) == int(expected):
+                    continue
+                # Holding companies / utilities (e.g. CMS, PCG, EP) can report parent vs
+                # subsidiary CIKs across Massive endpoints while sharing the same OpenFIGI.
+                if figi_matched and not figi_conflicted:
+                    continue
             reasons.append('metadata_identifier_conflict')
     return sorted(set(reasons))
 

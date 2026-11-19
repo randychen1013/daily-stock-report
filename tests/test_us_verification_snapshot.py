@@ -378,3 +378,32 @@ def test_readonly_loader_applies_per_symbol_metadata_overrides_and_keeps_same_da
     }, replace=True)
     with pytest.raises(ValueError):
         load_us_verification_snapshot(current_dir)
+
+
+def test_dual_cik_with_matching_openfigi_is_allowed_while_unverified_or_figi_conflict_blocks():
+    from daily_stock_report.market_data.us_verification_snapshot import _identity_reasons
+
+    # Holding-company vs operating-subsidiary CIK (e.g. EP/CMS/PCG) with exact OpenFIGI match -> allowed.
+    cand = {
+        'provider_type': 'CS',
+        'venue': 'XASE',
+        'provider_identifiers': {
+            'cik': '0000887396',
+            'composite_figi': 'BBG000BBS3H7',
+            'share_class_figi': 'BBG001S5QVS8',
+        },
+    }
+    det_same_figi = {
+        'type': 'CS', 'active': True, 'market': 'stocks', 'locale': 'us', 'primary_exchange': 'XASE',
+        'cik': '0001506307', 'composite_figi': 'BBG000BBS3H7', 'share_class_figi': 'BBG001S5QVS8',
+    }
+    assert _identity_reasons(cand, det_same_figi) == []
+
+    # Same CIK diff but composite_figi conflicts -> still blocked!
+    det_figi_conflict = {**det_same_figi, 'composite_figi': 'BBG999DIFFERENT'}
+    assert _identity_reasons(cand, det_figi_conflict) == ['metadata_identifier_conflict']
+
+    # CIK diff with NO OpenFIGI present -> still blocked!
+    cand_no_figi = {'provider_type': 'CS', 'venue': 'XASE', 'provider_identifiers': {'cik': '0000887396'}}
+    det_no_figi = {'type': 'CS', 'active': True, 'market': 'stocks', 'locale': 'us', 'primary_exchange': 'XASE', 'cik': '0001506307'}
+    assert _identity_reasons(cand_no_figi, det_no_figi) == ['metadata_identifier_conflict']

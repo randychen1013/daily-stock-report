@@ -263,6 +263,13 @@ def _extract_framed_output(stdout: str) -> str:
     return stdout[start:end].strip()
 
 
+_SSH_KEY_CREATE_MUTATION = (
+    "mutation($input: SshPublicKeyCreateInput!) { "
+    "sshPublicKeyCreate(input: $input) { id fingerprint } }"
+)
+_SSH_KEY_DELETE_MUTATION = "mutation($id: String!) { sshPublicKeyDelete(id: $id) }"
+
+
 @contextmanager
 def ephemeral_railway_ssh_key(
     railway_bin: str,
@@ -270,14 +277,13 @@ def ephemeral_railway_ssh_key(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     key_label: str | None = None,
 ):
-    """Create a short-lived Ed25519 key, register on Railway, and always revoke/delete in finally."""
+    """Create a short-lived Ed25519 key via Railway GraphQL API and always revoke/delete in finally."""
     key_dir = Path(tempfile.mkdtemp(prefix="daily-stock-railway-key-"))
     os.chmod(key_dir, 0o700)
     priv_path = key_dir / "id_ed25519"
     pub_path = key_dir / "id_ed25519.pub"
     label = key_label or ("daily-stock-sync-" + secrets.token_hex(6))
-    status = {"fingerprint": None, "temporary_key_revoked": False}
-    registered = False
+    status = {"key_id": None, "fingerprint": None, "temporary_key_revoked": False}
     try:
         gen = runner(
             ["ssh-keygen", "-t", "ed25519", "-N", "", "-C", label, "-f", str(priv_path)],
@@ -286,30 +292,37 @@ def ephemeral_railway_ssh_key(
         if gen.returncode != 0:
             raise RuntimeError("Failed to generate ephemeral SSH key")
         os.chmod(priv_path, 0o600)
-        fp_proc = runner(
-            ["ssh-keygen", "-lf", str(pub_path)],
-            capture_output=True, text=True, check=False,
-        )
-        if fp_proc.returncode != 0:
-            raise RuntimeError("Failed to inspect ephemeral SSH key fingerprint")
-        parts = fp_proc.stdout.strip().split()
-        fingerprint = next((p for p in parts if p.startswith("SHA256:")), None)
-        if not fingerprint:
-            raise RuntimeError("Unable to parse ephemeral SSH key fingerprint")
-        status["fingerprint"] = fingerprint
+        pub_text = pub_path.read_text(encoding="utf-8").strip()
 
         add = runner(
-            [railway_bin, "ssh", "keys", "add", "--key", str(pub_path), "--name", label],
+            [
+                railway_bin,
+                "api",
+                _SSH_KEY_CREATE_MUTATION,
+                "--variables",
+                json.dumps({"input": {"name": label, "publicKey": pub_text}}),
+            ],
             capture_output=True, text=True, check=False,
         )
         if add.returncode != 0:
             raise RuntimeError("Failed to register ephemeral SSH key on Railway")
-        registered = True
+        payload = strict_json(add.stdout)
+        created = (payload.get("data") or {}).get("sshPublicKeyCreate") if isinstance(payload, dict) else None
+        if not isinstance(created, dict) or not created.get("id"):
+            raise RuntimeError("Railway SSH key registration returned no key ID")
+        status["key_id"] = created["id"]
+        status["fingerprint"] = created.get("fingerprint")
         yield priv_path, status
     finally:
-        if registered and status["fingerprint"]:
+        if status["key_id"]:
             rem = runner(
-                [railway_bin, "ssh", "keys", "remove", status["fingerprint"]],
+                [
+                    railway_bin,
+                    "api",
+                    _SSH_KEY_DELETE_MUTATION,
+                    "--variables",
+                    json.dumps({"id": status["key_id"]}),
+                ],
                 capture_output=True, text=True, check=False,
             )
             status["temporary_key_revoked"] = rem.returncode == 0

@@ -115,8 +115,6 @@ def test_ephemeral_railway_ssh_key_always_revokes_and_cleans_up_on_error():
 
     def fake_runner(cmd, **kwargs):
         calls.append(cmd)
-        if cmd[0] == "ssh-keygen" and "-lf" in cmd:
-            return subprocess.CompletedProcess(cmd, 0, "256 SHA256:fakefingerprint123 label (ED25519)\n", "")
         if cmd[0] == "ssh-keygen":
             out_idx = cmd.index("-f") + 1
             key_path = Path(cmd[out_idx])
@@ -124,6 +122,15 @@ def test_ephemeral_railway_ssh_key_always_revokes_and_cleans_up_on_error():
             key_path.chmod(0o600)
             key_path.with_suffix(".pub").write_text("ssh-ed25519 AAAA label\n")
             return subprocess.CompletedProcess(cmd, 0, "", "")
+        if "sshPublicKeyCreate" in " ".join(cmd):
+            return subprocess.CompletedProcess(
+                cmd,
+                0,
+                json.dumps({"data": {"sshPublicKeyCreate": {"id": "key-uuid-1", "fingerprint": "SHA256:fakefp"}}}),
+                "",
+            )
+        if "sshPublicKeyDelete" in " ".join(cmd):
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"data": {"sshPublicKeyDelete": True}}), "")
         return subprocess.CompletedProcess(cmd, 0, "ok\n", "")
 
     key_dir_seen = None
@@ -131,13 +138,14 @@ def test_ephemeral_railway_ssh_key_always_revokes_and_cleans_up_on_error():
         with ephemeral_railway_ssh_key("/bin/railway", runner=fake_runner) as (priv_path, status):
             key_dir_seen = priv_path.parent
             assert priv_path.is_file()
-            assert status["fingerprint"] == "SHA256:fakefingerprint123"
+            assert status["key_id"] == "key-uuid-1"
+            assert status["fingerprint"] == "SHA256:fakefp"
             raise RuntimeError("boom")
 
     assert key_dir_seen is not None and not key_dir_seen.exists()
-    remove_cmds = [c for c in calls if "remove" in c]
-    assert len(remove_cmds) == 1
-    assert "SHA256:fakefingerprint123" in remove_cmds[0]
+    delete_cmds = [c for c in calls if "sshPublicKeyDelete" in " ".join(c)]
+    assert len(delete_cmds) == 1
+    assert "key-uuid-1" in " ".join(delete_cmds[0])
 
 
 def test_sync_from_railway_downloads_delta_rebuilds_offline_and_verifies_snapshot_match(tmp_path):
