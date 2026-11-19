@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-18T20:32+08:00｜Antigravity｜族群分類來源、多重標籤機制、生技細分與新股自動抓取查證＋SQL 匯出
+
+- **使用者原文**：
+  1. 「目前的族群怎麼分類的 會有多重標籤嗎 例如我現在分大中小 某黨股票可能是有兩個中族群的標籤嗎？」
+  2. 「生技為什麼那麼多 不能再細分嗎 你的分類是怎麼分的」
+  3. 「目前相關的標籤在哪裡可以看到 資料庫有嗎？ 還是在其他地方」
+  4. 「給我查sql的指令 跟我說怎麼查」／「直接幫我執行生在資料夾 然後那麼資料夾不要git」
+  5. 「现在这个族群直接就是一个 summary，直接看大中小。那你原本是怎么知道这些分类的？你是去哪里抓的？而且分类它原本有没有大中小？是你自己在去细分的？那我想问最原始的分类是在哪里看的？然后之后如果有新的股票的话，原本的机制会自动抓吗？还是我又要在重用？」／「你再回答一次我的问题，我这次换了比较强的模型，再帮我确认一下。」
+- **查證結論與匯出成果（未修改應用程式碼、規格或既有行情快取）**：
+  - **多重標籤與三層結構**：採 Bottom-up，由 `sector_taxonomy.py` 先賦予每檔股票一個或多個「小類（leaf）」標籤，再由 `sector_hierarchy.py` 的 `_RULES` 把每個小類往上對應「中類」與「大類」路徑（官方原始資料無大／中／小三層）。若同一檔股票跨足不同中類的小類，就會同時擁有多個中類（甚至大類）標籤；同層級統計則依 `symbol` 去重。
+  - **生技集中原因與細分可行性**：目前醫療保健大類下僅切兩個中類（`生技製藥`、`醫療設備與服務`），美股 SIC `2833–2836, 8731` 及大量臨床生技關鍵字集中於單一小類 `us_biopharma`，台股則集中於 `tw_biopharma`／`tw_exchange_22`。可在 `sector_taxonomy.py` 拆出腫瘤／基因細胞／GLP-1／CDMO 等小類，免重抓行情、離線重建 bundle 即可。
+  - **最原始分類來源與本機位置**：
+    - 台股：優先抓櫃買中心／證交所「產業價值鏈資訊平台」（`ic.tpex.org.tw`）HTML 頁面（原始檔於 `data/local/tw-official-events-20261114/ic_pages/`），未收錄者退回 TWSE/TPEx 交易所產業別代碼（原始檔於 `data/local/tw-verification-source-20261113-v1/twse-companies.json`、`tpex-companies.json` 與 `tpex_esb_companies.json`）；ETF 依交易所歸 `tw_etf_listed`／`tw_etf_otc`。
+    - 美股：Massive `/v3/reference/tickers/{symbol}?date={as_of}` 回傳的 `sic_code`、`sic_description` 與 `description`（原始檔於 `data/local/us-verification-20261112-v1/details-<sha256>.json`），搭配 `data/local/us-etf-metadata/`（複委託 ETF/ETN/特別股等）。
+  - **新股票自動抓取與邊界（二次核對 `daily_sync.py`、`us_verification_fetch.py` 修正確認）**：
+    - 既有每日同步（`refresh_tw_source`、`refresh_us_source`）採「保留基準清單／基準個股明細」設計：`refresh_tw_source` 直接沿用舊 `plan.json`、`twse-companies.json`、`tpex-companies.json` 且不重爬 `ic_pages`；`refresh_us_source` 雖每天更新全市場價格，但透過 `metadata-source.json` 沿用基準 `details-*.json`（註記 `prior_dated_identity_metadata_explicitly_retained`），不對新上市普通股單獨打 `/v3/reference/tickers/{symbol}`（僅 `fetch_us_subbrokerage_metadata` 會為複委託 `US-ETF-<date>` 補抓）。因此基準日之後的新上市普通股不會在每日例行排程自動補分類，需定期重整基準來源（reconciliation）才會納入。
+  - **唯讀 SQLite 匯出**：從 `data/local/outputs/daily-web-bundle.sqlite3` 唯讀匯出至未進 Git 之 `data/local/exports/`：`sectors_summary.csv`（223 筆族群）與 `stocks_sectors.csv`（14,920 檔個股含大／中／小類欄位）。
+- **驗證**：`git status --short data/local/exports` 確認無輸出（已排除於 Git）；`git diff --check -- docs/conversation-log.md` 通過；未修改應用程式碼。
+
+---
+
 ## 2026-11-18T20:18+08:00｜Antigravity｜強勢族群分數公式、`strong_ratio` 與全市場股票大中小族群檢視管道問答
 
 - **使用者原文**：
