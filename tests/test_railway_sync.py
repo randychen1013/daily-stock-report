@@ -271,7 +271,9 @@ def test_sync_from_railway_downloads_delta_rebuilds_offline_and_verifies_snapsho
     assert (local_root / "web/db.sqlite3").read_bytes() == b"local-member-db-must-stay-untouched"
     assert len(rebuilt) == 1
 
-    # Second run detects identical snapshot_id & sources -> already_synced with zero downloads!
+    # Second run detects already-synced state (even if local build cutoff produced a distinct local snapshot_id).
+    with sqlite3.connect(local_root / "outputs/daily-web-bundle.sqlite3") as con:
+        con.execute("INSERT OR REPLACE INTO meta VALUES ('snapshot_id', 'daily-tw-2026-11-19-us-2026-11-18-localbuild')")
     second = sync_from_railway(
         project_dir=project_dir,
         project_id="proj-1",
@@ -282,4 +284,5 @@ def test_sync_from_railway_downloads_delta_rebuilds_offline_and_verifies_snapsho
         rebuild_fn=lambda cfg: pytest.fail("already synced must not rebuild"),
     )
     assert second["status"] == "already_synced"
-    assert second["snapshot_id"] == remote_probe["snapshot_id"]
+    assert second["remote_snapshot_id"] == remote_probe["snapshot_id"]
+    assert second["snapshot_id"] == "daily-tw-2026-11-19-us-2026-11-18-localbuild"

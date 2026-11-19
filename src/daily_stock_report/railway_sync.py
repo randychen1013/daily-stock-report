@@ -537,6 +537,15 @@ def sync_from_railway(
 
                 to_download, reusable = compute_delta_files(remote_files, local_root)
                 local_snap = _local_snapshot_id(output_root)
+                pointer_path = state_dir / "current-sources.json"
+                last_synced_remote_id = None
+                if pointer_path.is_file() and not pointer_path.is_symlink():
+                    try:
+                        last_synced_remote_id = strict_json(load_private(pointer_path)).get(
+                            "synced_from_railway_snapshot_id"
+                        )
+                    except (OSError, ValueError):
+                        last_synced_remote_id = None
                 non_locator_missing = [p for p in to_download if not p.endswith("/metadata-source.json")]
                 non_locator_reusable = [p for p in reusable if not p.endswith("/metadata-source.json")]
                 locators_present = all(
@@ -546,14 +555,16 @@ def sync_from_railway(
                 )
                 if (
                     remote_snapshot_id
-                    and local_snap == remote_snapshot_id
+                    and local_snap is not None
+                    and (local_snap == remote_snapshot_id or last_synced_remote_id == remote_snapshot_id)
                     and not non_locator_missing
                     and not non_locator_reusable
                     and locators_present
                 ):
                     return {
                         "status": "already_synced",
-                        "snapshot_id": remote_snapshot_id,
+                        "snapshot_id": local_snap,
+                        "remote_snapshot_id": remote_snapshot_id,
                         "markets": {"TW": remote_data.get("as_of_TW"), "US": remote_data.get("as_of_US")},
                     }
 

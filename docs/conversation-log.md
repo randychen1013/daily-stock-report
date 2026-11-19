@@ -5,6 +5,32 @@
 
 ---
 
+## 2026-11-19T23:28+08:00｜Antigravity｜推送瘦身與遷移 `0008`、完成 T016–T018 美股按需明細刷新／OpenFIGI 雙 CIK 修正與 Railway→Mac 每日同步排程並實盤驗收
+
+- **使用者原文**：「可以 然後修正今天美股沒更新的問題 按照你今天在另外一個對話的建議 另外 本機跟railway 資料都必須每日更新 必須同步」
+- **規格與架構拍板（先更新規格再採 TDD 實作）**：
+  - 更新 `specs/026-daily-screener-website/{spec,tasks}.md`（新增並完成 T016–T018）、`docs/requirements-summary.md`、`docs/integrations/{cloud-deployment,daily-automation-mac}.md`。
+  - **T016（美股跨日按需明細刷新＋OpenFIGI 雙 CIK）**：
+    - 在 `US-<as_of>/` 新增自包含 `metadata-overrides.json`（`schema: us-metadata-overrides-v1`，記錄 `as_of_by_symbol` 並將對應 `details-<sha256>.json`／`.absence.json` 直接存於同目錄，零跨主機絕對路徑依賴）。
+    - `daily_sync.py` 的 `_refresh_us_metadata_overrides` 於每日更新（及同日補跑）時，先延續前日無衝突 override（零重複請求），只針對有 `_identity_reasons` 衝突及新上市缺明細（`MAX_NEW_MISSING_METADATA=20`）單獨呼叫 Massive `/v3/reference/tickers/{sym}?date={as_of}`，並同步串接 `us_verification_snapshot.py`、`sector_taxonomy.py`、`verification_runner.py`、`daily_inputs.py`。
+    - **線上實測揭露的隱藏根因**：首次線上補跑成功恢復 `GM`（314 根）與 `ITGR`（312 根）後，新加的 `regression_summary` 立刻精準點出僅剩 `EP` 單檔 `truncated_count: 1`。唯讀比對 Railway 同日（`2026-11-18`）原始回應證實 **`EP`、`CMS`、`PCG`** 三檔控股／公用事業股在列表與明細兩支 API 的 `primary_exchange`、`type`、`composite_figi`、`share_class_figi` 100% 一致，唯獨同日分別回傳母公司與營運子公司兩組 SEC `cik`。據此於 `us_verification_snapshot.py` `_identity_reasons` 加入 OpenFIGI 驗證規則（雙邊 `composite_figi`/`share_class_figi` 吻合且無 FIGI 衝突時放行母子雙 CIK；無 FIGI 或 FIGI 衝突仍嚴格歸零），一次解掉 `EP` 與既有 `CMS`/`PCG` 懸案。
+  - **T017（`_history_regressed` 升級＋安全診斷摘要）**：
+    - `daily_update.py` `_history_regression_report` 對現役股缺 K／歸零、基準消失與任何台股掉股維持零容忍，並安全區分有界美股正常下市（同時退出 `stocks`/`candles` 且受總數與單一資產類別上限約束）；於 `daily-update-status.json` 與 `scripts/cloud_entrypoint.py` `@schema:cloud-scheduler-v1` 投影白名單化之 `regression_summary`。
+  - **T018（本機 Mac 與 Railway 每日更新且同步）**：
+    - 採「Railway 為唯一排程 API 抓取節點（`08:30`/`15:30`/`17:30` 台北時間）→ Mac 透過 `launchd` 定時增量同步（`09:00`/`16:00`/`18:00`/`20:30` 台北時間）」架構，徹底避免雙邊以同一組免費 Fugle／Massive 金鑰併發撞速或資料漂移。
+    - 新增 `src/daily_stock_report/railway_sync.py` 與 `daily_schedule.py --kind sync`：經由 `railway api` GraphQL（`sshPublicKeyCreate`/`sshPublicKeyDelete`）產生短效 Ed25519 SSH 金鑰並於 `finally` 強制撤銷；遠端檢查 `.daily.lock`、僅串流差異原始快取（本機依 `(filename, sha256)` 複用既有檔、嚴格校驗 tar 路徑防穿越／禁 symlink、轉譯 `metadata-source.json` 與 `current-sources.json`、絕不觸動會員 DB 與憑證），接著本機以 `daily_update --no-refresh --no-send` 離線重建 SQLite 與 `.xlsx`；並加入以 `synced_from_railway_snapshot_id` 判定之冪等短路，避免因 `tw_verification_snapshot` 建置時間 `cutoff` 差異造成重複重建。
+- **Git 提交與雲端部署實測**：
+  - `a266d63`（`feat: add US metadata override refresh, safe regression summary, and Railway sync`）→ 推送觸發 CI 與 Railway 部署 `60b3905e` `[SUCCESS]`，確認 `Applying stock_web.0008_remove_legacy_strategy_and_line_models... OK`；觸發單一鎖定更新自動補齊 `US-2026-11-18/metadata-overrides.json` 15 檔（`GM`/`EP`/`ITGR`/`CMS`/`PCG`＋10 新股）。
+  - `70cc33b`（`fix: allow dual parent/subsidiary CIK with matching OpenFIGI and use Railway GraphQL SSH keys`）→ 推送觸發 CI 與 Railway 部署 **`df4c29f3-23e1-4611-992e-a39cadbce667` `[SUCCESS]`**，公開 HTTPS `/healthz/` `200 {"status": "ok"}`、`/login/` `200` 含 `70cc33b`。
+  - 於 Railway 執行單一鎖定離線重建（`--no-refresh`，零外部 API 請求）完成 `status=complete / website=published_local`：快照 `daily-tw-2026-11-19-us-2026-11-18-641bc5aede6b9af57535`（TW `2026-11-19` 2,724 檔含 364 ETF、`0050` 339 根；US `2026-11-18` 12,213 檔，`GM` 314、`EP` 314、`ITGR` 312、`CMS` 314、`PCG` 314 根全數正常）。
+- **本機 Mac 實盤同步與排程驗收**：
+  - 更新 Mac `data/local/daily-update.json` 啟用 `prune_old_run_bundles: true`，安裝並載入 `~/Library/LaunchAgents/local.daily-stock-report.sync.plist`（`launchctl print gui/501/local.daily-stock-report.sync` 確認已載入）。
+  - 首次實跑 `railway_sync` 下載 367 檔（含今日拆股重抓之 314 日美股）、本機複用 10 檔並離線重建發布成功；**跨機器逐表 SHA-256 核對**：Railway 與 Mac 之 `stocks`（14,937 筆、`d4c05cc1a3a8dbf8`）、`candles`（14,937 筆、`c9e498c27accd8b1`）、`stock_details`（14,936 筆、`bca9367fe55088fd`）**三表 100% 完全一致**。
+  - 二次實跑 `railway_sync` 回傳 `status=already_synced`、`temporary_key_revoked=true`；`railway ssh keys list` 實測 **0 把殘留 SSH 金鑰**。
+- **最後驗證**：`sh scripts/check.sh`（**1,107 Python tests passed in 7.97s**、Django `check` 0 issues、`makemigrations --check --dry-run` 無漂移、**23 JS tests passed**、`uv build` 成功）、`scripts/check_web_http.sh` 11 項冒煙通過、`git diff --check` 0 錯誤。本機最後一筆 `railway_sync` 冪等修正與文件紀錄提交於本機 `main`（未另推以免無謂重啟雲端容器）。
+
+---
+
 ## 2026-11-19T22:10+08:00｜Antigravity｜全專案「只做減法」瘦身健檢（規格／測試／程式碼三方對照）與依使用者拍板執行 Tier 1–4 及矛盾 #1–#8 收斂
 
 - **使用者原文**：

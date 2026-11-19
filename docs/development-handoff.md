@@ -1,19 +1,19 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-19T22:10+08:00`
-- **Last Agent**: `Antigravity`（依使用者拍板完成全專案「只做減法」瘦身：Tier 1–4＋矛盾 #1–#8＋DB 遷移 `0008`）
-- **Branch / Latest Commit**: `main`（FF 合併 `chore/codebase-slimming`）；程式／測試／規格瘦身 commit **`d857035`**（386 檔變更、`+629 / -19,891` 行、刪 306 檔），本交接與對話紀錄提交見 `git log -1`。**尚未 `git push` 至 `origin/main`**；Railway 線上仍為 `b3d855f`（T014 後 TW 2,724 / US 12,201 / TW ETF 364 / `0050` 337 根）。待審重構 `chore/maintainability-refactor`（`48ac4ec`）完全未動。
-- **Completed Scope (`d857035`)**:
-  - **Tier 1（死系統與歷史檔）**：刪除舊 Node `scripts/verification-workbook/*`（＋2 `.mjs` 測試）、`tw_source_audit.py`、`docs/development-status.md`、`docs/egm/reviews/concept-001/*` 與早期探索／競品／原型檔、`specs/001`–`024`、`specs/025/{progress,mvp-delivery,validation}.md`、`specs/026/validation.md`、`temp.ipynb`、`初步專案想法.md`；將 `sample_rankings` 併入 `verification.py` 並刪 `verification_mvp.py`；精簡 `docs/development-handoff.md` 歷史快照（舊快照保留於 Git 歷史）。
-  - **Tier 2–3（死碼、脆弱測試、微檔合併與去重）**：刪除零呼叫函式／常數（`preflight_daily_verification`、`collect_after_primary`/`main`、`latest_closed_us_session`、`load_gmail*_credentials`、`BENCHMARK_NAME`、`INTERVAL` 等）與死 CSS；合併 `csrf.py`＋`api_input.py`＋共用驗證／成員守衛至 `webapp/api_common.py`、刪 `asgi.py`；`scripts/check_frontend.sh` 補入 `watchlists.mjs`；移除 `test_screener_web.py` 原始碼字串 grep、`test_ci_smoke_setup.py` YAML 切片等脆弱測試，修正 `test_mixed_universe_pr.py:255` 漏傳 `sleep`（pytest 42.8s→**7.83s**）。
-  - **Tier 4（整塊刪除舊子系統＋前向遷移 `0008`）**：刪除 `notifications/policy.py`（矛盾 #2）、整套 LINE Webhook／綁定系統（矛盾 #3：`integrations/`、`webapp/line_*.py`、`api_line_views.py`、4 模板、9 測試檔）、舊 Strategy／Preview／SavedRun／NotificationPreview／FinMind pilot／`stock-report` CLI 系統（19 測試檔、12 模板）；保留 `demo.py`、`candles.py` 與 `webapp/models.py` 的 `preview_expiration`（相容 `0001_initial.py` 重播）；新增前向遷移 `webapp/migrations/0008_remove_legacy_strategy_and_line_models.py`（逆向 FK `DeleteModel`），`/` 與登入重導改指 `/screener/`。
-  - **矛盾 #1、#4–#8 收斂**：主 PR 預設統一改為混排（`MIXED_EXCLUDED_KINDS = ("index",)`）＋純個股對照 `equity_pr`（`rs.py`、`verification.py`、`verification_to_dict`）；對齊 `daily-automation-mac.md`、`requirements-summary.md`、`config/daily-update.example.json`、`cloud-deployment.md`（`create_member`）、`AGENTS.md`、`README.md`、`.specify/feature.json`（→`specs/026-daily-screener-website`）與快照橫幅（`每日驗證快照 · 股本事件還原價`）。
-- **Untracked `data/local/` & Cloud State**: 本機 `data/local/` 與雲端 `/data/local/` 皆**完全未觸動**，未打行情 API、未連 SSH。**切勿刪除本機或雲端快取**，勿重抓既有 Fugle/Massive 原始檔。
-- **Verification (After Last Code/Spec Edit)**:
-  - `sh scripts/check.sh`（BypassSandbox 因 `~/.local/bin/uv`）：**1,093 Python tests passed in 7.83s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（含 `watchlists.mjs` 語法檢查與 **23 JS tests passed**）＋`uv build`（sdist/wheel），全部 exit 0。
-  - `STOCK_REPORT_STATE_DIR=/tmp/daily-stock-http-slim-20261119 STOCK_REPORT_SMOKE_PORT=8775 sh scripts/check_web_http.sh`（BypassSandbox 因 loopback port）：`"status": "passed"`（11 組核心檢核全過，已清除暫存目錄）。
-  - 全倉活躍 `.md` 相對連結檢查：**0 斷鏈**；`git diff --check`：**0 錯誤**。
-  - **未驗證**：`git push`、GitHub CI、Railway 部署執行遷移 `0008`、實盤排程與會員真實瀏覽器畫面。
+- **Updated at**: `2026-11-19T23:28+08:00`
+- **Last Agent**: `Antigravity`（推送瘦身＋遷移 `0008`、完成 T016–T018 美股按需明細刷新／OpenFIGI 雙 CIK／回退診斷與 Railway→Mac 每日同步排程並實盤驗收）
+- **Branch / Latest Commit**: `main`；Railway 正式站已部署 **`70cc33b`**（部署 **`df4c29f3-23e1-4611-992e-a39cadbce667` `[SUCCESS]`**，含瘦身 `d857035`＋遷移 `0008`＋T016–T018 `a266d63`＋OpenFIGI 雙 CIK／GraphQL SSH 修正 `70cc33b`）。本輪補入 Mac `railway_sync` 冪等短路修正與接力文件提交於本機 `main`（見 `git log -1`，僅影響本機同步，未另推以免無謂重啟容器）。待審重構 `chore/maintainability-refactor`（`48ac4ec`）完全未動。
+- **Completed Scope (`a266d63`, `70cc33b` + Mac sync idempotency)**:
+  - **T016 美股按需個股明細刷新（`metadata-overrides.json`）與 OpenFIGI 雙 CIK**：`daily_sync.py`、`us_verification_snapshot.py`、`sector_taxonomy.py`、`verification_runner.py`、`daily_inputs.py` 支援逐檔 `metadata-overrides.json`，自動為跨日衝突與有界新上市美股（`MAX_NEW_MISSING_METADATA=20`）刷新 `/v3/reference/tickers/{sym}?date={as_of}`，並對 OpenFIGI（`composite_figi`/`share_class_figi`）雙邊吻合且無衝突之控股／公用事業雙 CIK（`EP`、`CMS`、`PCG`）放行；同日衝突與 FIGI 衝突仍嚴格歸零。
+  - **T017 歷史回退防線升級與安全診斷**：`daily_update.py` `_history_regression_report` 維持現役股缺 K／基準消失／台股掉股零容忍，區分有界美股正常下市（同時退出 `stocks`/`candles` 且受總數與資產類別上限約束），於 `daily-update-status.json` 與 `cloud_entrypoint.py` `@schema:cloud-scheduler-v1` 投影安全 `regression_summary`。
+  - **T018 Railway→Mac 每日自動同步架構**：新增 `railway_sync.py` 與 `daily_schedule.py --kind sync`，以 Railway 作為唯一外部 API 抓價源（`08:30`/`15:30`/`17:30` 台北時間，避免免費金鑰併發撞速），Mac 端載入 `~/Library/LaunchAgents/local.daily-stock-report.sync.plist`（`09:00`/`16:00`/`18:00`/`20:30` 台北時間）透過 Railway GraphQL 短效 Ed25519 SSH 金鑰（`finally` 必撤銷）增量拉取 `daily-sources/` 並離線重建，絕不觸動會員 DB 與憑證。
+- **Live Cloud & Local Data State（雙邊已實盤更新並完全一致）**:
+  - **Railway（`/data/local/`）**：`status=complete / website=published_local`，`snapshot_id=daily-tw-2026-11-19-us-2026-11-18-641bc5aede6b9af57535`；`US-2026-11-18/metadata-overrides.json` 含 15 檔（`GM`、`EP`、`ITGR`、`CMS`、`PCG` ＋ 10 檔新股）；TW `2026-11-19`（2,724 檔、364 ETF、`0050` 339 根）、US `2026-11-18`（12,213 檔；`GM` 314、`EP` 314、`ITGR` 312、`CMS` 314、`PCG` 314 根全數恢復）。
+  - **本機 Mac（`data/local/`）**：已啟用 `prune_old_run_bundles: true` 並跑完 `railway_sync`（下載 367 檔、本機複用 10 檔、離線重建發布）；**逐表 SHA-256 比對 Railway 與 Mac**：`stocks`（14,937 筆、`d4c05cc1a3a8dbf8`）、`candles`（14,937 筆、`c9e498c27accd8b1`）、`stock_details`（14,936 筆、`bca9367fe55088fd`）**三表 100% 位元組完全一致**（僅 `meta.cutoff` 建置時間不同）；二次執行實測 `status=already_synced` 零下載跳過。**切勿刪除本機或雲端快取**。
+- **Security & Verification (After Last Edit)**:
+  - `sh scripts/check.sh`：**1,107 Python tests passed in 7.97s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（**23 JS tests passed**）＋`uv build`，exit 0；`scripts/check_web_http.sh` 11 項冒煙全過（於 `a266d63` 驗過，後續僅改非 Web 同步與快照規則）。
+  - Railway `/healthz/` `200 {"status": "ok"}`、`/login/` `200` 含 `70cc33b`、遷移 `0008` 套用 OK；`railway ssh keys list` 確認 **0 把殘留 SSH 金鑰**；`launchctl print gui/501/local.daily-stock-report.sync` 已載入啟用；`git diff --check` 0 錯誤。
+  - **未驗證**：次日 `08:30`/`09:00` 跨日自動排程接力與會員登入瀏覽器畫面。
 - **Next / Constraints**:
-  1. **部署前提醒**：推送 `main` 至 `origin` 將觸發 GitHub Actions 與 Railway Wait-for-CI 部署，並執行 `0008_remove_legacy_strategy_and_line_models` 刪除線上舊 Strategy／LINE 資料表（`ScreenerPreset`、`Watchlist`、`WatchlistItem` 與 `auth_user` 不受影響）；需確認使用者同意再推送。
-  2. 不可併發 Fugle/Massive 下載 worker；未經使用者明確批准，不可繼續、合併或部署待審重構 `chore/maintainability-refactor`（`48ac4ec`）。
+  1. 觀察明日 `08:30`（Railway）→ `09:00`（Mac `launchd` `sync.out.log`）自動排程接力結果。
+  2. 嚴守不可同時在 Mac 與 Railway 併發跑外部行情 API 抓取；待審重構 `chore/maintainability-refactor`（`48ac4ec`）未獲批准前不可動。
