@@ -26,6 +26,13 @@
   - **務實彈性調整**：不必盲目追求 80% 純無 I/O 比例或為教條把 `tmp_path` 換成假檔案系統（測真實權限與 SQLite 更具價值，偏向健康的 Testing Trophy，只需補 2–4 條關鍵瀏覽器 E2E）；切勿花時間重寫已穩定運作的 2,487 支舊測試。
   - **建議優先序**：P0（10 行內高回報）修 `test_mixed_universe_pr.py:255` 漏傳 `sleep`（pytest 42.8s→17.8s，快 58%）、把 `watchlists.mjs` 加入 `check_frontend.sh`、在 `conftest.py` 加預設禁外網護欄；P1 抽測 `screener.mjs`/`watchlists.mjs` 純邏輯取代 Python grep 字串檢查、評估 2–4 條輕量 Playwright 煙霧、搭配跨日修復補端到端合成測試與 bundle 模式 `/screener/rs-compare/` 200 驗證；P2 隨新需求漸進把跨檔共用 fixture 移至 `tests/helpers/` 並建立 5 條新測試公約。
 - **驗證**：以只讀方式執行 `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -o cache_dir=/tmp/pytest_audit_cache --durations=25 -q`（2,487 passed in 42.79s）與唯讀 AST 分析腳本（已清除 `/tmp/pytest_audit_cache`）；零應用程式／測試／規格修改；僅更新本對話紀錄並執行 `git diff --check -- docs/conversation-log.md`。
+- **延伸追問（2026-11-19T19:44+08:00）**：
+  - **使用者原文**：「為什麼你覺得目前不好的測試不用拿掉或是重寫？目前看起來是多做了太多違反規範的事情？那有少做規範要我做的嗎？回答上面三個問題」
+  - **回覆重點**：
+    1. **為何不拿掉或全面重寫舊測試**：須區分「主動造成傷害／假保護」與「寫法不完美但有效」。前者應修／逐步汰換（如 `test_mixed_universe_pr.py:255` 漏傳 `sleep` 拖慢 25 秒、`test_screener_web.py:337` 字串 grep JS 原始碼）；後者（187 支含 `for`/`if`、46 支長測試等）不應拿掉或專程全面翻寫，原因為：(a) 拿掉即失去回歸保護（反違第一誡）；(b) 測試本身沒有測試保護，大量重寫易靜默漏掉邊界斷言且機會成本高；(c) 穩定綠燈且不慢不 flaky 的舊測試持有成本趨近於零，採「童子軍原則」改到才順手整理最務實。
+    2. **是否多做了太多違反規範的事**：其實沒有，整體底子約 75–80 分、屬同規模專案前段班。真正致命的大坑（`assert_called*` 變更檢測、濫測私有函式、慢又搖擺的 E2E、依賴牆上時間）幾乎為 0；實際「多做／踩線」集中在少數點（漏傳 `sleep`、Python grep `.mjs` 字串、11 處跨測試檔 import helper、部分 `parametrize` 內寫 `if/elif`）。
+    3. **真正「少做」了哪些規範要求的事（核心風險）**：共 5 項——(1) 前端 89% JS（2,746/3,087 行：`screener.mjs`/`chart-renderer.mjs`/`watchlists.mjs`/`chart.mjs`）零行為測試且漏了 `watchlists.mjs` 語法檢查；(2) 金字塔頂部 0% 真瀏覽器 E2E（`smoke_web.py` 僅 `urllib` 不跑 JS）；(3) 跨日／跨模組端到端合成整合測試（近期 4 起線上事故共因）與 bundle 模式 `/screener/rs-compare/` 200 冒煙；(4) `conftest.py` 框架層強制隔離護欄（禁非 loopback 外網 socket、警示真實 `time.sleep`）；(5) 次要輔助：`small`/`medium` marker 與偶發 `coverage` 盲區檢視。
+  - **驗證**：本追問純問答、零程式/測試修改，僅更新本紀錄並跑 `git diff --check -- docs/conversation-log.md`。
 
 ---
 
