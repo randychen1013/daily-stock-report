@@ -7,6 +7,8 @@ import {
   computeSMA,
   computeVolumeSMA,
   filterScreenerStocks,
+  filterSectorOptions,
+  formatPctChange,
   formatPrice,
   formatVolume,
   sanitizeScreenerDraft,
@@ -155,6 +157,7 @@ const numericFields = [
   ['distance_sma50', '距 SMA50 (%)', null, null],
   ['distance_sma150', '距 SMA150 (%)', null, null],
   ['distance_sma200', '距 SMA200 (%)', null, null],
+  ['return_1', '今日漲跌幅 (%)', null, null],
   ['return_5', '近 5 日漲幅 (%)', null, null],
   ['return_20', '近 20 日漲幅 (%)', null, null],
   ['return_60', '近 60 日漲幅 (%)', null, null],
@@ -167,6 +170,7 @@ const numericFields = [
   ['macd_signal', 'MACD 訊號 (9)', null, null],
   ['macd_histogram', 'MACD 柱狀值', null, null],
   ['atr14', 'ATR 14', 0, null],
+  ['atr14_pct', 'ATR14 波動率 (% 股價)', 0, null],
   ['sma50_slope', 'SMA50 單日變化 (%)', null, null],
   ['sma150_slope', 'SMA150 單日變化 (%)', null, null],
   ['sma200_slope', 'SMA200 單日變化 (%)', null, null],
@@ -193,6 +197,58 @@ const booleanFields = [
   ['sma50_cross_sma200', 'SMA50 今日向上穿越 SMA200'],
   ['sma150_cross_sma200', 'SMA150 今日向上穿越 SMA200'],
 ];
+
+const FILTER_GROUPS = [
+  {
+    id: 'trend',
+    title: '趨勢與均線（Trend Template）',
+    open: true,
+    keys: [
+      'sma200_rising_1m', 'above_52w_low_25pct', 'within_52w_high_25pct', 'aligned',
+      'close_above_sma50', 'close_above_sma150', 'close_above_sma200',
+      'sma50_above_sma150', 'sma50_above_sma200', 'sma150_above_sma200',
+      'sma50_cross_sma150', 'sma50_cross_sma200', 'sma150_cross_sma200',
+      'pct_above_52w_low', 'pct_below_52w_high', 'sma200_change_1m',
+      'distance_sma50', 'distance_sma150', 'distance_sma200',
+      'sma50_slope', 'sma150_slope', 'sma200_slope',
+    ],
+  },
+  {
+    id: 'rs',
+    title: '相對強弱 RS / PR',
+    open: true,
+    keys: ['pr_scope', 'eff_pr', 'equity_eff_pr', 'rs_new_high', 'rs_today_at_high', 'rs_today_breakout'],
+  },
+  {
+    id: 'momentum',
+    title: '漲跌幅與突破',
+    open: false,
+    keys: ['return_1', 'return_5', 'return_20', 'return_60', 'breakout_20', 'breakout_60', 'breakout_252'],
+  },
+  {
+    id: 'liquidity',
+    title: '價量、流動性與市值',
+    open: false,
+    keys: ['exchange', 'close', 'volume_ratio20', 'avg_turnover20', 'turnover126', 'market_cap', 'atr14', 'atr14_pct'],
+  },
+  {
+    id: 'oscillators',
+    title: '技術擺盪指標 RSI / MACD',
+    open: false,
+    keys: ['rsi14', 'macd', 'macd_signal', 'macd_histogram'],
+  },
+];
+
+const UNIT_CHIPS_BY_MARKET = {
+  TW: {
+    market_cap: [['≥50億', 5e9], ['≥100億', 1e10], ['≥500億', 5e10]],
+    avg_turnover20: [['≥1千萬', 1e7], ['≥5千萬', 5e7], ['≥1億', 1e8]],
+  },
+  US: {
+    market_cap: [['≥3億$', 3e8], ['≥10億$', 1e9], ['≥100億$', 1e10]],
+    avg_turnover20: [['≥500萬$', 5e6], ['≥2千萬$', 2e7], ['≥1億$', 1e8]],
+  },
+};
 
 const KIND_BADGES = { etf: 'ETF', etv: 'ETV', ets: 'ETS', etn: 'ETN', fund: '基金', pfd: '特別股', sp: '結構債', emerging: '興櫃' };
 const SHARED_DRAFT_KEY = 'daily_stock_report_screener_draft_shared_v1';
@@ -287,6 +343,7 @@ async function initialize() {
     kind: '',
     mode: 'all',
     sectorId: app.dataset.initialSector || '',
+    sectorQuery: '',
     query: '',
     sortBy: 'strong_pr',
     filters: [],
@@ -553,29 +610,36 @@ async function initialize() {
   function buildControls() {
     const container = $('filter-fields');
     container.replaceChildren();
+    const boolByKey = new Map(booleanFields);
+    const numByKey = new Map(numericFields.map(item => [item[0], item]));
+    const unitChips = UNIT_CHIPS_BY_MARKET[market] || UNIT_CHIPS_BY_MARKET.US;
 
-    const rank = el('div', 'filter-field');
-    const rl = el('label', null, 'PR 資料範圍');
-    rl.htmlFor = 'filter-pr-scope';
-    const rs = el('select');
-    rs.id = 'filter-pr-scope';
-    rs.append(option('', '不限'), option('formal', '正式市場 PR'), option('sample', '僅樣本 PR'), option('unknown', '缺少 PR'));
-    rs.addEventListener('change', () => readFilters());
-    rank.append(rl, rs);
-    container.append(rank);
+    function createPrScopeField() {
+      const rank = el('div', 'filter-field');
+      const rl = el('label', null, 'PR 資料範圍');
+      rl.htmlFor = 'filter-pr-scope';
+      const rs = el('select');
+      rs.id = 'filter-pr-scope';
+      rs.append(option('', '不限'), option('formal', '正式市場 PR'), option('sample', '僅樣本 PR'), option('unknown', '缺少 PR'));
+      rs.addEventListener('change', () => readFilters());
+      rank.append(rl, rs);
+      return rank;
+    }
 
-    const exchange = el('div', 'filter-field');
-    const xl = el('label', null, '交易所 / 板別');
-    xl.htmlFor = 'filter-exchange';
-    const xs = el('select');
-    xs.id = 'filter-exchange';
-    xs.append(option('', '不限'));
-    for (const v of [...new Set(stocks.map(s => s.exchange).filter(Boolean))].sort()) xs.append(option(v, v));
-    xs.addEventListener('change', () => readFilters());
-    exchange.append(xl, xs);
-    container.append(exchange);
+    function createExchangeField() {
+      const exchange = el('div', 'filter-field');
+      const xl = el('label', null, '交易所 / 板別');
+      xl.htmlFor = 'filter-exchange';
+      const xs = el('select');
+      xs.id = 'filter-exchange';
+      xs.append(option('', '不限'));
+      for (const v of [...new Set(stocks.map(s => s.exchange).filter(Boolean))].sort()) xs.append(option(v, v));
+      xs.addEventListener('change', () => readFilters());
+      exchange.append(xl, xs);
+      return exchange;
+    }
 
-    for (const [key, label] of booleanFields) {
+    function createBooleanField(key, label) {
       const wrap = el('div', 'filter-field');
       const lab = el('label', null, label);
       lab.htmlFor = `condition-${key}`;
@@ -587,10 +651,10 @@ async function initialize() {
       sel.addEventListener('change', () => readFilters());
       const known = stocks.filter(r => typeof screenerValue(r, key) === 'boolean').length;
       wrap.append(lab, sel, el('p', 'field-help', `可判斷 ${known.toLocaleString()} / ${stocks.length.toLocaleString()} 檔`));
-      container.append(wrap);
+      return wrap;
     }
 
-    for (const [key, label, min, max] of numericFields) {
+    function createNumericField([key, label, min, max]) {
       const wrap = el('div', 'filter-field');
       const lab = el('label', null, label);
       lab.id = `label-${key}`;
@@ -603,6 +667,7 @@ async function initialize() {
         comparison.addEventListener('change', () => readFilters());
         wrap.append(comparison);
       }
+      let gteInput = null;
       for (const [op, text] of [['gte', '最低'], ['lte', '最高']]) {
         const input = el('input');
         input.type = 'number';
@@ -614,12 +679,65 @@ async function initialize() {
         input.dataset.key = key;
         input.dataset.op = op;
         input.addEventListener('input', () => debouncedReadFilters.call());
+        if (op === 'gte') gteInput = input;
         range.append(input);
       }
       const known = stocks.filter(r => typeof screenerValue(r, key) === 'number').length;
-      wrap.append(lab, range, el('p', 'field-help', `可計算 ${known.toLocaleString()} / ${stocks.length.toLocaleString()} 檔${key.includes('turnover') ? ' · 收盤×量估算，非官方成交金額' : ''}`));
+      wrap.append(lab, range);
+      if (unitChips[key] && gteInput) {
+        const chipRow = el('div', 'unit-chips');
+        for (const [chipLabel, val] of unitChips[key]) {
+          const btn = el('button', 'unit-chip-btn', chipLabel);
+          btn.type = 'button';
+          btn.addEventListener('click', () => {
+            gteInput.value = String(val);
+            readFilters();
+          });
+          chipRow.append(btn);
+        }
+        wrap.append(chipRow);
+      }
+      wrap.append(el('p', 'field-help', `可計算 ${known.toLocaleString()} / ${stocks.length.toLocaleString()} 檔${key.includes('turnover') ? ' · 收盤×量估算，非官方成交金額' : ''}`));
       if (key === 'eff_pr') wrap.prepend(lab);
-      container.append(wrap);
+      return wrap;
+    }
+
+    for (const group of FILTER_GROUPS) {
+      const details = el('details', 'filter-group');
+      details.dataset.group = group.id;
+      if (group.open) details.open = true;
+      const summary = el('summary');
+      const badge = el('span', 'group-active-count', '');
+      badge.hidden = true;
+      summary.append(document.createTextNode(group.title), badge);
+      const grid = el('div', 'advanced-filter-grid');
+      for (const key of group.keys) {
+        if (key === 'pr_scope') grid.append(createPrScopeField());
+        else if (key === 'exchange') grid.append(createExchangeField());
+        else if (boolByKey.has(key)) grid.append(createBooleanField(key, boolByKey.get(key)));
+        else if (numByKey.has(key)) grid.append(createNumericField(numByKey.get(key)));
+      }
+      details.append(summary, grid);
+      container.append(details);
+    }
+    syncFilterGroupBadges();
+  }
+
+  function syncFilterGroupBadges({ openActive = false } = {}) {
+    const container = $('filter-fields');
+    if (!container) return;
+    for (const details of container.querySelectorAll('details.filter-group')) {
+      let count = 0;
+      for (const control of details.querySelectorAll('input,select')) {
+        if (control.id === 'pr-min-operator') continue;
+        if (control.value !== '') count++;
+      }
+      const badge = details.querySelector('.group-active-count');
+      if (badge) {
+        badge.textContent = count ? `${count} 項啟用` : '';
+        badge.hidden = count === 0;
+      }
+      if (openActive && count > 0) details.open = true;
     }
   }
 
@@ -627,6 +745,7 @@ async function initialize() {
     for (const control of $('filter-fields').querySelectorAll('input,select')) {
       control.value = control.id === 'pr-min-operator' ? 'gte' : '';
     }
+    syncFilterGroupBadges();
   }
 
   function populateFilterControlsFromConfig(cfg) {
@@ -662,6 +781,7 @@ async function initialize() {
       else if (hasPrUnknown && hasSamplePrKnown) $('filter-pr-scope').value = 'sample';
       else if (hasEffPrUnknown) $('filter-pr-scope').value = 'unknown';
     }
+    syncFilterGroupBadges({ openActive: true });
   }
 
   function readFilters({ skipDraftSave = false } = {}) {
@@ -703,6 +823,7 @@ async function initialize() {
   function renderHierarchy() {
     const selected = sectors.find(s => s.sector_id === state.sectorId);
     const ids = new Set([state.sectorId, ...(selected?.ancestor_ids || [])]);
+    const sectorQ = state.sectorQuery || '';
     for (const [level, id, label] of [['major', 'sector-major', '所有大類'], ['middle', 'sector-middle', '所有中類'], ['small', 'sector-select', '所有小類']]) {
       const select = $(id);
       select.replaceChildren(option('', label));
@@ -717,6 +838,14 @@ async function initialize() {
         pool = pool.filter(s => (s.ancestor_ids || []).includes($('sector-major').value));
       }
       if (level === 'small' && !pool.length && !sectors.some(s => s.level)) pool = sectors;
+      if (level === 'small' && sectorQ.trim()) {
+        const matched = filterSectorOptions(pool, sectorQ);
+        if (selected && selected.level === 'small' && !matched.some(s => s.sector_id === selected.sector_id)) {
+          pool = [selected, ...matched];
+        } else {
+          pool = matched;
+        }
+      }
       for (const sec of pool) {
         select.append(option(sec.sector_id, `${sec.name} (${sec.member_count})`));
         if (ids.has(sec.sector_id)) select.value = sec.sector_id;
@@ -724,8 +853,12 @@ async function initialize() {
     }
     const pills = $('sector-pills');
     pills.replaceChildren();
-    for (const sec of sectors.filter(s => s.rank && (s.level === 'small' || !s.level)).slice(0, 5)) {
-      const button = el('button', `sector-pill${sec.sector_id === state.sectorId ? ' active' : ''}`, `#${sec.rank} ${sec.name}`);
+    const pillPool = sectorQ.trim()
+      ? filterSectorOptions(sectors.filter(s => s.level === 'small' || !s.level), sectorQ).slice(0, 8)
+      : sectors.filter(s => s.rank && (s.level === 'small' || !s.level)).slice(0, 6);
+    for (const sec of pillPool) {
+      const prefix = sec.rank ? `#${sec.rank} ` : '';
+      const button = el('button', `sector-pill${sec.sector_id === state.sectorId ? ' active' : ''}`, `${prefix}${sec.name}`);
       button.type = 'button';
       button.addEventListener('click', () => setSector(sec.sector_id));
       pills.append(button);
@@ -778,16 +911,18 @@ async function initialize() {
     $('lower-name').hidden = lowerLabel === state.lower;
     const badge = KIND_BADGES[row?.kind] || '';
     const eqText = row?.equity_eff_pr !== null && row?.equity_eff_pr !== undefined ? ` · 純個股 PR ${row.equity_eff_pr}` : '';
+    const ret1 = row ? screenerValue(row, 'return_1') : null;
+    const ret1Text = typeof ret1 === 'number' && Number.isFinite(ret1) ? ` (${formatPctChange(ret1)})` : '';
     const kindLabel = `${badge ? `${badge} · ` : ''}${formatPrText(row)}${eqText}`;
     const displayTitle = row ? `${row.symbol} ${row.name && row.name !== row.symbol ? row.name : ''}`.trim() : state.upper || '沒有符合條件的標的';
     $('active-stock-title').textContent = displayTitle;
-    $('active-stock-subtitle').textContent = row ? `收盤 ${num(row.close)} · ${kindLabel}` : '';
+    $('active-stock-subtitle').textContent = row ? `收盤 ${num(row.close)}${ret1Text} · ${kindLabel}` : '';
     if ($('sticky-stock-title')) $('sticky-stock-title').textContent = displayTitle;
     if ($('dock-stock-name')) $('dock-stock-name').textContent = displayTitle;
     const rsGain = state.rsCompare?.rs_gains?.[row?.symbol];
     const rsMeta = typeof rsGain === 'number' && Number.isFinite(rsGain) ? ` · ΔRS ${rsGain >= 0 ? '+' : ''}${num(rsGain, 1)}%` : '';
     if ($('sticky-stock-meta')) {
-      $('sticky-stock-meta').textContent = row ? `收 ${num(row.close)} · ${formatPrText(row)}${row.aligned ? ' · 多頭' : ''}${rsMeta}` : '';
+      $('sticky-stock-meta').textContent = row ? `收 ${num(row.close)}${ret1Text} · ${formatPrText(row)}${row.aligned ? ' · 多頭' : ''}${rsMeta}` : '';
     }
     $('screener-sub-title').textContent = `${state.lower} ${lowerLabel === state.lower ? '' : lowerLabel}`;
     $('active-metrics').replaceChildren();
@@ -833,6 +968,10 @@ async function initialize() {
 
       if (screenerValue(row, 'rs_new_high') === true) {
         $('active-metrics').append(el('span', 'metric-tag tag-ok', 'RS 創高'));
+      }
+      const atrPct = screenerValue(row, 'atr14_pct');
+      if (typeof atrPct === 'number' && Number.isFinite(atrPct)) {
+        $('active-metrics').append(el('span', 'metric-tag', `ATR ${num(atrPct, 1)}%`));
       }
       if (state.rsCompare?.rs_gains && Object.hasOwn(state.rsCompare.rs_gains, row.symbol)) {
         const gain = state.rsCompare.rs_gains[row.symbol];
@@ -1177,7 +1316,16 @@ async function initialize() {
 
       const sub = el('div', 'stock-item-sub');
       const eqSub = row.equity_eff_pr !== null && row.equity_eff_pr !== undefined ? ` · 純股 ${row.equity_eff_pr}` : '';
-      sub.append(el('span', null, `${row.exchange || market}${eqSub}`), el('span', 'stock-item-close', num(row.close)));
+      const vr20 = screenerValue(row, 'volume_ratio20');
+      const vrSub = typeof vr20 === 'number' && Number.isFinite(vr20) && vr20 >= 1.5 ? ` · 量 ${num(vr20, 1)}x` : '';
+      const rightSub = el('span', 'stock-item-quote-group');
+      rightSub.append(el('span', 'stock-item-close', num(row.close)));
+      const ret1 = screenerValue(row, 'return_1');
+      if (typeof ret1 === 'number' && Number.isFinite(ret1)) {
+        const chgCls = ret1 > 0 ? 'chg-up' : ret1 < 0 ? 'chg-down' : 'chg-flat';
+        rightSub.append(el('span', `stock-item-chg ${chgCls}`, formatPctChange(ret1)));
+      }
+      sub.append(el('span', null, `${row.exchange || market}${eqSub}${vrSub}`), rightSub);
       item.append(top, sub);
       item.addEventListener('click', () => {
         selectSymbol(row.symbol);
@@ -1214,6 +1362,7 @@ async function initialize() {
 
     const count = state.filters.length + (state.rsCompare ? 1 : 0) + (state.swing ? 1 : 0);
     $('filter-count').textContent = count;
+    syncFilterGroupBadges();
     $('filter-summary').textContent = count
       ? `已啟用 ${count} 個條件，符合 ${state.filtered.length.toLocaleString()} 檔。條件缺少資料時不列為符合。`
       : '尚未啟用進階條件。';
@@ -1617,6 +1766,7 @@ async function initialize() {
             : [...$('filter-fields').querySelectorAll('input')].find(c => c.dataset.key === saved.key && c.dataset.op === saved.op);
           if (control) control.value = saved.value;
         }
+        syncFilterGroupBadges({ openActive: true });
         refreshInstrumentOptions();
         renderHierarchy();
         updateSourceSummary();
@@ -1646,7 +1796,15 @@ async function initialize() {
       setSector(value);
     });
   }
-  $('clear-sector').addEventListener('click', () => setSector(''));
+  $('clear-sector').addEventListener('click', () => {
+    state.sectorQuery = '';
+    if ($('sector-search')) $('sector-search').value = '';
+    setSector('');
+  });
+  $('sector-search')?.addEventListener('input', () => {
+    state.sectorQuery = $('sector-search').value;
+    renderHierarchy();
+  });
   $('kind-filters')?.addEventListener('click', event => {
     const button = event.target.closest('[data-kind]');
     if (button) { state.kind = button.dataset.kind; state.limit = 150; updateList(); }

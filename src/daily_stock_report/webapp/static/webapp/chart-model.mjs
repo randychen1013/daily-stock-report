@@ -7,6 +7,21 @@ export function formatPrice(value) {
   return value!==0 && Math.abs(value)<.000001?value.toExponential(4):priceFormat.format(value);
 }
 
+export function formatPctChange(value, digits = 2) {
+  if (value === null || value === undefined || typeof value === 'boolean') return '—';
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '—';
+  if (Math.abs(num) < 10 ** (-digits) / 2) return `${(0).toFixed(digits)}%`;
+  return `${num > 0 ? '+' : ''}${num.toFixed(digits)}%`;
+}
+
+export function filterSectorOptions(sectors, query = '') {
+  if (!Array.isArray(sectors)) return [];
+  const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  if (!q) return sectors;
+  return sectors.filter(sec => `${sec?.name || ''} ${sec?.sector_id || ''}`.toLowerCase().includes(q));
+}
+
 export function formatVolume(value) {
   if (value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) < 0) return '—';
   const v = Number(value);
@@ -177,6 +192,18 @@ export function filterScreenerStocks(stocks, { kind = '', mode = 'strong', secto
       return false;
     }
     if (mode === 'strong' && !row.strong_match) return false;
+    if (mode === 'minervini') {
+      if (
+        row.aligned !== true ||
+        screenerValue(row, 'sma200_rising_1m') !== true ||
+        screenerValue(row, 'above_52w_low_25pct') !== true ||
+        screenerValue(row, 'within_52w_high_25pct') !== true ||
+        typeof row.eff_pr !== 'number' ||
+        row.eff_pr < 70
+      ) {
+        return false;
+      }
+    }
     if (mode === 'rs_high' && !row.rs_new_high) return false;
     if (mode === 'aligned' && !row.aligned) return false;
     if (sectorId && (!Array.isArray(row.sector_ids) || !row.sector_ids.includes(sectorId))) return false;
@@ -189,11 +216,42 @@ export function filterScreenerStocks(stocks, { kind = '', mode = 'strong', secto
   });
 }
 
+const NUMERIC_SORT_SPECS = {
+  ret1_desc: ['return_1', -1],
+  ret1_asc: ['return_1', 1],
+  ret5_desc: ['return_5', -1],
+  ret20_desc: ['return_20', -1],
+  vol_ratio_desc: ['volume_ratio20', -1],
+  turnover_desc: ['avg_turnover20', -1],
+  near_high_asc: ['pct_below_52w_high', 1],
+  mcap_desc: ['market_cap', -1],
+};
+
+export const ALLOWED_SCREENER_SORTS = [
+  'strong_pr',
+  'pr_desc',
+  ...Object.keys(NUMERIC_SORT_SPECS),
+  'rs_gain_desc',
+  'symbol_asc',
+];
+
 export function sortScreenerStocks(stocks, sortBy = 'strong_pr', rsGains = null) {
   if (!Array.isArray(stocks)) return [];
   const copy = [...stocks];
+  const numericSpec = NUMERIC_SORT_SPECS[sortBy];
   copy.sort((a, b) => {
     if (sortBy === 'symbol_asc') return String(a.symbol || '').localeCompare(String(b.symbol || ''));
+    if (numericSpec) {
+      const [field, dir] = numericSpec;
+      const av = screenerValue(a, field);
+      const bv = screenerValue(b, field);
+      const aOk = typeof av === 'number' && Number.isFinite(av);
+      const bOk = typeof bv === 'number' && Number.isFinite(bv);
+      if (aOk !== bOk) return aOk ? -1 : 1;
+      if (aOk && av !== bv) return dir * (av - bv);
+      const dPr = (b.eff_pr ?? -1) - (a.eff_pr ?? -1);
+      return dPr !== 0 ? dPr : String(a.symbol || '').localeCompare(String(b.symbol || ''));
+    }
     if (sortBy === 'rs_gain_desc' && rsGains) {
       const aGain = typeof rsGains[a.symbol] === 'number' && Number.isFinite(rsGains[a.symbol]) ? rsGains[a.symbol] : -Infinity;
       const bGain = typeof rsGains[b.symbol] === 'number' && Number.isFinite(rsGains[b.symbol]) ? rsGains[b.symbol] : -Infinity;
@@ -274,9 +332,9 @@ export function sanitizeScreenerDraft(raw) {
   const barsNum = Number(raw.bars);
   return {
     kind: pick(raw.kind, ['', 'stock', 'etf', 'fund_other', 'emerging'], ''),
-    mode: pick(raw.mode, ['all', 'strong', 'rs_high', 'aligned'], 'all'),
+    mode: pick(raw.mode, ['all', 'strong', 'minervini', 'rs_high', 'aligned'], 'all'),
     sector_id: str(raw.sector_id ?? raw.sector, 80),
-    sort_by: pick(raw.sort_by ?? raw.sort, ['strong_pr', 'pr_desc', 'rs_gain_desc', 'symbol_asc'], 'strong_pr'),
+    sort_by: pick(raw.sort_by ?? raw.sort, ALLOWED_SCREENER_SORTS, 'strong_pr'),
     pr_scope: pick(raw.pr_scope, ['', 'formal', 'sample', 'unknown'], ''),
     exchange: str(raw.exchange, 40),
     pr_min_operator: pick(raw.pr_min_operator, ['gte', 'gt'], 'gte'),

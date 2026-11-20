@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALLOWED_SCREENER_SORTS,
   adaptConfigForMarket,
   adjacentSymbols,
   alignSeries,
@@ -8,6 +9,8 @@ import {
   computeSMA,
   computeVolumeSMA,
   filterScreenerStocks,
+  filterSectorOptions,
+  formatPctChange,
   formatPrice,
   formatVolume,
   indexAt,
@@ -716,4 +719,77 @@ test('watchlists handles null close without RangeError and re-renders when snaps
     renderItems: renderItems2,
   });
   assert.deepEqual(renderedStates2, ['with-meta']);
+});
+
+test('minervini preset filters trend template rules and expanded sort modes place missing values last', () => {
+  const rows = [
+    {
+      symbol: 'PASS',
+      aligned: true,
+      eff_pr: 85,
+      indicators: {
+        sma200_rising_1m: true,
+        above_52w_low_25pct: true,
+        within_52w_high_25pct: true,
+        return_1: 3.5,
+        return_5: 8.2,
+        return_20: 15.0,
+        volume_ratio20: 2.1,
+        avg_turnover20: 5e8,
+        pct_below_52w_high: 4.5,
+        market_cap: 2e10,
+      },
+    },
+    {
+      symbol: 'LOWPR',
+      aligned: true,
+      eff_pr: 69,
+      indicators: {
+        sma200_rising_1m: true,
+        above_52w_low_25pct: true,
+        within_52w_high_25pct: true,
+        return_1: -2.4,
+        pct_below_52w_high: 1.2,
+        market_cap: 9e10,
+      },
+    },
+    {
+      symbol: 'MISSING',
+      aligned: true,
+      eff_pr: 92,
+      indicators: {
+        sma200_rising_1m: null,
+        above_52w_low_25pct: true,
+        within_52w_high_25pct: true,
+      },
+    },
+  ];
+  assert.deepEqual(filterScreenerStocks(rows, { mode: 'minervini' }).map(r => r.symbol), ['PASS']);
+  assert.deepEqual(sortScreenerStocks(rows, 'ret1_desc').map(r => r.symbol), ['PASS', 'LOWPR', 'MISSING']);
+  assert.deepEqual(sortScreenerStocks(rows, 'ret1_asc').map(r => r.symbol), ['LOWPR', 'PASS', 'MISSING']);
+  assert.deepEqual(sortScreenerStocks(rows, 'near_high_asc').map(r => r.symbol), ['LOWPR', 'PASS', 'MISSING']);
+  assert.deepEqual(sortScreenerStocks(rows, 'mcap_desc').map(r => r.symbol), ['LOWPR', 'PASS', 'MISSING']);
+  assert.deepEqual(sortScreenerStocks(rows, 'vol_ratio_desc').map(r => r.symbol), ['PASS', 'MISSING', 'LOWPR']);
+
+  for (const s of ALLOWED_SCREENER_SORTS) {
+    const clean = sanitizeScreenerDraft({ mode: 'minervini', sort_by: s });
+    assert.equal(clean.mode, 'minervini');
+    assert.equal(clean.sort_by, s);
+  }
+});
+
+test('formatPctChange and filterSectorOptions format percentages and search sectors cleanly', () => {
+  assert.equal(formatPctChange(2.345), '+2.35%');
+  assert.equal(formatPctChange(-1.4), '-1.40%');
+  assert.equal(formatPctChange(0), '0.00%');
+  assert.equal(formatPctChange(null), '—');
+  assert.equal(formatPctChange(undefined), '—');
+
+  const sectors = [
+    { sector_id: 'us_bio_oncology', name: '腫瘤與癌症療法 (Oncology & Cancer)' },
+    { sector_id: 'tw_connectors_cables', name: '連接器與線材' },
+  ];
+  assert.deepEqual(filterSectorOptions(sectors, '腫瘤').map(s => s.sector_id), ['us_bio_oncology']);
+  assert.deepEqual(filterSectorOptions(sectors, 'CABLES').map(s => s.sector_id), ['tw_connectors_cables']);
+  assert.equal(filterSectorOptions(sectors, '').length, 2);
 });
