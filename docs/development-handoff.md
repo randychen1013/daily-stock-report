@@ -1,27 +1,27 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-20T21:30+08:00`
-- **Last Agent**: `Antigravity`（依全專案無提示健檢報告一次修完所有 P0／P1／P2 建議事項，並對齊規格、文件與前後端／HTTP 冒煙測試）
-- **Branch / Latest Commit**: `main`（本機領先 `origin/main`，未推送；詳見 `git log -n 4 --oneline`）。待審重構 `chore/maintainability-refactor`（`48ac4ec`）完全未動。
-- **Completed Scope (All P0 / P1 / P2 Audit Fixes)**:
-  - **P0-1 磁碟成長止血（`daily_update.py`, `cloud_runtime.py`, `railway_sync.py`）**：成功 `published_local` 後自動執行 `prune_old_daily_sources`（依 `US-*`／`US-ETF-*`／`TW-*`／`TW-EXTRAS-*` 各留最新 2 份，保護現役指標、`metadata-source.json` 指向與非日期種子目錄）並清理超過 7 份之舊 `outputs/runs/*`；發布被擋或失敗時絕不刪除舊檔；Mac `railway_sync` 重建同步啟用相同清理。
-  - **P0-2 消除每分鐘全市場重查與雙倍掃庫＋啟用壓縮（`web_bundle.py`, `chart_source.py`, `screener_views.py`, `urls.py`, `screener.html`, `screener.mjs`, `deploy/Caddyfile*`）**：新增登入保護輕量 `/screener/version/` 與 `load_screener_shell_summary`（HTML 首頁免掃 12k 檔）、`load_screener_overview` 加 `(path, dev, ino, mtime_ns, size, market)` 快取並移除重複 `sector_nodes`、`screener.mjs` 改為每 5 分鐘＋`visibilitychange` 查版本且僅在 `source_id` 變動時重拉 `/screener/data/`、`Caddyfile*` 加 `encode zstd gzip`。
-  - **P0-3 冬令排程對齊（`cloud_runtime.py`, `daily_schedule.py`）**：Railway／每日上午排程自 `08:30` 改為全年通用 `09:30+08`（冬令美東 `20:15 EST = 09:15+08` 後 15 分鐘），Mac 同步 `SYNC_SCHEDULE_SLOTS` 改為 `10:00`/`16:00`/`18:00`/`20:30`（**提醒**：本機既有 `~/Library/LaunchAgents/local.daily-stock-report.sync.plist` 需重新產生並 `launchctl` 重載以套用 `10:00`）。
-  - **P1 缺陷與容器／同步強化**：修妥前端 3 個 Bug（`screener.mjs` `#save-new-preset` 不再永久反灰、`app.css` `#lower-pane[hidden]{display:none}`、`watchlists.mjs` 非同步競態重繪與 `close: null` 防崩潰）；`tw_verification_snapshot.py`＋`daily_sync.py` 將 TAIEX `retrieved_at` 寫入 `manifest.json` 消除 `st_mtime` 跨機 `snapshot_id` 飄移；`railway_sync.py` 改於重建成功後才寫入 `synced_from_railway_snapshot_id`、攔截 `DailyUpdateAlreadyRunning` 並嚴格解析 GraphQL `sshPublicKeyDelete`；`daily_update.py` 放寬全市場台股有界自然下市容錯（小 fixture 與大跌仍擋）；`tw_daily_batch.py`＋`daily_sync.py` 跳過連 2 日 `fugle_404` 下市股並於品質報告標註落後天數；`cloud_runtime.py` 支援探索 `TW-YYYY-MM-DD`；`scripts/cloud_entrypoint.py` 補齊 PID 1 `SIGTERM`/`SIGINT` 優雅停機與 `DEFAULT_DAILY_UPDATE_TIMEOUT=10800`；`Dockerfile` 改以 `uv==0.13.7` ＋ `uv sync --frozen --no-dev` ＋ `gunicorn==23.0.0` 鎖定依賴；`Caddyfile*` 對 `/static/*` 設 `Cache-Control: no-cache`。
-  - **P2 體驗／效能／不變量／測試／文件**：`api_common.py` `ServiceConflict` 回傳 `message`；`screener_views.py` 嚴格限制 `min_gain_pct` 長度與十進位範圍防 `Fraction` DoS；`screener.mjs` 切換空族群組合清空原 `sectorId`＋輸入 150ms debounce；`extras.py` 停止以 `first_bar` 推填美股 ETP `listed_on`；`models.py` `Market` 索引快取化（`O(1)` 且不影響 `asdict()`）；`daily_update.py` 來源未變跳過無謂重建（`unchanged_retained`＋`--force-rebuild`）；`daily_sync.py` 美股拆股過濾追蹤母體排除 OTC 雜訊；`tests/conftest.py` 預設阻斷非 loopback 外網 socket；`prepare_web_smoke.py`/`smoke_web.py` 支援 `--synthetic-bundle`/`--mode bundle`；同步更新 `docs/requirements-summary.md`、`specs/025`、`specs/026`、`docs/egm/screener-filter-catalog.md`、`docs/integrations/{cloud-deployment,daily-automation-mac}.md`。（保留 `daily_channels.py` 可選推播通道未刪，符合 `requirements-summary.md` 現行範圍。）
+- **Updated at**: `2026-11-20T22:26+08:00`
+- **Last Agent**: `Antigravity`（依使用者拍板執行路線 B 細粒度族群／ETF 重拆、路線 A 看盤 UI/UX 翻新與篩選排序補強、`return_1`/`atr14_pct`＋每日滾動市值＋台股免費股本表每日更新，重載 Mac 排程並推送上線）
+- **Branch / Latest Commit**: `main`（本機驗證完畢並推送 `origin/main` 觸發 Railway Wait-for-CI 部署；含 `c1c5a9f`、`0f36530`、`2a4afe8` 及文件提交）。待審重構 `chore/maintainability-refactor`（`48ac4ec`）完全未動。
+- **Completed Scope**:
+  - **Phase 1 細粒度族群與主題式 ETF 重拆（`c1c5a9f`：`sector_taxonomy.py`, `extras.py`, `sector_hierarchy.py`, `daily_update.py`）**：版本升至 `tw-ic-tpex-fine-v3`／`us-sic-desc-fine-v4`／`sector-navigation-v2`（並納入 `_sources_fingerprint` 自動觸發重建）。美股拆分生技 8 子域（`us_bio_oncology`／`immunology`／`gene_rna`／`metabolic`／`neurology`／`infectious`／`cdmo_diag`／`cannabis`）、銀行／券商投行／FinTech、SaaS／AI／雲端開發維運、貴金屬／關鍵礦產、手術醫材／體外生命科學儀器、油氣上游／中游煉油與零售媒體子類；台股拆分電腦系統／連接器／安防／週邊、保健食品／餐飲觀光／零售／食品、LED／光學／面板、再生醫療／原料藥／新藥、生物檢測／隱形眼鏡、系統整合；美台 ETF 改依槓桿反向／債券／高股息收益／商品加密／科技產業主題／國際新興／大盤因子分類。
+  - **Phase 2 指標＋滾動每日市值＋台股股本表每日更新＋策略綱要（`0f36530`：`technical_indicators.py`, `market_cap.py`, `us_verification_snapshot.py`, `web_bundle.py`, `tw_daily_batch.py`, `daily_sync.py`, `screener_presets.py`）**：`INDICATOR_VERSION = "daily-technical-v3"` 新增 `return_1`（當日漲跌幅）與 `atr14_pct`（ATR14 占收盤價百分比）；台股 `daily_sync` 每日 best-effort 抓取免費 `t187ap03_L`／`mopsfin_t187ap03_O` 股本表（失敗自動保留舊檔不擋行情）；台美市值採最新已知股本／還原價比例 × `as_of` 收盤價滾動更新並保留 `market_cap_shares_as_of`；`screener_presets.py` 支援 `minervini` 模式與 12 種排序。
+  - **Phase 3 看盤 UI/UX 翻新與篩選升級（`2a4afe8`：`chart-model.mjs`, `screener.html`, `screener.mjs`, `app.css`）**：深色系統一頂欄與環境條（消除白綠頂欄割裂感）、精簡單列 `.workspace-topbar`（釋放垂直空間給 K 線與清單）、左側新增 `#sector-search` 快搜、5 組折疊式 `<details class="filter-group">` 篩選器含啟用數徽章、市值／成交金額「億／千萬／百萬」快捷按鈕、一鍵 `Minervini` 模式、12 種排序、清單與標題列顯示紅漲綠跌 `return_1` 與爆量標記、`atr14_pct` 標籤。
+  - **Phase 4 文件對齊與 Mac 排程重載**：更新 `screener-filter-catalog.md`、`specs/026`、`requirements-summary.md`；已透過 `daily_schedule --kind sync` 重建並以 `launchctl` 重載 `~/Library/LaunchAgents/local.daily-stock-report.sync.plist`（晨間同步移至 `10:00`）。
 - **Live Cloud & Local Data State（本輪零觸碰實盤資料，無外部請求）**:
-  - Railway `/data/local/` 與本機 Mac `data/local/` 維持先前 TW `2026-11-19`／US `2026-11-18` 實盤快取；**切勿刪除本機或雲端快取**。
-- **Verification (After Last Edit)**:
-  - `sh scripts/check.sh`：**1,123 Python tests passed in 8.32s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（**26 JS tests passed in 178ms**）＋`uv build`，exit 0。
-  - 隔離真實 HTTP 冒煙雙模式全過：`scripts/check_web_http.sh`（`synthetic_demo` on `127.0.0.1:8767`）＋`prepare_web_smoke.py --synthetic-bundle` & `smoke_web.py --mode bundle`（`synthetic_bundle` on `127.0.0.1:8768`，實測 `/screener/version/`、`rs-compare 200`、`source_id 409`）。
-  - `git diff --check`：0 錯誤。
-  - **未驗證**：Docker 映像檔本機實建（本機未執行 `docker build`）、未推送 `origin/main` 至 CI/Railway，以及本機 Mac `launchd` `sync.plist` 尚未重載為 `10:00`。
+  - 本地 `data/local/` 維持既有實盤快取（未刪未重抓）；推送 `origin/main` 後由 Railway Wait-for-CI 部署並於下次排程（或手動觸發）依新版指紋自動重編新版細分族群／`return_1`／`atr14_pct`／每日市值 SQLite bundle，Mac 下次 `railway_sync` 將自動對齊同步。
+- **Verification (After Last Code Edit)**:
+  - `sh scripts/check.sh`：**1,128 Python tests passed in 9.90s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（**28 JS tests passed in 197.3ms**）＋`uv build`，exit 0。
+  - 隔離真實 HTTP 冒煙雙模式全過：`scripts/check_web_http.sh`（`synthetic_demo` on `127.0.0.1:8767`）與 `prepare_web_smoke.py --synthetic-bundle` + `smoke_web.py --mode bundle`（`synthetic_bundle` on `127.0.0.1:8768`）均 `"status": "passed"`。
+  - `git diff --check`：0 錯誤；Mac `launchctl print` 確認 `local.daily-stock-report.sync` 已載入（`10:00`/`16:00`/`18:00`/`20:30`）。
 - **Next / Constraints**:
-  1. 若使用者確認上線，執行 `git push origin main` 觸發 GitHub Actions 與 Railway Wait-for-CI 自動部署（部署後新容器會自動套用 `09:30` 排程、Caddy 壓縮／`no-cache`、`daily-sources/` 清理與 `SIGTERM` 優雅停機）。
-  2. 本機 Mac 建議以 `daily_schedule --kind sync` 重新產生 `~/Library/LaunchAgents/local.daily-stock-report.sync.plist` 並重載 `launchctl`，讓晨間同步從 `09:00` 移至 `10:00`。
-  3. 嚴守不可併發 Fugle/Massive 抓價 worker；待審重構 `chore/maintainability-refactor`（`48ac4ec`）未獲明確批准前不可動。
+  1. 後續中長期可另安排自動化同步台股 `tw-official-events`（除權息／減資／面額變更）、`stock-info.json` 與 `ic_pages` 週更／月更，達成全年無人值守零老化。
+  2. 嚴守不可併發 Fugle/Massive 抓價 worker；待審重構 `chore/maintainability-refactor`（`48ac4ec`）未獲明確批准前不可動。
 
 ---
 
-### Previous Snapshot (2026-11-19T23:37+08:00｜Antigravity)
+### Previous Snapshot (2026-11-20T21:30+08:00｜Antigravity)
+- Completed all P0/P1/P2 senior audit fixes (`7422fcd`, `a6d5b58`, `3d10e93`): daily-sources/runs pruning, `/screener/version/` polling & overview cache + Caddy zstd/gzip + `/static/*` no-cache, `09:30+08` winter schedule, 3 frontend bugfixes, TAIEX `retrieved_at` manifest + safe `railway_sync`, delisted `fugle_404` skipping, container `SIGTERM` + `uv.lock` Dockerfile, and 1,123 Python + 26 JS tests + dual HTTP smoke passing.
+
+### Older Snapshot (2026-11-19T23:37+08:00｜Antigravity)
 - Committed `7c36c28` on `main` (pushed to `origin/main`): full-width dark workspace (`app.css`) and sector deep-link loading hang fix (`screener.mjs`, `resolveScreenerHydrationPlan` / `hydrateInitialScreenerView`); 1,107 Python tests + 24 JS tests + HTTP demo smoke passed.

@@ -1,29 +1,29 @@
 # Website filter options
 
 - **Author:** Codex (requirements editor)
-- **Date:** 2026-11-15 (Asia/Taipei)
-- **Status:** Confirmed and implemented in the daily bundle and responsive screener (`web_bundle.py`, `technical_indicators.py`, `sector_hierarchy.py`, `screener.mjs`). Current price is completed session close; missing or insufficient history stays unknown (`None`).
+- **Date:** 2026-11-20 (Asia/Taipei)
+- **Status:** Confirmed and implemented in the daily bundle and responsive screener (`web_bundle.py`, `technical_indicators.py`, `sector_taxonomy.py`, `sector_hierarchy.py`, `chart-model.mjs`, `screener.mjs`). Current price is completed session close; missing or insufficient history stays unknown (`None`).
 
 ## Implemented filter families (`F01–F16` + Minervini + `rs_compare`)
 
 | ID | Filter | Examples of the control | Implementation status |
 | --- | --- | --- | --- |
-| F01 | Market and hierarchical sector | TW or US; major, middle, or small/fine sector | Implemented with three-level hierarchy (`sector_hierarchy.py`), multi-label membership, deduplicated parent totals, `/sectors/` ranking page, and deep links. |
+| F01 | Market and hierarchical sector | TW or US; major, middle, or small/fine sector + instant sector search | Implemented with three-level hierarchy (`sector_hierarchy.py`), fine-grained US/TW industry & thematic ETF splits (`sector_taxonomy.py`, `extras.py`), multi-label membership, deduplicated parent totals, `/sectors/` ranking page, `#sector-search`, and deep links. |
 | F02 | Relative-strength PR | `eff_pr` / `equity_eff_pr` thresholds (`>=` / `>`) and scope selector | Implemented for both mixed-asset primary PR and pure-equity reference PR while keeping formal vs. sample scopes distinct. |
 | F03 | Daily close versus each moving average | `close > SMA50`, `close > SMA150`, `close > SMA200` | Implemented as three independent three-valued (`true` / `false` / `unknown`) flags on completed session close. |
 | F04 | Independent moving-average comparisons | `SMA50 > SMA150`, `SMA50 > SMA200`, `SMA150 > SMA200` | Implemented independently with strict inequality and unknown preservation. |
-| F05 | Full moving-average alignment | `close > SMA50 > SMA150 > SMA200` | Implemented as quick preset and independent condition (separate from Trend Template conditions below). |
+| F05 | Full moving-average alignment & Minervini quick mode | `close > SMA50 > SMA150 > SMA200` and `minervini` quick mode | Implemented as quick presets (`aligned`, `minervini`) and independent conditions inside grouped filter drawers. |
 | F06 | Historical RS-line high | New 252-session stock/benchmark ratio high within the last 63 sessions | Implemented with `rs_historical_high`, latest confirmed date, and three-valued unknown preservation. |
 | F07 | Data availability | Formal PR, sample PR, unknown PR / missing indicators | Implemented via PR scope selector and explicit three-valued unknown option without coercing missing to false/zero. |
 | F08 | Price range, SMA distance, and exchange | Close min/max, `distance_sma50/150/200`, exchange/board selector | Implemented in native market currency with independent controls. |
 | F09 | Selected swing-low comparison | Benchmark lower second low while stock makes higher second low | Implemented at `/screener/lows/` with explicit `left`/`right`/`radius` bounds and `source_id` conflict checking. |
 | F10 | Today's RS-line high | Ratio touches or exceeds 252-session high today | Implemented (`rs_today_high`) separately from F06 historical 63-session event. |
-| F11 | Recent price return | `return_5`, `return_20`, `return_60` | Implemented in `technical_indicators.py` on adjusted closes over valid calendar windows. |
+| F11 | Recent price return | `return_1`, `return_5`, `return_20`, `return_60` | Implemented in `technical_indicators.py` on adjusted closes over valid calendar windows (including 1-day daily % change). |
 | F12 | Closing-price breakout | `close_breakout_20`, `close_breakout_60`, `close_breakout_252` | Implemented as three-valued breakout flags on adjusted closing prices. |
 | F13 | Volume expansion | `volume_ratio20` (today volume / prior 20-session average) | Implemented using verified non-synthetic volume bars. |
 | F14 | Liquidity | `avg_turnover20`, `turnover126` | Implemented as `close * volume` turnover estimates (explicitly labeled as estimates in UI). |
-| F15 | Market capitalization | `market_cap` range within each market | Implemented where dated share/capitalization metadata is available; absent metadata remains unknown. |
-| F16 | Additional technical signals | `sma50/150/200_slope`, `rsi14`, `macd`/`macd_signal`/`macd_histogram`, `atr14` | Implemented in `technical_indicators.py` and exposed in `screener.mjs` filter controls. |
+| F15 | Market capitalization | `market_cap` range within each market + human-unit quick chips | Implemented via daily-refreshed TW official company profiles (`t187ap03_L` / `mopsfin_t187ap03_O`) and rolling `as_of` raw/adjusted close estimates preserving `market_cap_shares_as_of`; absent metadata remains unknown. |
+| F16 | Additional technical signals & sorting | `sma50/150/200_slope`, `rsi14`, `macd`/`macd_signal`/`macd_histogram`, `atr14`, `atr14_pct`, 12 sort modes | Implemented in `technical_indicators.py` and exposed in collapsible grouped `screener.mjs` filter drawers and `#stock-sort` (`strong_pr`, `pr_desc`, `ret1_desc`, `ret1_asc`, `ret5_desc`, `ret20_desc`, `vol_ratio_desc`, `turnover_desc`, `near_high_asc`, `mcap_desc`, `rs_gain_desc`, `symbol_asc`). |
 
 These options use [verification fields](../../src/daily_stock_report/verification.py), [technical indicators](../../src/daily_stock_report/technical_indicators.py), [the SQLite bundle](../../src/daily_stock_report/web_bundle.py), [the filter model](../../src/daily_stock_report/webapp/static/webapp/chart-model.mjs), and [swing-low helpers](../../src/daily_stock_report/swings.py). Existing calculations do not by themselves certify complete upstream corporate-action coverage.
 

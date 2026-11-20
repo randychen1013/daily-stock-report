@@ -5,6 +5,29 @@
 
 ---
 
+## 2026-11-20T22:26+08:00｜Antigravity｜完成細粒度族群／ETF 重拆、前端 UI/UX 翻新、`return_1`/`ATR%`、每日滾動市值、排程重載與推送部署
+
+- **使用者原文**：「照你的建議 把這些修改全部做完 順序你決定 請遵照童子軍法則 改完後的整個專案必須更乾淨可靠 然後禁止過度工程」
+- **實作摘要（分 3 筆功能 commit ＋ 1 筆文件 commit，嚴守童子軍法則與零過度設計）**：
+  1. **細粒度族群與主題式 ETF 重拆（`c1c5a9f`）**：
+     - [sector_taxonomy.py](../src/daily_stock_report/market_data/sector_taxonomy.py)（`tw-ic-tpex-fine-v3`／`us-sic-desc-fine-v4`）：將美股 `us_biopharma`（729 檔）依現有公司描述細拆為腫瘤癌症、自體免疫發炎、基因 RNA 細胞治療、代謝 GLP-1 心血管、中樞神經、疫苗抗感染、CDMO/CRO 診斷、大麻生技 8 個子域；拆細銀行／券商投行／FinTech、SaaS／AI 數據／雲端開發維運、貴金屬／關鍵礦產、手術醫材／體外診斷、油氣上游／中游煉油與零售媒體子類（空 SIC 礦業關鍵字要求明確 SIC 防誤傷）。台股同步拆分電腦系統／連接器／安防／週邊、保健食品／餐飲觀光／零售／食品、LED／光學鏡頭／面板、再生醫療／原料藥／新藥、生物檢測／隱形眼鏡、系統整合與 AI 軟體。
+     - [extras.py](../src/daily_stock_report/market_data/extras.py)：新增 `classify_us_etf_sector` 與 `classify_tw_etf_sector`，將原本僅按交易所劃分的 5,352+ 檔美台 ETF 改依槓桿反向、債券固收、高股息選擇權收益、商品加密、科技產業主題、國際新興與大盤因子分類。
+     - [sector_hierarchy.py](../src/daily_stock_report/sector_hierarchy.py)（`sector-navigation-v2`）完整對應全部新分類並修正 `us_mining_metals` 誤入工業及 `tw_health_supplements` 誤入生技之排序問題；[daily_update.py](../src/daily_stock_report/daily_update.py) `_sources_fingerprint` 納入 `TW_TAXONOMY_VERSION`／`US_TAXONOMY_VERSION` 確保版更自動重建。
+  2. **指標、每日滾動市值、台股公司股本表每日更新與策略綱要（`0f36530`）**：
+     - [technical_indicators.py](../src/daily_stock_report/technical_indicators.py)（`daily-technical-v3`）新增 `return_1`（當日漲跌幅）與 `atr14_pct`（ATR14 占股價百分比）。
+     - [daily_sync.py](../src/daily_stock_report/market_data/daily_sync.py)＋[tw_daily_batch.py](../src/daily_stock_report/market_data/tw_daily_batch.py) 新增 `_refresh_tw_company_profiles`，每日 best-effort 更新證交所 `t187ap03_L`／櫃買 `mopsfin_t187ap03_O` 免費股本表（失敗自動沿用舊檔）；[market_cap.py](../src/daily_stock_report/market_cap.py) 與 [us_verification_snapshot.py](../src/daily_stock_report/market_data/us_verification_snapshot.py) 改為以最新已知官方股本或還原價比例滾動計算當日市值並保留 `market_cap_shares_as_of`（由 [web_bundle.py](../src/daily_stock_report/web_bundle.py) 轉送）。
+     - [screener_presets.py](../src/daily_stock_report/webapp/screener_presets.py) 擴充 `ALLOWED_MODES`（新增 `minervini`）與 `ALLOWED_SORTS`（12 種排序）。
+  3. **看盤前端 UI/UX 翻新與篩選升級（`2a4afe8`）**：
+     - [app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 與 [screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html)：統一全工作區深色終端頂欄與環境條（消除白綠頂欄割裂）、合併精簡單列 `.workspace-topbar` 釋放 K 線與清單垂直空間、新增 `#sector-search` 族群快搜、一鍵 `Minervini` 按鈕與 12 種排序選項。
+     - [chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs) 與 [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)：表格驅動 12 種排序（缺值置後）、`formatPctChange`／`filterSectorOptions` 純函式、5 組可折疊 `<details class="filter-group">` 篩選區含啟用徽章、市值／成交金額「億／千萬／百萬」快捷按鈕、清單紅漲綠跌 `return_1` 與爆量標記、`atr14_pct` 標籤。
+  4. **本機排程重載與規格同步**：同步更新 [screener-filter-catalog.md](egm/screener-filter-catalog.md)、[026 規格](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md) 與 [development-handoff.md](development-handoff.md)；重新產生並以 `launchctl` 重載本機 `local.daily-stock-report.sync.plist`（晨間移至 `10:00`）。
+- **驗證與部署紀錄（最後一筆程式碼修改後）**：
+  - `sh scripts/check.sh`：**1,128 Python tests passed in 9.90s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`＋**28 Node JS tests passed in 197.3ms**＋`uv build`，exit 0。
+  - 雙模式真實 loopback HTTP 冒煙：`synthetic_demo`（`8767`）與 `synthetic_bundle`（`8768`）皆 `"status": "passed"`。
+  - `git diff --check`：0 錯誤；提交後推送 `origin/main` 觸發 Railway Wait-for-CI 部署。
+
+---
+
 ## 2026-11-20T21:58+08:00｜Antigravity｜唯讀評估：各項建議修改對長期自動每日更新的相容性與系統長期老化邊界
 
 - **使用者原文**：「這些修改支援長期自動每日更新嗎，還是只適合用在今天或是短期的？」
