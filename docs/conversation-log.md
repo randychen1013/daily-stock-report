@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-11-20T21:45+08:00｜Antigravity｜唯讀說明：為何股本與市值原先未設計為每日更新，以及上一輪未直接改動的原因與可行改法
+
+- **使用者原文**：「请你说明没有改的原因。」
+- **原因說明與自我檢討（零程式碼／資料修改）**：
+  1. **當初專案設計與外部限制的三個原因**：
+     - **美股受限於 Massive 免費版限速（5 次/分鐘）**：每日 grouped-daily 1 次請求只有 OHLCV，沒有市值與股數；市值與股數在單檔明細 API `/v3/reference/tickers/{symbol}`（全市場重抓一輪需約 19 小時），因此設計成透過 `metadata-source.json` 沿用基準日明細並標記 `market_cap_as_of`。
+     - **台股「禁止跨日股數乘新股價」的既有規格鎖死＋漏接每日抓官方公司表**：[market_cap.py:3-6,56-99](../src/daily_stock_report/market_cap.py#L3-L6) 與 [test_market_cap.py:27-28](../tests/test_market_cap.py#L27-L28)（`test_missing_matching_close_does_not_apply_old_shares_to_latest_price`）明確規定只能用「公司基本資料 `出表日期` 當日股數 × 同日收盤價」，禁止拿舊日期股數乘最新收盤價；同時 [daily_sync.py:491-500](../src/daily_stock_report/market_data/daily_sync.py#L491-L500) 僅原樣複製 `twse-companies.json`／`tpex-companies.json`，未每日重抓證交所 `t187ap03_L` 與櫃買 `mopsfin_t187ap03_O` 兩張免費 OpenAPI，導致台股股本與市值停在基準日。
+     - **台股官方除權息／減資事件（`tw-official-events`）與母體（`stock-info.json`）**：原先由一次性種子批次建立，尚未在 `daily_sync.py` 串接每日增量抓取。
+  2. **為何上一輪 P0/P1/P2 修復未直接改動**：
+     - 健檢報告 `P1-6(b)` 雖已指出台股靜態檔案凍結問題，但上一輪修復偏重「防崩潰與觀測揭露」（跳過連續 404 下市股防爆 Fugle fallback 上限、在 `daily-sync-quality.json` 揭露落後天數），未直接把每日抓取 `t187ap03_L`／`mopsfin_t187ap03_O` 寫入 `daily_sync.py`，這點在修補範圍上較為保守。
+     - 至於市值計算邏輯（是否允許以最近已知發行股數 × 最新收盤價滾動計算每日市值），因涉及推翻既有 `test_market_cap.py` 測試與資料溯源口徑（Principle I），未經使用者拍板前不敢擅自更改。
+  3. **後續可行的務實改法（待使用者拍板後實作）**：
+     - **台股**：於 `daily_sync.py` 每日順手抓取證交所 `t187ap03_L` 與櫃買 `mopsfin_t187ap03_O`（僅 2 次免費公開請求，數秒完成），即可每日更新股本；並可依使用者決定是否放寬為「最新已知官方發行股數 × 最新收盤價」計算每日市值（保留股數基準日標記）。
+     - **美股**：不需重抓 1 萬檔 API，直接利用既有 `details-*.json` 中的 `share_class_shares_outstanding` / `weighted_shares_outstanding`（或基準日市值與拆股後價格比例）× 今日最新收盤價滾動計算每日市值，零額外 API 請求即可每天隨股價更新。
+- **異動與驗證**：嚴守不改任何程式，僅更新 `docs/conversation-log.md` 並執行 `git diff --check -- docs/conversation-log.md` 後本機提交。
+
+---
+
 ## 2026-11-20T21:42+08:00｜Antigravity｜唯讀確認：哪些資料會每日更新、股本與市值為何沒有每天更新
 
 - **使用者原文**：「我观察到并不是任何形式的资料都会每天更新，比如说股本或者是市值这些好像没有每天更新，请帮我确认，不要改任何程式码。」
