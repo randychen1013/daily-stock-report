@@ -5,6 +5,30 @@
 
 ---
 
+## 2026-11-20T20:44+08:00｜Antigravity｜全專案無提示唯讀健檢（前後端、規格、測試、部署與資料流 P0／P1／P2 務實評估）
+
+- **使用者原文**：「我不給你任何方向，請認真檢視整個專案（前後端、規格、測試、部署與資料流），從務實的資深工程師角度，指出目前真正需要修正的地方。限制：1. 只給報告，不要修改任何檔案（除了對話紀錄用的 md）、不觸碰資料或發外部請求。2. 以目前規模務實評估，禁止過度設計；本來就夠好的地方直說不用動。3. 只列有證據的具體問題，按 P0/P1/P2 排序並附檔案位置。」
+- **檢視範圍**：100% 靜態閱讀全倉 `src/`、`scripts/`、`Dockerfile`、`deploy/`、`.github/workflows/checks.yml`、`config/`、主要模板／JS／CSS、活躍規格（`specs/025`、`specs/026`、`docs/requirements-summary.md`、`docs/integrations/*`、`docs/egm/screener-filter-catalog.md`）與關鍵測試檔；零程式碼／資料修改、零外部請求。
+- **核心健檢結論（僅列有檔案行號證據之具體問題）**：
+  - **P0（線上短期必爆、實盤每日已在發生或嚴重消耗資源）**：
+    1. **`daily-sources/` 每日全量複製卻零清理，5 GB Railway Volume 約 7–10 個交易日寫滿（ENOSPC）**：`daily_sync.py:341-344,618-666` 每美股交易日新建 `US-<as_of>` 並複製全部 314 份 `day-*.json`（依 `cloud-deployment.md:8-11` 實測單日約 `519 MB`，`railway_sync.py:571-574` 在 Mac 端亦為全量 byte 複製），但 `daily_update.py:311-322,371-373` 只清 `outputs/runs/*/daily-web-bundle.sqlite3`，全倉完全沒有清理舊 `daily-sources/` 或舊 `.xlsx` 的程式碼；寫爆時會連帶拖垮同 Volume 上的 Django `web/db.sqlite3`。
+    2. **看盤頁每 60 秒無壓縮重拉整份 `/screener/data/`，且首頁開頁即雙倍重查**：`screener.mjs:1871` 每 60 秒呼叫 `refresh()`（L1510-1545）重抓整份 `/screener/data/`（美股 12,213 檔，在 `web_bundle.py:860-966` 無快取、每次執行 48,852 次 `json.loads()`＋全量 `enrich_hierarchy()` 並重複序列化 `sector_nodes`/`sectors`），且 `deploy/Caddyfile:5-15`／`Caddyfile.vps:1-9` 與 `webapp/settings/base.py:10-17` 均未開 gzip/zstd 壓縮；另 `screener_views.py:42-70` 渲染 HTML 時已先跑完一次全表 `load_screener_overview_for_web` 只取 7 個純量後丟棄，前端載入馬上又查第二次。
+    3. **冬令時間排程錯位：Railway `08:30` 早於美股 `20:15 EST`（台北 `09:15`）45 分鐘，上午美股天天漏更**：`cloud_runtime.py:16`（`08:30`）與 `daily_schedule.py:69`（Mac 同步 `09:00`）皆早於冬季 `20:15 America/New_York = 09:15+08`（`daily_sync.py:50,58-76`、`tests/test_daily_sync.py:35-38`），線上日誌已證實 `11/19 08:37` 仍停在 `11/17`、拖到 `15:30` 台股時段才補抓並遇拆股卡住 70 分鐘。
+  - **P1（實際功能壞掉、容錯／恢復失效或中期必踩雷）**：
+    4. **前端三處立即可重現功能 Bug**：(a) `screener.mjs:1493-1508` vs `1412-1429`：`mutatePreset` 禁用四顆組合按鈕後 `renderPresetSelect` 漏還原 `#save-new-preset`，存／改／刪一次後「另存新組合」永久反灰；(b) `app.css:75` vs `screener.mjs:458`：`#lower-pane{display:flex}` ID 權重壓過 HTML `hidden` 屬性（缺 `#lower-pane[hidden]{display:none}`），點「單視窗」無法隱藏下方圖表；(c) `watchlists.mjs:47-62,112-114,270` + `chart-model.mjs:5-8`：`loadSnapshotMeta()` 晚於 `reloadLists()` 回來卻未呼叫 `renderItems()` 導致整頁卡在「今日快照無資料」，且任何自選股若 `close: null` 會觸發 `formatPrice(null)` 丟 `RangeError` 中斷渲染。
+    5. **`railway_sync` 過早寫入 `synced_from_railway_snapshot_id` 造成失敗後永久誤判 `already_synced`，且 TAIEX 讀 `st_mtime` 使跨機 `snapshot_id` 飄移**：`railway_sync.py:585-594` 在 L664 `run_daily_update` 重建成功前（及 `--no-rebuild` 時）就先寫入遠端 ID，一旦重建失敗或中斷，下次執行於 L556-569 永遠短路回傳 `already_synced` 卡在舊 bundle；另 L664 未攔截 `DailyUpdateAlreadyRunning`、L328 未解析 GraphQL `errors`/`sshPublicKeyDelete` 布林結果；根源在於 `tw_verification_snapshot.py:961` 用 `path.stat().st_mtime` 當 TAIEX `retrieved_at`。
+    6. **台股快取與發布防線的中期營運地雷**：(a) `daily_update.py:175-177` 對台股任何 1 檔下市／ETF 下市零容忍（`market != 'US'` 一律 `drop_exceeded = True`）；(b) `daily_sync.py:427-436,516-557` 與 `tw_daily_batch.py:392-398` 持續凍結 `2026-11-13` `stock-info.json` 與 `2026-11-14` `tw-official-events`，新發生台股減資／除權／面額變更將出現未還原斷層，累積下市股最終也會撞破 Fugle fallback 上限；(c) `cloud_runtime.py:145-153` `_discover_seed_sources` 只 glob `TW-*-fast`，抓不到 `daily_sync.py:680` 實際建立的 `TW-YYYY-MM-DD`。
+    7. **容器生命週期與建置一致性缺口**：`scripts/cloud_entrypoint.py:310-375` 身為容器 PID 1 未註冊 `SIGTERM`/`SIGINT` handler，Railway 部署重啟會等到硬殺 `SIGKILL` 跳過 `finally:` 並可能腰斬執行中的 `daily_update`；`cloud_entrypoint.py:250` 執行 `daily_update` 為 `timeout=None`，若單次卡死將永久凍結排程執行緒；`Dockerfile:13-18` 用 `pip install .` 未對齊 `uv.lock`。
+    8. **ES Module 巢狀匯入繞過 `?v={{ asset_version }}` 快取防呆**：`screener.mjs:16-17`／`chart.mjs:1-2`／`watchlists.mjs:2`／`chart-renderer.mjs:2` 皆為無版本號相對匯入且 `deploy/Caddyfile:6-10` 未設 `Cache-Control: no-cache`，跨部署易讓瀏覽器混用舊快取 `chart-model.mjs`。
+  - **P2（可排進後續迭代之體驗、效能、規格一致性與測試防護）**：
+    9. 後端 API 錯誤訊息丟失（`webapp/api_common.py:153-154` 未輸出 `ServiceConflict` 的 `message`）；`screener_views.py:182-189` 的 `min_gain_pct` 缺長度與範圍檢查即進 `Fraction(raw_min)`（`1e-10000000` 可卡住 worker）；`screener.mjs:1450-1453` 切換未指定族群組合時未清空原 `sectorId`，且搜尋／數值輸入未 debounce（L557,1571）。
+    10. 資料／效能細節：`market_data/extras.py:495-498` 對美股 ETP 仍以 `first_bar` 推填 `listed_on` 違反規格不變量；`models.py:74-86` `Market.instrument`/`prices` 線性掃描造成每日建置 $O(N^2)$；`daily_update.py:358-370` 在週末或無新交易日時未短路仍重複建置 354 MB SQLite 與 `.xlsx`；`daily_sync.py:326` 拆股檢查未過濾 OTC／非母體代碼。
+    11. 測試與文件小落差：`tests/conftest.py` 缺預設阻斷外網 socket 護欄；`screener.mjs`（1,921L）／`watchlists.mjs`（277L）缺關鍵互動測試（致使上述 3 個前端 Bug 漏過 `check.sh`）；`docs/egm/screener-filter-catalog.md` 與 `specs/025/spec.md` 仍保留舊版「待實作」文案；`daily_update.py:394-396,444`／`daily_channels.py`／`config/daily-update.example.json:11-12` 仍留有 `line_credentials` 推播殘留。
+  - **明確不用動（現階段已夠好）**：純計算領域層（`rs.py`/`verification.py`/`swings.py`/`capital_adjustment.py`/`technical_indicators.py`/`sectors.py`/`sector_hierarchy.py`）、認證與資安邊界（`security.py`/`api_common.py`/`settings/{production,private_cloud}.py`/`acquisition_io.py`）、單容器 + Caddy + `os.replace()` 原子切換唯讀 SQLite 架構，以及現有 1,107 支 8 秒綠燈 Python 測試基線。
+- **驗證與異動範圍**：嚴守使用者限制，全程唯讀健檢零程式／規格／資料修改、零外部請求；僅更新本對話紀錄 `docs/conversation-log.md` 並執行 `git diff --check -- docs/conversation-log.md` 後本機提交（不推送 `origin/main`）。
+
+---
+
 ## 2026-11-19T23:37+08:00｜Antigravity｜修復前端兩項實測問題（桌面看盤左右白邊＋族群統計跳轉看盤卡在「載入中」）並推送部署
 
 - **使用者原文**：「前端要修 第一 下面的看盤 旁邊有白邊很難看 第二族群統計 點完族群跳到看盤後 卡住」（附 Railway 正式環境寬螢幕截圖：看盤左右有大塊淺灰白邊，且已選中「資安與網路安全 (51)」卻卡在「載入中」／「載入標的」）。
