@@ -30,7 +30,7 @@
 ## 5. 每日自動化與雲端一體化
 
 - **預設純網站模式（`delivery_mode: "web_only"`）**：每日盤後增量同步、原子切換 `daily-web-bundle.sqlite3` 並產出 `.xlsx` 即完成；Telegram／Gmail／LINE／Notion 推播退居可選通道，單一失敗不阻擋網站與其他通道。
-- **雲端免 Mac 部署與本機每日同步**：單一容器（`Dockerfile` + `Caddy` + 台北時間 `08:30`／`15:30`／`17:30` 排程）運行於 Railway（Singapore + `/data` Volume）或亞洲 VPS，作為單一外部行情抓取來源以避免免費 API 金鑰併發衝突；支援美股 EOD 開放門檻（美東 `20:15`）、非阻斷延後、美股跨日個股明細按需刷新（`metadata-overrides.json`）、雲端匯入前置檢查與歷史回退發布防線（`held_history_regression` ＋安全 `regression_summary`，區分現役缺 K 與有界美股正常下市）。本機 Mac 透過 `launchd` 定時執行 `railway_sync`（台北時間 `09:00`／`16:00`／`18:00`／`20:30`，以短效可撤銷 SSH 金鑰增量同步原始快取並離線重建驗證相同 `snapshot_id`），確保本機與 Railway 資料每日更新且完全同步，絕不覆蓋會員資料庫或憑證。
+- **雲端免 Mac 部署與本機每日同步**：單一容器（`Dockerfile` 鎖定 `uv.lock` + `Caddy` 啟用 `encode zstd gzip` 與 `/static/*` `Cache-Control: no-cache` + PID 1 `SIGTERM/SIGINT` 優雅停機 + 台北時間 `09:30`／`15:30`／`17:30` 排程，全年涵蓋美股冬／夏令 `20:15 America/New_York` EOD 門檻）運行於 Railway（Singapore + `/data` Volume）或亞洲 VPS，作為單一外部行情抓取來源以避免免費 API 金鑰併發衝突；支援輕量版本輪詢 `/screener/version/` 與 HTML 殼層快查、非阻斷延後、美股拆股按追蹤母體過濾、美股跨日個股明細按需刷新（`metadata-overrides.json`）、台股連續 `fugle_404` 下市股減量與品質落後警示、成功發布後自動清理過期 `daily-sources/`（預設留 2 份並保護現役／`metadata-source.json`／種子目錄）與 `outputs/runs/`（留最近 7 份 `.xlsx`）、來源未變時跳過無謂重建（`unchanged_retained`）、以及歷史回退發布防線（`held_history_regression` ＋安全 `regression_summary`，區分現役缺 K 與台／美股有界自然下市）。本機 Mac 透過 `launchd` 定時執行 `railway_sync`（台北時間 `10:00`／`16:00`／`18:00`／`20:30`，以短效可撤銷並驗證 GraphQL 刪除結果之 SSH 金鑰增量同步原始快取、離線重建成功後才標記已同步並清理舊快取），確保本機與 Railway 資料每日更新且完全同步，絕不覆蓋會員資料庫或憑證。
 
 ## 6. 後續長期方向（未納入目前實作）
 

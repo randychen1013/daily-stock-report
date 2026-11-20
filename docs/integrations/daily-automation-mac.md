@@ -42,13 +42,13 @@ sh scripts/run_daily_verification.sh --no-refresh --no-send
 
 ## 3. 本機 Mac 與 Railway 每日同步（推薦・避免共搶免費 API 限速）
 
-當 Railway 雲端已啟用每日 `08:30`、`15:30`、`17:30` 排程時，**切勿在 Mac 同時啟用直接抓外部 API 的排程**（會與 Railway 共搶 Fugle／Massive 免費速率並造成雙邊 `snapshot_id` 漂移）。改用內建 [`railway_sync.py`](../../src/daily_stock_report/railway_sync.py) 從 Railway 增量同步原始來源並在 Mac 離線重建相同 `snapshot_id` 之 SQLite 與 `.xlsx`（使用一次性短效 SSH 金鑰且於 `finally` 自動撤銷，絕不觸動會員 DB 與憑證）：
+當 Railway 雲端已啟用每日 `09:30`、`15:30`、`17:30` 排程時，**切勿在 Mac 同時啟用直接抓外部 API 的排程**（會與 Railway 共搶 Fugle／Massive 免費速率並造成雙邊 `snapshot_id` 漂移）。改用內建 [`railway_sync.py`](../../src/daily_stock_report/railway_sync.py) 從 Railway 增量同步原始來源並在 Mac 離線重建相同 `snapshot_id` 之 SQLite 與 `.xlsx`（使用一次性短效 SSH 金鑰且於 `finally` 自動撤銷，絕不觸動會員 DB 與憑證）：
 
 ```sh
 # 手動執行一次 Railway → Mac 同步
 .venv/bin/python -m daily_stock_report.railway_sync --project-id <project-id> --service-id <service-id> --environment-id <env-id>
 
-# 產生並啟用 Mac 每日同步排程（台北時間 09:00、16:00、18:00、20:30）
+# 產生並啟用 Mac 每日同步排程（台北時間 10:00、16:00、18:00、20:30）
 .venv/bin/python -m daily_stock_report.daily_schedule \
   --kind sync \
   --project-id <project-id> \
@@ -63,7 +63,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.daily-stock-report
 
 ## 4. macOS `launchd` 獨立抓價／本機 Web 排程（僅在未啟用雲端排程時使用獨立抓價）
 
-可使用內建排程產生器 [`daily_schedule.py`](../../src/daily_stock_report/daily_schedule.py) 產生 `0600` 權限之 LaunchAgent 設定檔（預設於 `Asia/Taipei` 時區每日 `08:30`、`15:30`、`17:30` 觸發，涵蓋美股收盤後與台股收盤後更新，且 `RunAtLoad=False`）：
+可使用內建排程產生器 [`daily_schedule.py`](../../src/daily_stock_report/daily_schedule.py) 產生 `0600` 權限之 LaunchAgent 設定檔（預設於 `Asia/Taipei` 時區每日 `09:30`、`15:30`、`17:30` 觸發，全年涵蓋美股冬／夏令收盤後與台股收盤後更新，且 `RunAtLoad=False`）：
 
 ```sh
 .venv/bin/python -m daily_stock_report.daily_schedule \

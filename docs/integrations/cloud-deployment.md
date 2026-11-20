@@ -7,7 +7,7 @@
 依本機實盤快取實測：
 - 台股基底快取（`source`＋`prices`＋`supplement`＋`events`＋`extras`）：約 `137 MB`
 - 美股原始快取（`US-<date>`＋`US-ETF`）：約 `519 MB`
-- Web Bundle SQLite（`daily-web-bundle.sqlite3`）：約 `354 MB`（已啟用 `prune_old_run_bundles: true`，每日僅保留最新 1 份歷史 `runs/*/daily-web-bundle.sqlite3` 與所有 `.xlsx`／JSON，不再讓磁碟線性膨脹）
+- Web Bundle SQLite（`daily-web-bundle.sqlite3`）：約 `354 MB`（已啟用 `prune_old_run_bundles: true` 與 `prune_old_daily_sources: true`：成功發布後僅保留最新 1 份歷史 `runs/*/daily-web-bundle.sqlite3`、最近 7 份 `runs/*/` `.xlsx` 目錄與每類最近 2 份 `daily-sources/` 目錄，並保護現役來源、`metadata-source.json` 與種子目錄，讓 5 GB Volume 穩定控制在 ~2 GB 內）
 - 整體基底資料＋系統空間：**約 1.0–1.1 GB**，建議配置 **2 GB RAM ＋ 5–10 GB 持久磁碟（Persistent Volume）**。
 
 > [!WARNING]
@@ -65,11 +65,11 @@ CLOUD_BOOTSTRAP_PASSWORD=<僅限一次性暫時強密碼；建好帳號改密後
 - `market-data-credentials/keys.json`（權限 `0600`）
 - `outputs/daily-web-bundle.sqlite3`
 
-容器啟動時會自動清理或重對齊來自本機的跨路徑設定，並於 `Asia/Taipei` 每日 `08:30`、`15:30`、`17:30` 自動以 `delivery_mode: "web_only"`（`prune_old_run_bundles: true`）增量抓價並原子切換新版 SQLite，同時提供免登入健康檢查 `/healthz/`（只回傳 `{"status": "ok"}`）。
+容器啟動時會自動清理或重對齊來自本機的跨路徑設定，並於 `Asia/Taipei` 每日 `09:30`、`15:30`、`17:30` 自動以 `delivery_mode: "web_only"`（`prune_old_run_bundles: true`、`prune_old_daily_sources: true`）增量抓價並原子切換新版 SQLite（`09:30` 全年涵蓋美股冬／夏令 `20:15 America/New_York` EOD 門檻；來源未變時自動回傳 `unchanged_retained` 跳過無謂重建），同時提供免登入健康檢查 `/healthz/`（只回傳 `{"status": "ok"}`）、`Caddy` `encode zstd gzip` ＋ `/static/*` `no-cache` 驗證與 `SIGTERM`/`SIGINT` 優雅停機。
 
 ### 搬移與日常營運注意事項
 
 1. **檔案權限與 ownership**：解壓搬移至 `/data/local/` 時須使用容器執行身分（如 `tar --no-same-owner`）並維持目錄 `0700`、檔案 `0600`、禁止 symlink；切勿遞迴改動 `/data/local/web/` 會員資料庫。開機與排程前會自動在 `.daily.lock` 下執行 `--prepare-cloud-inputs` 與只讀 `--preflight`。
 2. **US 歷史明細與跨日按需刷新**：美股每日增量更新以 `metadata-source.json` 沿用基準日 `details-*.json` 並搭配 `us-etf-metadata`，同時針對跨日發生交易所／CIK／FIGI 異動或新上市缺明細之個股自動單獨刷新 `/v3/reference/tickers/{symbol}?date={as_of}` 寫入 `US-<as_of>/metadata-overrides.json`（不削弱同日身分衝突防護）；搬移時須完整帶入既有目錄，切勿刪除原始快取。
 3. **日誌查詢、回退摘要與拆股重抓**：Railway 日誌以 **`@schema:cloud-scheduler-v1`** 篩選排程結果（若觸發 `held_history_regression` 會一併記錄安全 `regression_summary`），詳細執行狀態存於 `/data/local/outputs/daily-update-status.json`。美股若遇新增拆併股事件會重抓 314 日還原價（受 Massive 免費 12.5 秒節流影響可能超過 1 小時），更新完成前會保留既有已發布網站。
-4. **本機 Mac 與 Railway 每日同步**：Railway 為唯一排程抓取外部免費 API 的節點，本機 Mac 透過 [daily-automation-mac.md](daily-automation-mac.md) 中的 `railway_sync`＋`launchd` 排程（`09:00`／`16:00`／`18:00`／`20:30` 台北時間）增量同步原始快取並離線重建相同 `snapshot_id` 之 SQLite 與 `.xlsx`，避免雙邊共搶免費 API 速率且維持資料完全一致。
+4. **本機 Mac 與 Railway 每日同步**：Railway 為唯一排程抓取外部免費 API 的節點，本機 Mac 透過 [daily-automation-mac.md](daily-automation-mac.md) 中的 `railway_sync`＋`launchd` 排程（`10:00`／`16:00`／`18:00`／`20:30` 台北時間）增量同步原始快取並離線重建相同 `snapshot_id` 之 SQLite 與 `.xlsx`，避免雙邊共搶免費 API 速率且維持資料完全一致。

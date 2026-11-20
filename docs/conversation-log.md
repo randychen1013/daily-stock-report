@@ -5,6 +5,28 @@
 
 ---
 
+## 2026-11-20T21:30+08:00｜Antigravity｜全數修復 P0／P1／P2 健檢項目並完成規格／測試／雙模式 HTTP 冒煙驗證
+
+- **使用者原文**：「請根據你的建議把p0 p1 p2 建議事項全部修好」
+- **設計與決策重點**：
+  - 全部 11 項 P0／P1／P2 皆以務實小增量落實，嚴守不觸碰 `data/local/`、不觸碰待審重構分支 `chore/maintainability-refactor`（`48ac4ec`）、不推 `origin/main`。
+  - 第 11 項提到之 `daily_channels.py`（LINE／Notion 選用推播）因現行 [requirements-summary.md](requirements-summary.md) 仍列為可選通道且有 [test_daily_channels.py](../tests/test_daily_channels.py) 覆蓋，本輪保留未刪，僅清完所有過時規格／篩選文件文案，並在回覆中明示若確定停用可另行移除。
+- **實作摘要**：
+  - **P0-1 磁碟清理**：[daily_update.py](../src/daily_stock_report/daily_update.py) 新增 `prune_old_daily_sources`（各分類預設保留 2 份，保護現役來源、`metadata-source.json` 與非日期種子目錄）與 `keep_recent_run_dirs=7` 舊 run 目錄清理，且僅於 `published_local` 成功後觸發；[cloud_runtime.py](../src/daily_stock_report/cloud_runtime.py) 與 [railway_sync.py](../src/daily_stock_report/railway_sync.py) 同步啟用。
+  - **P0-2 輪詢／掃庫／壓縮**：[web_bundle.py](../src/daily_stock_report/web_bundle.py) 新增 `load_screener_version`、`load_screener_shell_summary` 與 `(path, dev, ino, mtime_ns, size, market)` 快取並移除重複 `sector_nodes`；[screener_views.py](../src/daily_stock_report/webapp/screener_views.py) 與 [urls.py](../src/daily_stock_report/webapp/urls.py) 新增 `/screener/version/` 且 `/screener/` HTML 改走輕量殼層查詢；[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 改為 5 分鐘＋`visibilitychange` 輕量檢查，僅於 `source_id` 變更時重拉 `/screener/data/`；[Caddyfile](../deploy/Caddyfile) 與 [Caddyfile.vps](../deploy/Caddyfile.vps) 加上 `encode zstd gzip`。
+  - **P0-3 冬令排程**：[cloud_runtime.py](../src/daily_stock_report/cloud_runtime.py) `DEFAULT_TAIPEI_SLOTS` 與 [daily_schedule.py](../src/daily_stock_report/daily_schedule.py) 晨間排程移至 `09:30+08`，Mac 同步 `SYNC_SCHEDULE_SLOTS` 移至 `10:00`/`16:00`/`18:00`/`20:30`。
+  - **P1-4 前端 3 Bug＋P2-9 互動**：[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 抽出 `presetButtonDisabledState`（修復 `#save-new-preset` 永久反灰）、`resolveAppliedSectorId`（切換空族群組合清空原 `sectorId`）與 `createDebounced`（搜尋／數值輸入 150ms debounce）；[app.css](../src/daily_stock_report/webapp/static/webapp/app.css) 補 `#lower-pane[hidden]{display:none}`；[watchlists.mjs](../src/daily_stock_report/webapp/static/webapp/watchlists.mjs) 抽出 `formatWatchlistItemQuote`（`close: null` 安全顯示 `—`）與 `hydrateWatchlistPage`（metadata 較慢回來時強制重繪）。
+  - **P1-5 同步安全與 TAIEX `retrieved_at`**：[daily_sync.py](../src/daily_stock_report/market_data/daily_sync.py) 將 TAIEX `retrieved_at` 寫入 `manifest.json`，[tw_verification_snapshot.py](../src/daily_stock_report/market_data/tw_verification_snapshot.py) 優先讀取 `manifest.json`（不因 `tar` 改 `st_mtime` 而飄移 `snapshot_id`）；[railway_sync.py](../src/daily_stock_report/railway_sync.py) 嚴格驗證 GraphQL `sshPublicKeyDelete`、改於重建成功後才標記 `synced_from_railway_snapshot_id` 並攔截 `DailyUpdateAlreadyRunning`。
+  - **P1-6 台股防線與快取**：[daily_update.py](../src/daily_stock_report/daily_update.py) 給予全市場台股（`>=50` 檔）有界自然下市容錯（小 fixture／大跌／現役缺 K 維持阻擋）；[daily_sync.py](../src/daily_stock_report/market_data/daily_sync.py)＋[tw_daily_batch.py](../src/daily_stock_report/market_data/tw_daily_batch.py) 跳過連續 2 日 `fugle_404` 下市股並在 `daily-sync-quality.json` 與 [verification_runner.py](../src/daily_stock_report/verification_runner.py) 揭露事件／母體落後天數；[cloud_runtime.py](../src/daily_stock_report/cloud_runtime.py) 同時探索 `TW-YYYY-MM-DD` 與 `TW-*-fast`。
+  - **P1-7 容器與建置＋P1-8 ES Module 快取**：[cloud_entrypoint.py](../scripts/cloud_entrypoint.py) 註冊 `SIGTERM`/`SIGINT` 優雅停機、追蹤子程序並設 `DEFAULT_DAILY_UPDATE_TIMEOUT=10800`（可由 `CLOUD_DAILY_UPDATE_TIMEOUT_SECONDS` 覆寫）；[Dockerfile](../Dockerfile) 改以 `uv==0.13.7` ＋ `uv sync --frozen --no-dev --no-editable --no-python-downloads` ＋ `gunicorn==23.0.0` 鎖定依賴；[Caddyfile](../deploy/Caddyfile)／[Caddyfile.vps](../deploy/Caddyfile.vps) 對 `/static/*` 設 `header Cache-Control "no-cache"`。
+  - **P2-9／P2-10／P2-11**：[api_common.py](../src/daily_stock_report/webapp/api_common.py) `ServiceConflict` 回傳 `message`；[screener_views.py](../src/daily_stock_report/webapp/screener_views.py) 嚴格限制 `min_gain_pct` 長度與十進位上下界防 `Fraction` DoS；[extras.py](../src/daily_stock_report/market_data/extras.py) 移除美股 ETP `first_bar` 推填 `listed_on`；[models.py](../src/daily_stock_report/models.py) `Market` 非 dataclass-field 索引快取化（維持 `asdict()` 零變動）；[daily_update.py](../src/daily_stock_report/daily_update.py) 支援來源未變短路 `unchanged_retained`＋`--force-rebuild`；[daily_sync.py](../src/daily_stock_report/market_data/daily_sync.py) 拆股檢查依追蹤母體過濾 OTC；[conftest.py](../tests/conftest.py) 預設阻斷非 loopback 外網 socket；[prepare_web_smoke.py](../scripts/prepare_web_smoke.py)／[smoke_web.py](../scripts/smoke_web.py) 支援合成 SQLite bundle 冒煙；全面更新活躍規格與文件。
+- **驗證紀錄**：
+  - `sh scripts/check.sh`：**1,123 Python tests passed in 8.32s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`＋`scripts/check_frontend.sh`（**26 Node tests passed**）＋`uv build`，exit 0。
+  - 雙模式真實 loopback HTTP 冒煙：`synthetic_demo`（port `8767`）與 `synthetic_bundle`（port `8768`）均 `"status": "passed"`。
+  - `git diff --check`：0 錯誤；於本機 `main` 分 3 筆語意清晰 commit 提交（未推送 `origin/main`）。
+
+---
+
 ## 2026-11-20T20:44+08:00｜Antigravity｜全專案無提示唯讀健檢（前後端、規格、測試、部署與資料流 P0／P1／P2 務實評估）
 
 - **使用者原文**：「我不給你任何方向，請認真檢視整個專案（前後端、規格、測試、部署與資料流），從務實的資深工程師角度，指出目前真正需要修正的地方。限制：1. 只給報告，不要修改任何檔案（除了對話紀錄用的 md）、不觸碰資料或發外部請求。2. 以目前規模務實評估，禁止過度設計；本來就夠好的地方直說不用動。3. 只列有證據的具體問題，按 P0/P1/P2 排序並附檔案位置。」
