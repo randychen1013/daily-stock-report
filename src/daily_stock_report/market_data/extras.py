@@ -446,7 +446,6 @@ def load_us_etf_extras(
     if not sessions:
         return []
     session_isos = {d: d.isoformat() for d in sessions}
-    first_session = sessions[0]
     meta_dirs = _candidate_us_metadata_dirs(Path(us_dir), extra_metadata_dirs)
     overrides = load_us_filter_overrides(*meta_dirs)
     etp_records: dict[str, dict] = {}
@@ -492,10 +491,7 @@ def load_us_etf_extras(
                 closes[day] = Fraction(str(bar[3]))
         if not closes:
             continue
-        first_bar = min(closes)
         listed_on = _cached_us_list_date(meta_dirs, sym)
-        if listed_on is None and first_bar > first_session:
-            listed_on = first_bar
         row = etp_records[sym]
         asset_type = str(row.get("type") or "ETF").strip().upper()
         kind = YUANTA_US_ASSET_KIND_MAP[asset_type]

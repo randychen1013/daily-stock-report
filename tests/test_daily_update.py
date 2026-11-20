@@ -366,3 +366,128 @@ def test_prune_old_run_bundles_removes_superseded_sqlite_while_keeping_reports(t
     with sqlite3.connect(tmp_path / 'outputs' / 'daily-web-bundle.sqlite3') as conn:
         snap = conn.execute("SELECT value FROM meta WHERE key = 'snapshot_id'").fetchone()[0]
     assert snap == 'snap-2'
+
+
+def test_prune_old_daily_sources_protects_active_metadata_and_seeds(tmp_path):
+    from daily_stock_report.daily_update import prune_old_daily_sources
+
+    sync_root = tmp_path / 'daily-sources'
+    sync_root.mkdir(mode=0o700)
+    # Create 4 dated US dirs, 3 US-ETF dirs, 4 TW dirs (mix of -fast and plain), 3 TW-EXTRAS, plus a non-dated seed dir
+    for name in (
+        'US-2026-11-16', 'US-2026-11-17', 'US-2026-11-18', 'US-2026-11-19',
+        'US-ETF-2026-11-17', 'US-ETF-2026-11-18', 'US-ETF-2026-11-19',
+        'TW-2026-11-16-fast', 'TW-2026-11-17', 'TW-2026-11-18', 'TW-2026-11-19',
+        'TW-EXTRAS-2026-11-17', 'TW-EXTRAS-2026-11-18', 'TW-EXTRAS-2026-11-19',
+        'us-verification-20261112-v1',
+    ):
+        (sync_root / name).mkdir(mode=0o700)
+    (sync_root / 'TW-2026-11-17' / 'source').mkdir(mode=0o700)
+    # Kept US-2026-11-19 points metadata-source.json at US-2026-11-16 -> must protect US-2026-11-16!
+    save_private_json(
+        sync_root / 'US-2026-11-19' / 'metadata-source.json',
+        {'schema': 'us-prior-metadata-source-v1', 'directory': str(sync_root / 'US-2026-11-16'), 'as_of': '2026-11-16'},
+    )
+    active_sources = {
+        'tw_source_dir': str(sync_root / 'TW-2026-11-17' / 'source'),
+        'us_dir': str(sync_root / 'US-2026-11-19'),
+        'us_etf_dir': str(sync_root / 'US-ETF-2026-11-19'),
+    }
+    removed = prune_old_daily_sources(sync_root, active_sources=active_sources, keep=2)
+    assert removed == ['TW-2026-11-16-fast', 'TW-EXTRAS-2026-11-17', 'US-2026-11-17', 'US-ETF-2026-11-17']
+    assert (sync_root / 'US-2026-11-16').is_dir()  # Protected by metadata-source.json
+    assert (sync_root / 'TW-2026-11-17').is_dir()  # Protected by active tw_source_dir parent
+    assert (sync_root / 'us-verification-20261112-v1').is_dir()  # Non-dated seed untouched
+    assert (sync_root / 'US-2026-11-18').is_dir() and (sync_root / 'US-2026-11-19').is_dir()
+
+
+def test_prune_run_dirs_beyond_keep_and_skip_pruning_when_publication_held(tmp_path):
+    sync_root = tmp_path / 'daily-sources'
+    sync_root.mkdir(mode=0o700)
+    for d in ('US-2026-11-16', 'US-2026-11-17', 'US-2026-11-18'):
+        (sync_root / d).mkdir(mode=0o700)
+
+    def make_builder(identity, tw, us):
+        def _build(*, output_dir, **kwargs):
+            out = Path(output_dir)
+            out.mkdir(parents=True, exist_ok=True, mode=0o700)
+            wb = bundle(out / 'daily-web-bundle.sqlite3', identity=identity, tw=tw, us=us)
+            (out / 'report.xlsx').write_bytes(b'xlsx')
+            return {'snapshot_id': identity, 'markets': {'TW': {'as_of': tw}, 'US': {'as_of': us}}, 'web_bundle_path': str(wb)}
+        return _build
+
+    cfg = {
+        'schema': 'daily-update-v1',
+        'delivery_mode': 'web_only',
+        'prune_old_run_bundles': True,
+        'keep_recent_run_dirs': 2,
+        'prune_old_daily_sources': 2,
+        'state_dir': str(tmp_path / 'state'),
+        'sync_root': str(sync_root),
+        'output_root': str(tmp_path / 'outputs'),
+        'sources': {'tw_source_dir': 'tw-source', 'tw_prices_dir': 'tw-prices', 'us_dir': str(sync_root / 'US-2026-11-18')},
+    }
+    # Publish 3 times -> keeps only 2 run dirs and prunes oldest US-2026-11-16
+    for i in range(1, 4):
+        res = run_daily_update(
+            cfg, now=datetime(2026, 11, 18, 8, i, tzinfo=timezone.utc),
+            refresh=False, builder=make_builder(f'snap-{i}', '2026-11-18', '2026-11-18'),
+        )
+        assert res['status'] == 'complete'
+    assert len(list((tmp_path / 'outputs' / 'runs').iterdir())) == 2
+    assert not (sync_root / 'US-2026-11-16').exists()
+
+    # Now add an old dir and run a held (older data) update -> must NOT prune!
+    (sync_root / 'US-2026-11-15').mkdir(mode=0o700)
+    held = run_daily_update(
+        cfg, now=datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc),
+        refresh=False, builder=make_builder('snap-old', '2026-11-17', '2026-11-17'),
+    )
+    assert held['website']['status'] == 'held_older_data'
+    assert (sync_root / 'US-2026-11-15').is_dir()
+
+
+def test_unchanged_sources_short_circuit_redundant_rebuild_in_web_only_mode(tmp_path):
+    tw_src = tmp_path / 'tw-src'
+    us_dir = tmp_path / 'us-dir'
+    tw_src.mkdir(mode=0o700)
+    us_dir.mkdir(mode=0o700)
+    save_private_json(tw_src / 'plan.json', {'as_of': '2026-11-19'})
+    save_private_json(us_dir / 'identity.json', {'as_of': '2026-11-18'})
+    sources = {'tw_source_dir': str(tw_src), 'tw_prices_dir': str(tw_src), 'us_dir': str(us_dir)}
+    cfg = {
+        'schema': 'daily-update-v1',
+        'delivery_mode': 'web_only',
+        'state_dir': str(tmp_path / 'state'),
+        'output_root': str(tmp_path / 'outputs'),
+        'sources': sources,
+    }
+    build_calls = []
+
+    def build(**kwargs):
+        build_calls.append(kwargs)
+        out = Path(kwargs['output_dir'])
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
+        wb = bundle(out / 'daily-web-bundle.sqlite3', identity='snap-unchanged', tw='2026-11-19', us='2026-11-18')
+        return {'snapshot_id': 'snap-unchanged', 'web_bundle_path': str(wb),
+                'markets': {'TW': {'as_of': '2026-11-19'}, 'US': {'as_of': '2026-11-18'}}}
+
+    first = run_daily_update(cfg, refresh=True, syncer=lambda *_, **__: dict(sources), builder=build,
+                             now=datetime(2026, 11, 20, 1, 30, tzinfo=timezone.utc))
+    assert first['status'] == 'complete' and first['website']['status'] == 'published_local'
+    assert len(build_calls) == 1
+
+    # Second slot with identical sources skips heavy builder cleanly.
+    second = run_daily_update(cfg, refresh=True, syncer=lambda *_, **__: dict(sources),
+                              builder=lambda **_: pytest.fail('must short-circuit unchanged build'),
+                              now=datetime(2026, 11, 20, 7, 30, tzinfo=timezone.utc))
+    assert second['status'] == 'complete'
+    assert second['website']['status'] == 'unchanged_retained'
+    assert second['snapshot_id'] == 'snap-unchanged'
+    assert second['markets'] == {'TW': {'as_of': '2026-11-19'}, 'US': {'as_of': '2026-11-18'}}
+
+    # Explicit force_rebuild=True bypasses short-circuit.
+    third = run_daily_update(cfg, refresh=True, force_rebuild=True, syncer=lambda *_, **__: dict(sources),
+                             builder=build, now=datetime(2026, 11, 20, 9, 30, tzinfo=timezone.utc))
+    assert third['status'] == 'complete' and third['website']['status'] == 'published_local'
+    assert len(build_calls) == 2

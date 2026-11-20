@@ -85,7 +85,7 @@ def test_startup_only_prepares_and_checks_then_slot_runs_update(scheduler, monke
     assert flags == ['--prepare-cloud-inputs', '--preflight', '--prepare-cloud-inputs', '--preflight',
                      '/data/local/daily-update.json']
     assert all(timeout == 90 for _, timeout in commands[:-1])
-    assert commands[-1][1] is None
+    assert commands[-1][1] == float(scheduler.DEFAULT_DAILY_UPDATE_TIMEOUT)
     records = events(capsys)
     assert all(record['schema'] == 'cloud-scheduler-v1' for record in records)
     waiting = [record for record in records if record['event'] == 'waiting']
@@ -404,3 +404,59 @@ def test_update_projection_projects_safe_regression_summary_and_strips_unsafe_va
         'US': {'truncated_count': 3, 'dropped_count': 0, 'missing_benchmarks': [], 'sample_symbols': ['EP', 'GM', 'ITGR']}
     }
     assert '/secret/path' not in json.dumps(finished)
+
+
+def test_update_accepts_unchanged_retained_and_env_timeout_override(scheduler, monkeypatch, capsys):
+    assert scheduler._daily_update_timeout({'CLOUD_DAILY_UPDATE_TIMEOUT_SECONDS': '7200'}) == 7200.0
+    assert scheduler._daily_update_timeout({'CLOUD_DAILY_UPDATE_TIMEOUT_SECONDS': 'invalid'}) == float(scheduler.DEFAULT_DAILY_UPDATE_TIMEOUT)
+    unchanged = update('complete', website={'status': 'unchanged_retained'})
+    harness(monkeypatch, scheduler, [preparation(), preflight(), preparation(), preflight(), unchanged])
+    finished = [record for record in events(capsys) if record['event'] == 'finished'][0]
+    assert finished['status'] == 'complete'
+    assert finished['website_status'] == 'unchanged_retained'
+
+
+def test_entrypoint_registers_sigterm_handler_for_graceful_shutdown(scheduler, monkeypatch):
+    import signal
+
+    monkeypatch.setenv('CLOUD_DISABLE_SCHEDULER', '1')
+    monkeypatch.setattr(scheduler, 'ensure_cloud_layout', lambda *_: {'local_root': '/data/local'})
+    monkeypatch.setattr(scheduler, 'sync_cloud_daily_config', lambda *_: Path('/data/local/daily-update.json'))
+    monkeypatch.setattr(scheduler, 'resolve_cloud_runtime_env', lambda *_: {})
+    monkeypatch.setattr(scheduler, '_wait_for_gunicorn', lambda *_: None)
+    monkeypatch.setattr(scheduler.subprocess, 'run', lambda *_, **__: None)
+
+    registered = {}
+
+    def fake_signal(sig, handler):
+        registered[sig] = handler
+
+    monkeypatch.setattr(scheduler.signal, 'signal', fake_signal)
+
+    terminated = []
+
+    class FakeProc:
+        def __init__(self, name):
+            self.name = name
+            self._rc = None
+
+        def poll(self):
+            if self.name == 'gunicorn' and signal.SIGTERM in registered and self._rc is None:
+                # Trigger SIGTERM on first poll to exercise clean graceful shutdown path.
+                registered[signal.SIGTERM](signal.SIGTERM, None)
+            return self._rc
+
+        def terminate(self):
+            terminated.append(self.name)
+            self._rc = 0
+
+        def wait(self, timeout=None):
+            return 0
+
+        def kill(self):
+            self._rc = -9
+
+    monkeypatch.setattr(scheduler.subprocess, 'Popen', lambda cmd, **kwargs: FakeProc(cmd[0]))
+    assert scheduler.main() == 0
+    assert signal.SIGTERM in registered and signal.SIGINT in registered
+    assert terminated == ['caddy', 'gunicorn']

@@ -5,17 +5,23 @@ FROM python:3.14-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     TZ=Asia/Taipei \
-    CLOUD_DATA_DIR=/data
+    CLOUD_DATA_DIR=/data \
+    UV_NO_CACHE=1 \
+    UV_PYTHON_PREFERENCE=only-system \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
 
 COPY --from=caddy-bin /usr/bin/caddy /usr/bin/caddy
-COPY pyproject.toml README.md ./
+COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY scripts ./scripts
 COPY deploy ./deploy
 
-RUN pip install --no-cache-dir . "gunicorn>=23,<24"
+RUN pip install --no-cache-dir "uv==0.13.7" \
+    && uv sync --frozen --no-dev --no-editable --no-python-downloads \
+    && uv pip install --python /opt/venv/bin/python --no-cache "gunicorn==23.0.0"
 
 EXPOSE 8080
 

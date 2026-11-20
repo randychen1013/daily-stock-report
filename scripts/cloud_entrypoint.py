@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import signal
 import socket
 import subprocess
 import sys
@@ -26,6 +27,9 @@ from daily_stock_report.market_data.acquisition_io import strict_json
 
 MAX_COMMAND_OUTPUT = 256 * 1024
 READINESS_TIMEOUT = 90
+DEFAULT_DAILY_UPDATE_TIMEOUT = 10800
+_ACTIVE_PROCESSES_LOCK = threading.Lock()
+_ACTIVE_PROCESSES: set[subprocess.Popen] = set()
 SAFE_ISSUE_CODES = INPUT_ISSUE_CODES | {"invalid_result"}
 SAFE_ERROR_CODES = frozenset({
     "preparation_failed", "acquisition_failed", "build_failed", "website_failed",
@@ -33,9 +37,43 @@ SAFE_ERROR_CODES = frozenset({
 })
 SAFE_STAGES = frozenset({"preparation", "acquisition", "build", "website", "notifications", "finished"})
 SAFE_WEBSITE_STATUSES = frozenset({
-    "published_local", "previous_result_retained", "held_older_data", "held_incomplete",
-    "held_history_regression",
+    "published_local", "unchanged_retained", "previous_result_retained", "held_older_data",
+    "held_incomplete", "held_history_regression",
 })
+
+
+def _daily_update_timeout(env) -> float:
+    raw = (env or {}).get("CLOUD_DAILY_UPDATE_TIMEOUT_SECONDS", "").strip()
+    if raw:
+        try:
+            value = float(raw)
+            if 60.0 <= value <= 86400.0:
+                return value
+        except ValueError:
+            pass
+    return float(DEFAULT_DAILY_UPDATE_TIMEOUT)
+
+
+def _terminate_active_daily_commands(grace_seconds: float = 5.0) -> None:
+    with _ACTIVE_PROCESSES_LOCK:
+        procs = list(_ACTIVE_PROCESSES)
+    for proc in procs:
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+    deadline = time.monotonic() + grace_seconds
+    for proc in procs:
+        if proc.poll() is None:
+            remaining = max(0.0, deadline - time.monotonic())
+            try:
+                proc.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
 
 
 class SchedulerCommandError(Exception):
@@ -54,6 +92,8 @@ def _scheduler_event(event: str, trigger: str, **fields) -> None:
 def _capture_daily_command(command, env, *, timeout):
     """Capture bounded stdout, discard stderr, and reap an interrupted child."""
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    with _ACTIVE_PROCESSES_LOCK:
+        _ACTIVE_PROCESSES.add(process)
     output = bytearray()
     deadline = None if timeout is None else time.monotonic() + timeout
     try:
@@ -82,6 +122,8 @@ def _capture_daily_command(command, env, *, timeout):
             raise SchedulerCommandError("invalid_result") from None
         return subprocess.CompletedProcess(command, code, stdout, "")
     finally:
+        with _ACTIVE_PROCESSES_LOCK:
+            _ACTIVE_PROCESSES.discard(process)
         if process.poll() is None:
             process.kill()
             process.wait()
@@ -213,7 +255,7 @@ def _update_summary(completed):
     if dates:
         summary["market_dates"] = dates
     if status == "complete" and (summary.get("stage") != "finished"
-                                 or summary.get("website_status") != "published_local"
+                                 or summary.get("website_status") not in ("published_local", "unchanged_retained")
                                  or set(dates) != {"TW", "US"}):
         raise SchedulerCommandError("invalid_result")
     return summary
@@ -247,7 +289,8 @@ def _scheduler_cycle(python_exe, layout, env, *, trigger, run_update):
         if run_update:
             phase = "update"
             _scheduler_event("starting", trigger)
-            summary = _update_summary(_capture_daily_command(command, env, timeout=None))
+            update_timeout = _daily_update_timeout(env)
+            summary = _update_summary(_capture_daily_command(command, env, timeout=update_timeout))
             _scheduler_event("skipped" if summary["status"] == "skipped" else "finished", trigger, **summary)
     except Exception as error:
         reason = "configuration_unavailable" if phase == "configuration" else "command_failed"
@@ -326,13 +369,26 @@ def main() -> int:
     _bootstrap_owner_user(python_exe, env)
 
     stop_event = threading.Event()
+    shutdown_requested = {"flag": False}
+
+    def _handle_shutdown(_signum, _frame):
+        shutdown_requested["flag"] = True
+        stop_event.set()
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, _handle_shutdown)
+        except ValueError:
+            pass  # Not running in the main thread (e.g. unit tests).
+
+    scheduler_thread = None
     if os.environ.get("CLOUD_DISABLE_SCHEDULER", "") != "1":
-        t = threading.Thread(
+        scheduler_thread = threading.Thread(
             target=_scheduler_loop,
             args=(python_exe, layout, env, stop_event),
             daemon=True,
         )
-        t.start()
+        scheduler_thread.start()
     else:
         _scheduler_event("disabled", "startup")
 
@@ -357,12 +413,13 @@ def main() -> int:
     caddy_proc = subprocess.Popen(["caddy", "run", "--config", caddyfile], env=env)
 
     try:
-        while True:
+        while not stop_event.is_set():
             if gunicorn_proc.poll() is not None:
                 return gunicorn_proc.returncode or 1
             if caddy_proc.poll() is not None:
                 return caddy_proc.returncode or 1
-            time.sleep(2)
+            stop_event.wait(0.5)
+        return 0 if shutdown_requested["flag"] else 1
     finally:
         stop_event.set()
         for proc in (caddy_proc, gunicorn_proc):
@@ -372,6 +429,9 @@ def main() -> int:
                     proc.wait(timeout=10)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+        _terminate_active_daily_commands(grace_seconds=5.0)
+        if scheduler_thread is not None and scheduler_thread.is_alive():
+            scheduler_thread.join(timeout=5.0)
 
 
 if __name__ == "__main__":

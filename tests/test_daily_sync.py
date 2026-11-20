@@ -563,3 +563,58 @@ def test_us_refresh_refreshes_conflicting_and_missing_metadata_overrides_and_car
     snap2 = load_us_verification_snapshot(day2_dir)
     assert snap2["snapshot"].markets[0].history("GM") == 2
     assert snap2["snapshot"].markets[0].history("EP") == 2
+
+
+def test_us_split_check_ignores_out_of_universe_otc_splits_when_manifest_present(tmp_path, monkeypatch):
+    from daily_stock_report.market_data.daily_sync import _prior_days_cover_splits
+
+    prev = tmp_path / "US-prev"
+    prev.mkdir(mode=0o700)
+    save_private_json(prev / "day-2026-11-12.json", {"retrieved_at": "2026-11-12T22:00:00+00:00"})
+    sessions = [date(2026, 11, 12)]
+
+    # Split for an OTC symbol outside tracked universe -> prior days remain reusable!
+    otc_split = {"status": "OK", "results": [{"ticker": "OTCPENNY", "execution_date": "2026-11-13"}]}
+    covered, total, matched = _prior_days_cover_splits(prev, sessions, otc_split, universe_symbols={"AAPL", "QQQ"})
+    assert covered is True and total == 1 and matched == 0
+
+    # Split for an in-universe symbol -> forces reacquisition!
+    in_univ_split = {"status": "OK", "results": [{"ticker": "AAPL", "execution_date": "2026-11-13"}]}
+    covered2, total2, matched2 = _prior_days_cover_splits(prev, sessions, in_univ_split, universe_symbols={"AAPL", "QQQ"})
+    assert covered2 is False and total2 == 1 and matched2 == 1
+
+
+def test_tw_daily_quality_records_staleness_lag_and_manifest_retrieved_at(tmp_path, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from daily_stock_report.market_data.tw_verification_fetch import requests_for
+
+    old = {
+        'schema': 'tw-source-candidate-plan-v1', 'as_of': '2026-11-13',
+        'universe_evidence_as_of': '2026-10-01',
+        'capital_actions_evidence_as_of': '2026-10-20',
+        'calendar': ['2025-07-01', '2026-11-13'], 'benchmark': 'IX0001',
+        'universe': [{'symbol': '2330', 'listed_on': '1962-02-09', 'name': 'fixture'}],
+        'full_market_verified': False,
+    }
+    old['plan_sha256'] = hashlib.sha256(json.dumps(old, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+    source = tmp_path / 'source'; prices = tmp_path / 'prices'
+    source.mkdir(mode=0o700); prices.mkdir(mode=0o700)
+    save_private_json(source / 'plan.json', old)
+    monkeypatch.setattr('daily_stock_report.market_data.daily_sync.collect_tw', lambda *a, **k: None)
+
+    def transport(url, headers):
+        q = parse_qs(urlsplit(url).query)
+        rows = [{'date': d, 'close': 100} for d in ['2025-07-01', '2026-11-13', '2026-11-16'] if q['from'][0] <= d <= q['to'][0]]
+        return json.dumps({'symbol': 'IX0001', 'data': rows}).encode()
+
+    dest = tmp_path / 'TW-2026-11-16'
+    updated = refresh_tw_source(
+        {'tw_source_dir': str(source), 'tw_prices_dir': str(prices)},
+        dest, date(2026, 11, 16), 'fkey',
+        transport=transport, sleep=lambda _: None, clock=lambda: 1794900000.0,
+    )
+    manifest = json.loads((Path(updated['tw_source_dir']) / 'manifest.json').read_text())
+    assert manifest['records'] and all('retrieved_at' in rec for rec in manifest['records'])
+    quality = json.loads((dest / 'daily-sync-quality.json').read_text())
+    assert quality['stale_capital_actions'] is True and quality['capital_actions_lag_days'] == 27
+    assert quality['stale_universe'] is True and quality['universe_lag_days'] == 46

@@ -955,10 +955,21 @@ def _load_taiex_from_source(source_dir: Path, manifest: Mapping) -> list[tuple[s
             continue
         raw = load_private(path)
         sha = hashlib.sha256(raw).hexdigest()
-        expected = record_by_name.get(name, {}).get("sha256")
+        rec = record_by_name.get(name, {})
+        expected = rec.get("sha256")
         if expected and sha != expected:
             raise ValueError(f"TAIEX sha256 mismatch for {name}")
-        retrieved_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+        manifest_retrieved = rec.get("retrieved_at")
+        retrieved_at = None
+        if isinstance(manifest_retrieved, str) and manifest_retrieved:
+            try:
+                parsed_ts = datetime.fromisoformat(manifest_retrieved)
+                if parsed_ts.utcoffset() is not None:
+                    retrieved_at = parsed_ts.astimezone(timezone.utc).isoformat()
+            except ValueError:
+                retrieved_at = None
+        if retrieved_at is None:
+            retrieved_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
         loaded.append((name, strict_json(raw), {"sha256": sha, "retrieved_at": retrieved_at}))
     return loaded
 

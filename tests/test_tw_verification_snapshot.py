@@ -483,3 +483,23 @@ def test_tpex_spendi_history_records_official_halts_and_exposes_halt_missing_not
     notes4174 = "；".join(result["metadata"]["TW"]["4174"]["notes"])
     assert "官方暫停交易缺日" in notes4174
     assert "缺少報價" not in notes4174
+
+
+def test_taiex_loader_prefers_manifest_retrieved_at_over_filesystem_mtime(tmp_path):
+    import os
+    from daily_stock_report.market_data.tw_verification_snapshot import _load_taiex_from_source
+
+    src = tmp_path / "tw-source"
+    src.mkdir(mode=0o700)
+    taiex_path = src / "taiex-first.json"
+    save_private_json(taiex_path, {"symbol": "IX0001", "data": [{"date": "2026-11-19", "close": 23000}]})
+    sha = hashlib.sha256(taiex_path.read_bytes()).hexdigest()
+    pinned_ts = "2026-11-19T06:05:00+00:00"
+    manifest = {"records": [{"request": "taiex-first", "sha256": sha, "retrieved_at": pinned_ts}]}
+
+    os.utime(taiex_path, (1700000000, 1700000000))
+    first = _load_taiex_from_source(src, manifest)
+    os.utime(taiex_path, (1800000000, 1800000000))
+    second = _load_taiex_from_source(src, manifest)
+    assert first[0][2]["retrieved_at"] == pinned_ts
+    assert second[0][2]["retrieved_at"] == pinned_ts

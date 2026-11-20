@@ -149,11 +149,13 @@ def test_cloud_runtime_layout_secret_persistence_and_taipei_schedule(tmp_path):
     assert delay == pytest.approx(600.0)
     assert next_dt.isoformat() == "2026-11-16T15:30:00+08:00"
 
-    # 2026-11-16 20:00:00 +08:00 -> rolls cleanly to 2026-11-17 08:30:00 +08:00
+    # 2026-11-16 20:00:00 +08:00 -> rolls cleanly to 2026-11-17 09:30:00 +08:00 (after winter US EOD 20:15 EST = 09:15+08)
     now2 = datetime(2026, 11, 16, 12, 0, 0, tzinfo=timezone.utc)
     next_dt2, delay2 = next_taipei_schedule_delay(now2, slots=DEFAULT_TAIPEI_SLOTS)
-    assert next_dt2.isoformat() == "2026-11-17T08:30:00+08:00"
-    assert delay2 == pytest.approx(12.5 * 3600.0)
+    assert next_dt2.isoformat() == "2026-11-17T09:30:00+08:00"
+    assert delay2 == pytest.approx(13.5 * 3600.0)
+    from daily_stock_report.market_data.daily_sync import latest_available_us_session
+    assert latest_available_us_session(next_dt2).isoformat() == "2026-11-16"
 
 
 def test_resolve_cloud_runtime_env_maps_railway_and_allows_healthcheck_host(tmp_path):
@@ -405,3 +407,35 @@ def test_private_cloud_serves_verification_bundle_when_debug_is_false_and_produc
         timeout=15,
     )
     assert prod_res.returncode == 0, prod_res.stderr
+
+
+def test_seed_discovery_picks_newest_plain_tw_daily_dir_ahead_of_legacy_fast(tmp_path):
+    layout = ensure_cloud_layout(tmp_path / "volume")
+    local_root = Path(layout["local_root"])
+    daily_sources = Path(layout["sync_root"])
+    for rel in (
+        "tw-prices-20261113-v1",
+        "daily-sources/TW-2026-11-16-fast/source",
+        "daily-sources/TW-2026-11-16-fast/daily",
+        "daily-sources/TW-2026-11-19/source",
+        "daily-sources/TW-2026-11-19/daily",
+    ):
+        (local_root / rel).mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    cfg_path = write_cloud_daily_config(local_root, layout)
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    assert cfg["sources"]["tw_source_dir"] == str((daily_sources / "TW-2026-11-19/source").resolve())
+    assert cfg["sources"]["tw_daily_dir"] == str((daily_sources / "TW-2026-11-19/daily").resolve())
+    assert cfg["prune_old_daily_sources"] is True
+
+
+def test_caddyfiles_and_dockerfile_enable_compression_revalidation_and_locked_uv_install():
+    repo_root = Path(__file__).resolve().parents[1]
+    for name in ("deploy/Caddyfile", "deploy/Caddyfile.vps"):
+        text = (repo_root / name).read_text(encoding="utf-8")
+        assert "encode zstd gzip" in text
+        assert 'header Cache-Control "no-cache"' in text
+    dockerfile = (repo_root / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY pyproject.toml uv.lock README.md ./" in dockerfile
+    assert "uv sync --frozen --no-dev" in dockerfile
+    assert '"gunicorn==23.0.0"' in dockerfile

@@ -1,7 +1,10 @@
 {$CLOUD_PUBLIC_DOMAIN} {
+	encode zstd gzip
+
 	handle /static/* {
 		root * {$DJANGO_STATIC_ROOT}
 		uri strip_prefix /static
+		header Cache-Control "no-cache"
 		file_server
 	}
 

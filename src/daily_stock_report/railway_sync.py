@@ -325,7 +325,19 @@ def ephemeral_railway_ssh_key(
                 ],
                 capture_output=True, text=True, check=False,
             )
-            status["temporary_key_revoked"] = rem.returncode == 0
+            revoked = False
+            if rem.returncode == 0:
+                try:
+                    del_payload = strict_json(rem.stdout)
+                    revoked = (
+                        isinstance(del_payload, dict)
+                        and not del_payload.get("errors")
+                        and isinstance(del_payload.get("data"), dict)
+                        and del_payload["data"].get("sshPublicKeyDelete") is True
+                    )
+                except ValueError:
+                    revoked = False
+            status["temporary_key_revoked"] = revoked
         shutil.rmtree(key_dir, ignore_errors=True)
 
 
@@ -588,12 +600,12 @@ def sync_from_railway(
                         "schema": "daily-current-sources-v1",
                         "sources": translated_sources,
                         "refreshed_at": now_iso,
-                        "synced_from_railway_snapshot_id": remote_snapshot_id,
                     },
                     replace=True,
                 )
                 return {
                     "status": "downloaded",
+                    "translated_sources": translated_sources,
                     "remote_snapshot_id": remote_snapshot_id,
                     "remote_markets": {"TW": remote_data.get("as_of_TW"), "US": remote_data.get("as_of_US")},
                     "files_downloaded": len(to_download),
@@ -654,17 +666,41 @@ def sync_from_railway(
     rebuild_cfg = {
         **config,
         "state_dir": str(state_dir),
+        "sync_root": str(local_root / "daily-sources"),
         "output_root": str(output_root),
         "prune_old_run_bundles": True,
+        "prune_old_daily_sources": True,
     }
     if rebuild:
-        if rebuild_fn is not None:
-            build_result = rebuild_fn(rebuild_cfg)
-        else:
-            build_result = run_daily_update(rebuild_cfg, refresh=False, send=False)
+        try:
+            if rebuild_fn is not None:
+                build_result = rebuild_fn(rebuild_cfg)
+            else:
+                build_result = run_daily_update(rebuild_cfg, refresh=False, send=False)
+        except DailyUpdateAlreadyRunning:
+            return _save_sync_status({
+                "schema": "railway-sync-status-v1",
+                "synced_at": now_iso,
+                "status": "skipped",
+                "reason_code": "already_running",
+                **({"temporary_key_revoked": key_status["temporary_key_revoked"]}
+                   if key_status["temporary_key_revoked"] is not None else {}),
+            })
         local_snap = build_result.get("snapshot_id") or _local_snapshot_id(output_root)
         remote_snap = stage_result["remote_snapshot_id"]
-        ok = build_result.get("status") == "complete"
+        website_status = (build_result.get("website") or {}).get("status") if isinstance(build_result.get("website"), dict) else None
+        ok = build_result.get("status") == "complete" and website_status in ("published_local", "unchanged_retained")
+        if ok and remote_snap:
+            save_private_json(
+                state_dir / "current-sources.json",
+                {
+                    "schema": "daily-current-sources-v1",
+                    "sources": stage_result["translated_sources"],
+                    "refreshed_at": now_iso,
+                    "synced_from_railway_snapshot_id": remote_snap,
+                },
+                replace=True,
+            )
         summary = {
             "schema": "railway-sync-status-v1",
             "synced_at": now_iso,

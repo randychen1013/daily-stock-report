@@ -594,3 +594,65 @@ def test_run_daily_verification_wires_tw_daily_dir_and_feeds_extras(tmp_path, mo
         assert candles_0050[-1][5] == 2000 and candles_0050[-1][6] is True
     finally:
         conn.close()
+
+
+def test_tw_daily_batch_skips_prior_consecutive_delisted_404_without_burning_fugle_quota(tmp_path):
+    from daily_stock_report.market_data.daily_sync import _known_delisted_tw_symbols
+    from daily_stock_report.market_data.tw_daily_batch import (
+        DAILY_BATCH_SCHEMA,
+        TPEX_ESB_LATEST_URL,
+        TPEX_MAINBOARD_QUOTES_URL,
+        TWSE_STOCK_DAY_ALL_URL,
+        fetch_tw_daily_batch,
+    )
+
+    daily_dir = tmp_path / "daily"
+    daily_dir.mkdir(mode=0o700)
+    # 9999 returned fugle_404 on two consecutive sessions; 8888 only once.
+    for day_iso, bars in (
+        ("2026-11-17", {"9999": {"status": "fugle_404", "source": "fugle_fallback"}}),
+        ("2026-11-18", {
+            "9999": {"status": "fugle_404", "source": "fugle_fallback"},
+            "8888": {"status": "fugle_404", "source": "fugle_fallback"},
+        }),
+    ):
+        save_private_json(daily_dir / f"day-{day_iso}.json", {
+            "schema": DAILY_BATCH_SCHEMA, "date": day_iso, "retrieved_at": "2026-11-18T10:00:00+00:00",
+            "bars": bars,
+        })
+
+    known = _known_delisted_tw_symbols(daily_dir)
+    assert known == {"9999"}
+
+    fugle_calls = []
+
+    def transport(url, headers):
+        if url == TWSE_STOCK_DAY_ALL_URL:
+            return (
+                "日期,證券代號,證券名稱,成交股數,成交金額,開盤價,最高價,最低價,收盤價,漲跌價差,成交筆數\n"
+                '"1151119","2330","台積電","1000","1000000","1000","1010","995","1005","5","100"\n'
+            ).encode("utf-8")
+        if url == TPEX_MAINBOARD_QUOTES_URL:
+            return json.dumps([{"Date": "1151119", "SecuritiesCompanyCode": "006201", "Close": "10", "Open": "10", "High": "10", "Low": "10", "TradingShares": "100"}]).encode("utf-8")
+        if url == TPEX_ESB_LATEST_URL:
+            return json.dumps([{"Date": "1151119", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "LatestPrice": "90", "TransactionVolume": "100"}]).encode("utf-8")
+        if "api.fugle.tw" in url:
+            fugle_calls.append(url)
+            return json.dumps({"symbol": "8888", "data": []}).encode("utf-8")
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    clk = datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc).timestamp()
+    out = fetch_tw_daily_batch(
+        date(2026, 11, 19),
+        {"2330", "9999", "8888"},
+        "fugle-key",
+        daily_dir,
+        transport=transport,
+        sleep=lambda _: None,
+        clock=lambda: clk,
+        known_delisted=known,
+    )
+    doc = json.loads(out.read_text())
+    assert len(fugle_calls) == 1 and "/8888?" in fugle_calls[0]
+    assert doc["bars"]["9999"] == {"status": "fugle_404", "source": "prior_delisted"}
+    assert "9999" not in doc["fugle_fallback_symbols"]

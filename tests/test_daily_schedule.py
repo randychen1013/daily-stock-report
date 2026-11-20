@@ -10,7 +10,7 @@ def test_schedule_uses_absolute_paths_and_three_daily_refresh_opportunities(tmp_
     destination=write_schedule(tmp_path/'daily.plist',tmp_path/'project')
     data=plistlib.loads(destination.read_bytes())
     assert data['WorkingDirectory']==str((tmp_path/'project').resolve())
-    assert data['StartCalendarInterval']==[{'Hour':8,'Minute':30},{'Hour':15,'Minute':30},{'Hour':17,'Minute':30}]
+    assert data['StartCalendarInterval']==[{'Hour':9,'Minute':30},{'Hour':15,'Minute':30},{'Hour':17,'Minute':30}]
     assert data['RunAtLoad'] is False
     assert data['EnvironmentVariables']['TZ']=='Asia/Taipei'
     assert destination.stat().st_mode & 0o777==0o600
@@ -60,7 +60,7 @@ def test_sync_schedule_writes_private_railway_sync_launchagent(tmp_path):
     assert data['Label'] == 'local.daily-stock-report.sync'
     assert data['RunAtLoad'] is False
     assert data['StartCalendarInterval'] == [
-        {'Hour': 9, 'Minute': 0},
+        {'Hour': 10, 'Minute': 0},
         {'Hour': 16, 'Minute': 0},
         {'Hour': 18, 'Minute': 0},
         {'Hour': 20, 'Minute': 30},

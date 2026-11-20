@@ -134,7 +134,12 @@ def _with_source_notes(summary, quality):
     if quality.get('metadata_as_of'):
         notes.append('身分／市值來源日期：' + quality['metadata_as_of'])
     if quality.get('capital_actions_evidence_as_of'):
-        notes.append('股本事件已核對來源截至：' + quality['capital_actions_evidence_as_of'] + '；後續仍待對帳')
+        cap_note = '股本事件已核對來源截至：' + quality['capital_actions_evidence_as_of'] + '；後續仍待對帳'
+        if quality.get('stale_capital_actions') and isinstance(quality.get('capital_actions_lag_days'), int):
+            cap_note += f"（已落後 {quality['capital_actions_lag_days']} 天，建議重刷官方股本事件）"
+        notes.append(cap_note)
+    if quality.get('stale_universe') and isinstance(quality.get('universe_lag_days'), int):
+        notes.append(f"母體清單已落後 {quality['universe_lag_days']} 天，建議定期更新交易所公司清單")
     return replace(summary, is_partial_coverage=summary.is_partial_coverage or quality.get('full_market_verified') is not True,
                    coverage_notes=(*summary.coverage_notes, *notes))
 

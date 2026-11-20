@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from .market_data.acquisition_io import load_private, save_private_json, strict_json
 
 TAIPEI = ZoneInfo("Asia/Taipei")
-DEFAULT_TAIPEI_SLOTS: tuple[tuple[int, int], ...] = ((8, 30), (15, 30), (17, 30))
+DEFAULT_TAIPEI_SLOTS: tuple[tuple[int, int], ...] = ((9, 30), (15, 30), (17, 30))
 
 
 def _private_dir(path: str | Path) -> Path:
@@ -142,15 +142,22 @@ def _discover_seed_sources(local_root: Path) -> dict[str, str]:
         )
         if tw_extras_dirs:
             candidates["tw_extras_dir"] = tw_extras_dirs[-1]
-        tw_fast_dirs = sorted(
-            p
-            for p in daily_sources.glob("TW-*-fast")
-            if p.is_dir() and not p.is_symlink() and (p / "source").is_dir() and (p / "daily").is_dir()
+        tw_daily_dirs = sorted(
+            (
+                p
+                for p in daily_sources.glob("TW-*")
+                if p.is_dir()
+                and not p.is_symlink()
+                and re.fullmatch(r"TW-\d{4}-\d{2}-\d{2}(?:-fast)?", p.name)
+                and (p / "source").is_dir()
+                and (p / "daily").is_dir()
+            ),
+            key=lambda p: (p.name[:13], not p.name.endswith("-fast"), p.name),
         )
-        if tw_fast_dirs:
-            latest_fast = tw_fast_dirs[-1]
-            candidates["tw_source_dir"] = latest_fast / "source"
-            candidates["tw_daily_dir"] = latest_fast / "daily"
+        if tw_daily_dirs:
+            latest_tw = tw_daily_dirs[-1]
+            candidates["tw_source_dir"] = latest_tw / "source"
+            candidates["tw_daily_dir"] = latest_tw / "daily"
     resolved = {key: str(path.absolute()) for key, path in candidates.items()}
     healed_extras = _resolve_complete_tw_extras(local_root, resolved)
     if healed_extras is not None:
@@ -175,6 +182,7 @@ def write_cloud_daily_config(
         "schema": "daily-update-v1",
         "delivery_mode": "web_only",
         "prune_old_run_bundles": True,
+        "prune_old_daily_sources": True,
         "refresh_adjusted_history": False,
         "market_data_credentials": str(Path(layout["creds_dir"]) / "keys.json"),
         "cloud_import_root": str(lroot),

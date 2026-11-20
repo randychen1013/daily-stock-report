@@ -99,8 +99,28 @@ def test_fetch_and_load_us_etf_metadata(tmp_path):
     assert by_sym["SPY"].sector_ids == ("us_etf_arca",)
     assert by_sym["SPY"].exchange == "ARCX"
     assert by_sym["NEWX"].sector_ids == ("us_etf_bats",)
-    assert by_sym["NEWX"].listed_on == date(2026, 11, 12)
+    # Spec invariant: never infer listed_on from first_bar when official list_date metadata is absent.
+    assert by_sym["NEWX"].listed_on is None
     assert by_sym["NEWX"].closes[date(2026, 11, 13)] == Fraction("26.0")
+
+    # When cached official ticker detail provides list_date, listed_on IS populated accurately.
+    import base64 as _b64
+    import hashlib as _hashlib
+    detail_raw = json.dumps({"status": "OK", "results": {"ticker": "NEWX", "list_date": "2026-11-12"}}).encode("utf-8")
+    digest = _hashlib.sha256(b"NEWX").hexdigest()
+    save_private_json(
+        etf_dir / f"details-{digest}.json",
+        {"raw_base64": _b64.b64encode(detail_raw).decode("ascii")},
+    )
+    extras_with_detail = load_us_etf_extras(
+        us_dir,
+        sessions,
+        raw_us,
+        existing_symbols={"AVGO"},
+        extra_metadata_dirs=[etf_dir],
+    )
+    by_sym_detail = {item.symbol: item for item in extras_with_detail}
+    assert by_sym_detail["NEWX"].listed_on == date(2026, 11, 12)
 
 
 def test_fetch_and_load_tw_extras_including_7924_etf_and_taiex_ohlcv(tmp_path):

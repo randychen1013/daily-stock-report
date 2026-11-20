@@ -286,3 +286,118 @@ def test_sync_from_railway_downloads_delta_rebuilds_offline_and_verifies_snapsho
     assert second["status"] == "already_synced"
     assert second["remote_snapshot_id"] == remote_probe["snapshot_id"]
     assert second["snapshot_id"] == "daily-tw-2026-11-19-us-2026-11-18-localbuild"
+
+
+def test_ephemeral_railway_ssh_key_detects_graphql_revoke_errors():
+    def fake_runner(cmd, **kwargs):
+        if cmd[0] == "ssh-keygen":
+            key_path = Path(cmd[cmd.index("-f") + 1])
+            key_path.write_text("PRIVATE")
+            key_path.chmod(0o600)
+            key_path.with_suffix(".pub").write_text("ssh-ed25519 AAAA label\n")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if "sshPublicKeyCreate" in " ".join(cmd):
+            return subprocess.CompletedProcess(
+                cmd, 0,
+                json.dumps({"data": {"sshPublicKeyCreate": {"id": "key-uuid-2", "fingerprint": "SHA256:fp"}}}),
+                "",
+            )
+        if "sshPublicKeyDelete" in " ".join(cmd):
+            return subprocess.CompletedProcess(
+                cmd, 0,
+                json.dumps({"data": {"sshPublicKeyDelete": None}, "errors": [{"message": "Unauthorized"}]}),
+                "",
+            )
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    with ephemeral_railway_ssh_key("/bin/railway", runner=fake_runner) as (_priv, status):
+        pass
+    assert status["temporary_key_revoked"] is False
+
+
+def test_sync_from_railway_does_not_lock_already_synced_on_failed_rebuild_or_no_rebuild_and_handles_busy(tmp_path):
+    from daily_stock_report.daily_update import DailyUpdateAlreadyRunning
+
+    project_dir = tmp_path / "repo"
+    local_root = project_dir / "data/local"
+    for rel in ("daily-update-state", "daily-sources", "outputs", "tw-prices-20261113-v1"):
+        (local_root / rel).mkdir(parents=True, mode=0o700)
+    save_private_json(local_root / "daily-update.json", {
+        "schema": "daily-update-v1",
+        "delivery_mode": "web_only",
+        "state_dir": str(local_root / "daily-update-state"),
+        "sync_root": str(local_root / "daily-sources"),
+        "output_root": str(local_root / "outputs"),
+        "sources": {
+            "tw_source_dir": str(local_root / "daily-sources/TW-2026-11-19/source"),
+            "tw_prices_dir": str(local_root / "tw-prices-20261113-v1"),
+            "us_dir": str(local_root / "daily-sources/US-2026-11-18"),
+        },
+    })
+    # Pre-seed old local bundle so local_snap is non-None (this is what previously triggered premature already_synced!)
+    with sqlite3.connect(local_root / "outputs/daily-web-bundle.sqlite3") as con:
+        con.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+        con.execute("INSERT INTO meta VALUES ('snapshot_id', 'old-local-snap')")
+
+    plan_bytes = b'{"as_of":"2026-11-19"}'
+    remote_probe = {
+        "locked": False,
+        "snapshot_id": "remote-new-snap",
+        "as_of_TW": "2026-11-19",
+        "as_of_US": "2026-11-18",
+        "sources": {
+            "tw_source_dir": "/data/local/daily-sources/TW-2026-11-19/source",
+            "tw_prices_dir": "/data/local/tw-prices-20261113-v1",
+            "us_dir": "/data/local/daily-sources/US-2026-11-18",
+        },
+        "files": {"daily-sources/TW-2026-11-19/source/plan.json": hashlib.sha256(plan_bytes).hexdigest()},
+    }
+    tar_payload = _tar_bytes([("daily-sources/TW-2026-11-19/source/plan.json", plan_bytes, tarfile.REGTYPE)])
+
+    # 1. --no-rebuild downloads sources without stamping synced_from_railway_snapshot_id
+    r_no_rebuild = sync_from_railway(
+        project_dir=project_dir, project_id="p", service_id="s", environment_id="e",
+        rebuild=False, probe_fn=lambda: remote_probe, fetch_archive_fn=lambda _: tar_payload,
+    )
+    assert r_no_rebuild["status"] == "synced_sources_only"
+    ptr = json.loads((local_root / "daily-update-state/current-sources.json").read_text())
+    assert "synced_from_railway_snapshot_id" not in ptr
+
+    # 2. Failed/held rebuild must NOT stamp synced_from_railway_snapshot_id either
+    r_failed = sync_from_railway(
+        project_dir=project_dir, project_id="p", service_id="s", environment_id="e",
+        probe_fn=lambda: remote_probe, fetch_archive_fn=lambda _: pytest.fail("already downloaded"),
+        rebuild_fn=lambda cfg: {"status": "attention_required", "website": {"status": "held_history_regression"}},
+    )
+    assert r_failed["status"] == "rebuild_attention_required"
+    ptr2 = json.loads((local_root / "daily-update-state/current-sources.json").read_text())
+    assert "synced_from_railway_snapshot_id" not in ptr2
+
+    # 3. Concurrent DailyUpdateAlreadyRunning during rebuild returns clean skipped status
+    def busy_rebuild(_cfg):
+        raise DailyUpdateAlreadyRunning("busy")
+
+    r_busy = sync_from_railway(
+        project_dir=project_dir, project_id="p", service_id="s", environment_id="e",
+        probe_fn=lambda: remote_probe, fetch_archive_fn=lambda _: pytest.fail("already downloaded"),
+        rebuild_fn=busy_rebuild,
+    )
+    assert r_busy["status"] == "skipped" and r_busy["reason_code"] == "already_running"
+
+    # 4. Subsequent successful rebuild succeeds, stamps synced_from_railway_snapshot_id, and passes prune_old_daily_sources
+    seen_cfg = {}
+
+    def ok_rebuild(cfg):
+        seen_cfg.update(cfg)
+        return {"status": "complete", "snapshot_id": "remote-new-snap", "website": {"status": "published_local"}}
+
+    r_ok = sync_from_railway(
+        project_dir=project_dir, project_id="p", service_id="s", environment_id="e",
+        probe_fn=lambda: remote_probe, fetch_archive_fn=lambda _: pytest.fail("already downloaded"),
+        rebuild_fn=ok_rebuild,
+    )
+    assert r_ok["status"] == "synced"
+    assert seen_cfg["prune_old_daily_sources"] is True
+    assert seen_cfg["sync_root"] == str(local_root / "daily-sources")
+    ptr3 = json.loads((local_root / "daily-update-state/current-sources.json").read_text())
+    assert ptr3["synced_from_railway_snapshot_id"] == "remote-new-snap"

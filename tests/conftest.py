@@ -2,8 +2,42 @@
 
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+import socket
 
 import pytest
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", ""})
+
+
+def _is_loopback_address(family: int, address: object) -> bool:
+    if family not in (socket.AF_INET, socket.AF_INET6):
+        return True
+    if isinstance(address, tuple) and address:
+        host = str(address[0]).strip().lower()
+        return host in _LOOPBACK_HOSTS or host.startswith("127.")
+    return False
+
+
+@pytest.fixture(autouse=True)
+def block_non_loopback_network(request, monkeypatch):
+    """Fail closed if any unit/integration test attempts an outbound non-loopback connection."""
+    if request.node.get_closest_marker("allow_network"):
+        return
+    real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
+
+    def guarded_connect(self, address):
+        if not _is_loopback_address(self.family, address):
+            raise RuntimeError(f"Outbound network blocked in tests: {address!r}")
+        return real_connect(self, address)
+
+    def guarded_connect_ex(self, address):
+        if not _is_loopback_address(self.family, address):
+            raise RuntimeError(f"Outbound network blocked in tests: {address!r}")
+        return real_connect_ex(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
 
 
 @pytest.fixture

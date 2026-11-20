@@ -71,17 +71,32 @@ class Market:
     price_basis: str
     rule_version: str
 
+    def __post_init__(self) -> None:
+        inst_map: dict[str, Instrument] = {}
+        for inst in self.universe:
+            inst_map.setdefault(inst.symbol, inst)
+        series_map: dict[str, PriceSeries] = {}
+        for item in self.series:
+            series_map.setdefault(item.symbol, item)
+        session_map: dict[date, int] = {}
+        for idx, session in enumerate(self.sessions):
+            session_map.setdefault(session.date, idx)
+        # Keep lookup maps outside dataclass fields so dataclasses.asdict() & snapshot_id hashes stay unchanged.
+        object.__setattr__(self, "_instrument_index", inst_map)
+        object.__setattr__(self, "_series_index", series_map)
+        object.__setattr__(self, "_session_index", session_map)
+
     def instrument(self, symbol: str) -> Instrument:
-        for instrument in self.universe:
-            if instrument.symbol == symbol:
-                return instrument
+        inst = self._instrument_index.get(symbol)
+        if inst is not None:
+            return inst
         raise ValueError("Unknown symbol in market")
 
     def prices(self, symbol: str) -> dict[date, Fraction] | None:
         self.instrument(symbol)
-        for series in self.series:
-            if series.symbol == symbol:
-                return {bar.date: bar.close for bar in series.bars}
+        series = self._series_index.get(symbol)
+        if series is not None:
+            return {bar.date: bar.close for bar in series.bars}
         return None
 
     def history(self, symbol: str) -> int:
@@ -90,7 +105,10 @@ class Market:
                  else instrument.listed_on)
         if start is None:
             return 0
-        return len(self.sessions) - next(i for i, s in enumerate(self.sessions) if s.date == start)
+        idx = self._session_index.get(start)
+        if idx is None:
+            raise StopIteration
+        return len(self.sessions) - idx
 
     def history_is_lower_bound(self, symbol: str) -> bool:
         listed = self.instrument(symbol).listed_on

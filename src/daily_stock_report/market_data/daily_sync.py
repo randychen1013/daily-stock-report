@@ -122,14 +122,25 @@ def _source_lock(directory):
         yield
 
 
-def _prior_days_cover_splits(previous: Path, sessions, split_events: dict) -> bool:
-    """Return True only when every reusable prior day was retrieved on/after the latest split."""
-    if split_events.get('next_url'):
-        return False
+def _prior_days_cover_splits(
+    previous: Path,
+    sessions,
+    split_events: dict,
+    *,
+    universe_symbols: set[str] | None = None,
+) -> tuple[bool, int, int]:
+    """Return ``(covered, total_events, matching_events)`` for reusable prior US day files."""
     results = split_events.get('results') or []
-    if not results:
-        return True
-    latest_split = max(date.fromisoformat(event['execution_date']) for event in results)
+    total_events = len(results)
+    if split_events.get('next_url'):
+        return False, total_events, total_events
+    if universe_symbols is not None:
+        matched = [event for event in results if event.get('ticker') in universe_symbols]
+    else:
+        matched = list(results)
+    if not matched:
+        return True, total_events, 0
+    latest_split = max(date.fromisoformat(event['execution_date']) for event in matched)
     for session in sessions:
         path = previous / ('day-' + session.isoformat() + '.json')
         if not path.exists():
@@ -138,10 +149,46 @@ def _prior_days_cover_splits(previous: Path, sessions, split_events: dict) -> bo
             record = strict_json(load_private(path))
             retrieved = datetime.fromisoformat(record['retrieved_at']).astimezone(NEW_YORK).date()
         except Exception:
-            return False
+            return False, total_events, len(matched)
         if retrieved < latest_split:
-            return False
-    return True
+            return False, total_events, len(matched)
+    return True, total_events, len(matched)
+
+
+def _known_us_universe_symbols(previous: Path, *, extra_etf_dir: str | Path | None = None) -> set[str] | None:
+    """Return tracked US universe + subbrokerage ETP symbols when manifest exists; None falls back to all splits."""
+    if not (previous / 'manifest.json').is_file():
+        return None
+    try:
+        plan = load_us_source_plan(previous)
+        symbols = {str(row['symbol']) for row in plan.get('universe') or () if row.get('symbol')}
+    except Exception:
+        return None
+    if not symbols:
+        return None
+    symbols.add('QQQ')
+    from .extras import YUANTA_US_ASSET_KIND_MAP, YUANTA_US_EXCHANGES, _decode_cached_payload
+    etf_dirs: list[Path] = []
+    if extra_etf_dir:
+        etf_dirs.append(Path(extra_etf_dir))
+    for mdir in etf_dirs:
+        if not mdir.is_dir() or mdir.is_symlink():
+            continue
+        for pattern in ('tickers-etf-*.json', 'tickers-*.json'):
+            for path in sorted(mdir.glob(pattern)):
+                try:
+                    payload = _decode_cached_payload(path)
+                except Exception:
+                    continue
+                for row in (payload.get('results') or ()) if isinstance(payload, dict) else ():
+                    if not isinstance(row, dict) or row.get('active') is False:
+                        continue
+                    asset_type = str(row.get('type') or '').strip().upper()
+                    ex_code = str(row.get('primary_exchange') or '').strip().upper()
+                    sym = str(row.get('ticker') or '').strip()
+                    if sym and asset_type in YUANTA_US_ASSET_KIND_MAP and ex_code in YUANTA_US_EXCHANGES:
+                        symbols.add(sym)
+    return symbols
 
 
 def _save_metadata_overrides(target_dir: Path, as_of_by_symbol: dict[str, str]) -> None:
@@ -285,7 +332,8 @@ def _refresh_us_metadata_overrides(
 
 def refresh_us_source(previous, destination, as_of, key, *, transport=None,
                       sleep=time.sleep, clock=time.time, refresh_adjusted_history=False,
-                      max_new_missing_metadata=MAX_NEW_MISSING_METADATA):
+                      max_new_missing_metadata=MAX_NEW_MISSING_METADATA,
+                      us_etf_dir=None):
     """Refresh dated references/new grouped days while retaining metadata provenance.
 
     Set refresh_adjusted_history after split/correction evidence, or for a complete
@@ -320,6 +368,8 @@ def refresh_us_source(previous, destination, as_of, key, *, transport=None,
         _copy_private(previous/'ticker-types.json', destination/'ticker-types.json')
     if (previous/'rate.json').exists() and not (destination/'rate.json').exists():
         _copy_private(previous/'rate.json', destination/'rate.json')
+    split_events_total = 0
+    split_events_in_universe = 0
     if not refresh_adjusted_history and old['as_of'] != as_of.isoformat():
         # Corporate actions can invalidate every previously adjusted close. A
         # failed or denied split check stops publication rather than assuming none.
@@ -336,7 +386,11 @@ def refresh_us_source(previous, destination, as_of, key, *, transport=None,
             return len(payload.get('results', []))
         split_client = RawClient(destination, key, transport, sleep, clock)
         split_events = cache_response(split_client, 'daily-split-check.json', url, validate_splits)
-        refresh_adjusted_history = not _prior_days_cover_splits(previous, sessions, split_events)
+        universe_symbols = _known_us_universe_symbols(previous, extra_etf_dir=us_etf_dir)
+        covered, split_events_total, split_events_in_universe = _prior_days_cover_splits(
+            previous, sessions, split_events, universe_symbols=universe_symbols,
+        )
+        refresh_adjusted_history = not covered
     if not refresh_adjusted_history:
         for session in sessions:
             name = 'day-' + session.isoformat() + '.json'
@@ -363,6 +417,8 @@ def refresh_us_source(previous, destination, as_of, key, *, transport=None,
         'schema': 'daily-source-quality-v1', 'as_of': as_of.isoformat(),
         'universe_as_of': as_of.isoformat(), 'metadata_as_of': metadata_source['as_of'],
         'metadata_overrides_count': len(overrides),
+        'split_events_total': split_events_total,
+        'split_events_in_universe': split_events_in_universe,
         'adjusted_history_refreshed': bool(refresh_adjusted_history),
         'full_market_verified': False,
         'limitations': ['prior_dated_identity_metadata_explicitly_retained',
@@ -422,7 +478,15 @@ def _tw_base_prices_complete(old_prices: Path, base_plan: dict) -> bool:
     return True
 
 
-def _write_tw_source_bundle(src: Path, old_source: Path, plan: dict, parts: list, *, base_plan: dict | None = None) -> None:
+def _write_tw_source_bundle(
+    src: Path,
+    old_source: Path,
+    plan: dict,
+    parts: list,
+    *,
+    base_plan: dict | None = None,
+    part_retrieved_at: list[str] | None = None,
+) -> None:
     """Write updated TW plan, preserved exchange company files, TAIEX parts, and manifest."""
     for name in (
         'stock-info.json',
@@ -442,21 +506,62 @@ def _write_tw_source_bundle(src: Path, old_source: Path, plan: dict, parts: list
         label = ('taiex-first', 'taiex-second')[index] if index < 2 else f'taiex-part-{index:04d}'
         save_private_json(src / (label + '.json'), payload, replace=True)
         raw = load_private(src / (label + '.json'))
-        manifest['records'].append({
+        record = {
             'request': label,
             'sha256': hashlib.sha256(raw).hexdigest(),
             'provider': 'Fugle',
             'rows': len(payload['data']),
-        })
+        }
+        if part_retrieved_at and index < len(part_retrieved_at) and part_retrieved_at[index]:
+            record['retrieved_at'] = part_retrieved_at[index]
+        manifest['records'].append(record)
     save_private_json(src / 'manifest.json', manifest, replace=True)
 
 
+def _known_delisted_tw_symbols(daily_dir: Path, *, min_consecutive_404: int = 2) -> set[str]:
+    """Identify symbols returning fugle_404 across at least ``min_consecutive_404`` recent daily batches."""
+    if not daily_dir.is_dir() or daily_dir.is_symlink() or min_consecutive_404 < 1:
+        return set()
+    files = sorted(p for p in daily_dir.glob('day-*.json') if p.is_file() and not p.is_symlink())
+    if len(files) < min_consecutive_404:
+        return set()
+    recent = files[-min_consecutive_404:]
+    counts: dict[str, int] = {}
+    for path in recent:
+        try:
+            doc = strict_json(load_private(path))
+        except (OSError, ValueError):
+            continue
+        bars = doc.get('bars') if isinstance(doc, dict) else None
+        if not isinstance(bars, dict):
+            continue
+        for sym, bar in bars.items():
+            if isinstance(bar, dict) and bar.get('status') == 'fugle_404':
+                counts[sym] = counts.get(sym, 0) + 1
+    return {sym for sym, cnt in counts.items() if cnt >= min_consecutive_404}
+
+
 def _write_tw_daily_quality(destination: Path, as_of: str, plan: dict) -> None:
+    as_of_day = date.fromisoformat(as_of)
+    universe_as_of = str(plan['universe_evidence_as_of'])
+    cap_as_of = str(plan['capital_actions_evidence_as_of'])
+    try:
+        universe_lag = max(0, (as_of_day - date.fromisoformat(universe_as_of)).days)
+    except ValueError:
+        universe_lag = 0
+    try:
+        cap_lag = max(0, (as_of_day - date.fromisoformat(cap_as_of)).days)
+    except ValueError:
+        cap_lag = 0
     save_private_json(destination / 'daily-sync-quality.json', {
         'schema': 'daily-source-quality-v1',
         'as_of': as_of,
-        'universe_as_of': plan['universe_evidence_as_of'],
-        'capital_actions_evidence_as_of': plan['capital_actions_evidence_as_of'],
+        'universe_as_of': universe_as_of,
+        'universe_lag_days': universe_lag,
+        'stale_universe': universe_lag > 30,
+        'capital_actions_evidence_as_of': cap_as_of,
+        'capital_actions_lag_days': cap_lag,
+        'stale_capital_actions': cap_lag > 14,
         'full_market_verified': False,
         'limitations': [
             'declared_universe_retained_pending_current_exchange_reconciliation',
@@ -480,6 +585,7 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
     client = RawClient(index_cache, key, transport, sleep, clock, provider='Fugle')
     start = date.fromisoformat(old['calendar'][0])
     parts = []
+    part_retrieved_at = []
     rows = []
     while start <= candidate:
         end = min(start + timedelta(days=299), candidate)
@@ -488,6 +594,12 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
             'adjusted': 'false', 'sort': 'asc', 'fields': 'open,high,low,close,volume,change'})
         name = 'index-' + str(len(parts)) + '.json'
         payload = cache_response(client, name, url, lambda p, s=start, e=end: _index_validator(p, s, e))
+        rec_meta = strict_json(load_private(index_cache / name))
+        part_retrieved_at.append(
+            rec_meta.get('retrieved_at')
+            if isinstance(rec_meta, dict) and isinstance(rec_meta.get('retrieved_at'), str)
+            else datetime.fromtimestamp(clock(), timezone.utc).isoformat()
+        )
         parts.append(payload)
         rows.extend(payload['data'])
         start = end + timedelta(days=1)
@@ -530,6 +642,7 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
                 discover_tw_extra_targets(old_source, events_dir=sources.get('tw_events_dir'))
             )
 
+        known_delisted = _known_delisted_tw_symbols(daily)
         new_sessions = [d for d in calendar if old['as_of'] < d <= as_of]
         for mid_day in new_sessions[:-1]:
             if not (daily / f'day-{mid_day}.json').exists():
@@ -542,6 +655,7 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
                     sleep=sleep,
                     clock=clock,
                     allow_fugle_only=True,
+                    known_delisted=known_delisted,
                 )
         fetch_tw_daily_batch(
             date.fromisoformat(as_of),
@@ -551,14 +665,15 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
             transport=transport,
             sleep=sleep,
             clock=clock,
+            known_delisted=known_delisted,
         )
-        _write_tw_source_bundle(src, old_source, plan, parts, base_plan=base_plan)
+        _write_tw_source_bundle(src, old_source, plan, parts, base_plan=base_plan, part_retrieved_at=part_retrieved_at)
         _write_tw_daily_quality(destination, as_of, plan)
         return {**sources, 'tw_source_dir': str(src), 'tw_daily_dir': str(daily)}
 
     src = _private_directory(destination / 'source')
     prices = _private_directory(destination / 'prices')
-    _write_tw_source_bundle(src, old_source, plan, parts)
+    _write_tw_source_bundle(src, old_source, plan, parts, part_retrieved_at=part_retrieved_at)
     old_by_url = {request['url']: request for request in tw_requests(old, 'prices')}
     for request in tw_requests(plan, 'prices'):
         previous = old_by_url.get(request['url'])
@@ -637,7 +752,7 @@ def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep,
             try:
                 us_path = refresh_us_source(previous_us, root / us_name, us_date,
                                             keys['MASSIVE_API_KEY'], transport=transport, sleep=sleep, clock=clock,
-                                            refresh_adjusted_history=reconcile)
+                                            refresh_adjusted_history=reconcile, us_etf_dir=prev_us_etf_dir)
             finally:
                 rate = root / us_name / 'rate.json'
                 if rate.exists():

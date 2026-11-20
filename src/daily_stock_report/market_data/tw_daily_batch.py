@@ -356,6 +356,7 @@ def fetch_tw_daily_batch(
     clock=time.time,
     max_fugle_fallback: int = DEFAULT_MAX_FUGLE_FALLBACK,
     allow_fugle_only: bool = False,
+    known_delisted: Iterable[str] = (),
 ) -> Path:
     """Fetch a verified single-session TW daily bar batch via 3 official tables plus selective Fugle."""
     dest = _check_private_dir(destination)
@@ -390,6 +391,10 @@ def fetch_tw_daily_batch(
             raise ValueError("All official Taiwan daily tables unavailable or stale")
 
     clean_expected = sorted({str(s).strip() for s in expected_symbols if str(s).strip() and str(s).strip() != "IX0001"})
+    delisted_set = {str(s).strip() for s in known_delisted if str(s).strip()}
+    skipped_delisted = [sym for sym in clean_expected if sym not in bars and sym in delisted_set]
+    for sym in skipped_delisted:
+        bars[sym] = {"status": "fugle_404", "source": "prior_delisted"}
     missing_syms = [sym for sym in clean_expected if sym not in bars]
     if not allow_fugle_only and len(sources_ok) < 3 and len(missing_syms) > max_fugle_fallback:
         raise ValueError("Insufficient official Taiwan exchange table coverage")

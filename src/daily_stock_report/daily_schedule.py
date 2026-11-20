@@ -6,7 +6,7 @@ from pathlib import Path
 import plistlib
 
 
-def schedule_payload(project_directory, *, config_path=None, hour_minutes=((8, 30), (15, 30), (17, 30)), web_only=False):
+def schedule_payload(project_directory, *, config_path=None, hour_minutes=((9, 30), (15, 30), (17, 30)), web_only=False):
     root = Path(project_directory).resolve()
     configuration = Path(config_path).resolve() if config_path else root/'data/local/daily-update.json'
     intervals = []
@@ -66,7 +66,7 @@ def write_schedule(path, project_directory, *, config_path=None, web_only=False)
     return _write_private_plist(path, payload)
 
 
-SYNC_SCHEDULE_SLOTS = ((9, 0), (16, 0), (18, 0), (20, 30))
+SYNC_SCHEDULE_SLOTS = ((10, 0), (16, 0), (18, 0), (20, 30))
 
 
 def sync_schedule_payload(

@@ -207,3 +207,17 @@ def test_history_guard_distinguishes_bounded_us_delisting_from_truncation_and_tw
     us_delisted = [row for row in us_base if row[0] not in ('S058', 'S059')]
     res_ok = publish_website_bundle(make_bundle(tmp_path / 'delist.db', 'delist', tw_base, us_delisted), out, snapshot_id='delist')
     assert res_ok['status'] == 'published_local'
+
+    # 6. Full-market TW (>=50 stocks) allows bounded natural delisting while still blocking mass ETF drop!
+    tw_full = [(f'T{i:04d}', 'common_stock', full_bars) for i in range(60)] + [
+        (f'00{i:02d}', 'etf', full_bars) for i in range(30)
+    ]
+    out_tw = tmp_path / 'out_tw'
+    out_tw.mkdir(mode=0o700)
+    assert publish_website_bundle(make_bundle(tmp_path / 'tw_full.db', 'tw1', tw_full, us_base), out_tw, snapshot_id='tw1')['status'] == 'published_local'
+    tw_one_delisted = [row for row in tw_full if row[0] != 'T0059']
+    assert publish_website_bundle(make_bundle(tmp_path / 'tw_one.db', 'tw2', tw_one_delisted, us_base), out_tw, snapshot_id='tw2')['status'] == 'published_local'
+    tw_mass_etf_drop = [row for row in tw_full if not (row[1] == 'etf' and int(row[0]) < 10)]
+    res_tw_mass = publish_website_bundle(make_bundle(tmp_path / 'tw_mass.db', 'tw3', tw_mass_etf_drop, us_base), out_tw, snapshot_id='tw3')
+    assert res_tw_mass['status'] == 'held_history_regression'
+    assert res_tw_mass['regression_summary']['markets']['TW']['dropped_count'] == 10
