@@ -109,16 +109,16 @@ def test_watchlist_crud_upsert_dot_symbol_validation_and_cascade_delete():
     assert r_tw1.status_code == 201
     tw1_id = r_tw1.json()["watchlist"]["id"]
 
-    # Duplicate name rejected 409
-    assert (
-        c.post(
-            "/api/v1/watchlists/",
-            data=json.dumps({"market": "TW", "name": "精選一", "is_default": False}),
-            content_type="application/json",
-            HTTP_X_CSRFTOKEN=token,
-        ).status_code
-        == 409
+    # Duplicate name rejected 409 with human-readable error message
+    r_dup = c.post(
+        "/api/v1/watchlists/",
+        data=json.dumps({"market": "TW", "name": "精選一", "is_default": False}),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
     )
+    assert r_dup.status_code == 409
+    assert r_dup.json()["error"]["code"] == "duplicate_watchlist_name"
+    assert r_dup.json()["error"].get("message")
 
     r_tw2 = c.post(
         "/api/v1/watchlists/",

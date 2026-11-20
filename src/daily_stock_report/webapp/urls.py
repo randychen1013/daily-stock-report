@@ -11,6 +11,7 @@ urlpatterns = [
     path("password/changed/", auth_views.PasswordChangeDoneView.as_view(template_name="webapp/password_changed.html"), name="password_change_done"),
     path("", screener_views.home_redirect, name="home"),
     path("screener/", screener_views.screener_view, name="screener"),
+    path("screener/version/", screener_views.screener_version, name="screener-version"),
     path("screener/data/", screener_views.screener_data, name="screener-data"),
     path("screener/lows/", screener_views.screener_lows, name="screener-lows"),
     path("screener/rs-compare/", screener_views.screener_rs_compare, name="screener-rs-compare"),

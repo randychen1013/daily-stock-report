@@ -1,6 +1,7 @@
 """Fast, symlink-safe SQLite bundle writer/reader for daily TW + US screener and chart UI."""
 
 import base64
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
@@ -12,6 +13,7 @@ import re
 from pathlib import Path
 import sqlite3
 import tempfile
+import threading
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .market_data.acquisition_io import DataSourceError
@@ -857,10 +859,108 @@ def _load_meta(conn: sqlite3.Connection) -> dict[str, str]:
     return {k: v for k, v in rows}
 
 
+_OVERVIEW_CACHE_MAX = 4
+_OVERVIEW_CACHE_LOCK = threading.Lock()
+_OVERVIEW_CACHE: OrderedDict[tuple[str, int, int, int, int, str], dict[str, object]] = OrderedDict()
+
+
+def clear_screener_overview_cache() -> None:
+    """Clear the in-process read-only screener overview cache."""
+    with _OVERVIEW_CACHE_LOCK:
+        _OVERVIEW_CACHE.clear()
+
+
+def _bundle_cache_key(bundle_path: Path, market: str) -> tuple[str, int, int, int, int, str]:
+    if bundle_path.is_symlink() or not bundle_path.is_file():
+        raise DataSourceError("source_not_configured", "Web bundle file is unavailable.")
+    resolved = bundle_path.resolve()
+    info = resolved.stat()
+    return (str(resolved), info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size, market)
+
+
+def load_screener_version(bundle_path: Path, market: str) -> dict[str, object]:
+    """Return lightweight snapshot version metadata without scanning stocks or sectors."""
+    if market not in ("TW", "US"):
+        raise ValueError("Invalid market")
+    conn = _connect_readonly(bundle_path)
+    try:
+        meta = _load_meta(conn)
+        if f"as_of_{market}" not in meta:
+            raise DataSourceError("data_unavailable", f"Market {market} unavailable in bundle.")
+        return {
+            "market": market,
+            "source_id": meta["snapshot_id"],
+            "as_of": meta[f"as_of_{market}"],
+            "cutoff": meta["cutoff"],
+            "is_demo": meta.get("is_demo") == "1",
+            "is_full_market_complete": meta.get("is_full_market_complete") == "1",
+            "updated_at": datetime.fromtimestamp(bundle_path.stat().st_mtime, timezone.utc).isoformat(),
+        }
+    except (sqlite3.Error, KeyError) as exc:
+        raise DataSourceError("data_unavailable", "The website data bundle is invalid.") from exc
+    finally:
+        conn.close()
+
+
+def load_screener_shell_summary(bundle_path: Path, market: str) -> dict[str, object]:
+    """Return lightweight header counts & initial symbol for HTML shell rendering."""
+    if market not in ("TW", "US"):
+        raise ValueError("Invalid market")
+    conn = _connect_readonly(bundle_path)
+    try:
+        meta = _load_meta(conn)
+        if f"as_of_{market}" not in meta:
+            raise DataSourceError("data_unavailable", f"Market {market} unavailable in bundle.")
+        counts = conn.execute(
+            "SELECT COUNT(*), "
+            "COALESCE(SUM(CASE WHEN aligned = 1 THEN 1 ELSE 0 END), 0), "
+            "COALESCE(SUM(CASE WHEN rs_new_high = 1 THEN 1 ELSE 0 END), 0), "
+            "COALESCE(SUM(CASE WHEN strong_match = 1 THEN 1 ELSE 0 END), 0) "
+            "FROM stocks WHERE market = ? AND is_benchmark = 0",
+            (market,),
+        ).fetchone()
+        first_row = conn.execute(
+            "SELECT symbol FROM stocks WHERE market = ? AND is_benchmark = 0 "
+            "ORDER BY strong_match DESC, eff_pr DESC, symbol ASC LIMIT 1",
+            (market,),
+        ).fetchone()
+        notes = json.loads(meta.get(f"coverage_notes_{market}", "[]"))
+        stock_count = int(counts[0]) if counts else 0
+        return {
+            "market": market,
+            "source_id": meta["snapshot_id"],
+            "as_of": meta[f"as_of_{market}"],
+            "cutoff": meta["cutoff"],
+            "price_basis": meta["price_basis"],
+            "is_demo": meta.get("is_demo") == "1",
+            "is_full_market_complete": meta.get("is_full_market_complete") == "1",
+            "benchmark": meta.get(f"benchmark_{market}") or "",
+            "ranking_status": meta.get(f"ranking_status_{market}") or "blocked_incomplete",
+            "stock_count": stock_count,
+            "aligned_count": int(counts[1]) if counts else 0,
+            "rs_high_count": int(counts[2]) if counts else 0,
+            "strong_count": int(counts[3]) if counts else 0,
+            "classified_count": int(meta.get(f"classified_count_{market}", stock_count)),
+            "coverage_notes": notes,
+            "updated_at": datetime.fromtimestamp(bundle_path.stat().st_mtime, timezone.utc).isoformat(),
+            "initial_symbol": first_row[0] if first_row else "",
+        }
+    except (sqlite3.Error, json.JSONDecodeError, KeyError, ValueError) as exc:
+        raise DataSourceError("data_unavailable", "The website data bundle is invalid.") from exc
+    finally:
+        conn.close()
+
+
 def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
     """Return sectors and candidate rows for fast browser filtering without loading candle series."""
     if market not in ("TW", "US"):
         raise ValueError("Invalid market")
+    cache_key = _bundle_cache_key(bundle_path, market)
+    with _OVERVIEW_CACHE_LOCK:
+        cached = _OVERVIEW_CACHE.get(cache_key)
+        if cached is not None:
+            _OVERVIEW_CACHE.move_to_end(cache_key)
+            return dict(cached)
     conn = _connect_readonly(bundle_path)
     try:
         meta = _load_meta(conn)
@@ -935,7 +1035,7 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
                 stock["strong_match"] = False if False in strength else True if all(v is True for v in strength) else None
         sector_nodes = enrich_hierarchy(market, stocks, sectors)
         notes = json.loads(meta.get(f"coverage_notes_{market}", "[]"))
-        return {
+        payload = {
             "market": market,
             "source_id": meta["snapshot_id"],
             "as_of": meta[f"as_of_{market}"],
@@ -954,12 +1054,17 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
             "updated_at": datetime.fromtimestamp(bundle_path.stat().st_mtime, timezone.utc).isoformat(),
             "indicator_version": meta.get("indicator_version"),
             "hierarchy_version": meta.get("hierarchy_version"),
-            "sector_nodes": sector_nodes,
             "sectors": sector_nodes,
             "leaf_sectors": sectors,
             "instruments": [{"symbol": row[0], "name": row[1], "kind": row[2]} for row in conn.execute("SELECT symbol,name,kind FROM stocks WHERE market=? ORDER BY symbol", (market,))],
             "stocks": stocks,
         }
+        with _OVERVIEW_CACHE_LOCK:
+            _OVERVIEW_CACHE[cache_key] = payload
+            _OVERVIEW_CACHE.move_to_end(cache_key)
+            while len(_OVERVIEW_CACHE) > _OVERVIEW_CACHE_MAX:
+                _OVERVIEW_CACHE.popitem(last=False)
+        return dict(payload)
     except (sqlite3.Error, json.JSONDecodeError, KeyError) as exc:
         raise DataSourceError("data_unavailable", "The website data bundle is invalid.") from exc
     finally:

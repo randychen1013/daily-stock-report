@@ -1,8 +1,27 @@
 /* Dedicated personal Watchlist maintenance page. */
 import { formatPrice } from './chart-model.mjs';
 
-const root = document.getElementById('watchlist-page');
+const root = typeof document !== 'undefined' ? document.getElementById('watchlist-page') : null;
 const $ = id => document.getElementById(id);
+
+export function formatWatchlistItemQuote(rowMeta) {
+  if (!rowMeta) return '今日快照無資料或未上市';
+  const hasClose = rowMeta.close !== null && rowMeta.close !== undefined && Number.isFinite(Number(rowMeta.close));
+  const closeText = hasClose ? formatPrice(Number(rowMeta.close)) : '—';
+  const prText = rowMeta.eff_pr ?? '—';
+  return `收盤 ${closeText} · PR ${prText}${rowMeta.aligned ? ' · 多頭排列' : ''}`;
+}
+
+export async function hydrateWatchlistPage({ loadSnapshotMeta, reloadLists, renderItems }) {
+  let listsReady = false;
+  const metaPromise = Promise.resolve(loadSnapshotMeta()).then(() => {
+    if (listsReady) renderItems();
+  });
+  const listPromise = Promise.resolve(reloadLists()).then(() => {
+    listsReady = true;
+  });
+  await Promise.all([metaPromise, listPromise]);
+}
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -109,9 +128,7 @@ async function initialize() {
 
       const info = el('div', 'watchlist-item-info');
       const title = el('strong', null, rowMeta?.name && rowMeta.name !== item.symbol ? `${item.symbol} ${rowMeta.name}` : item.symbol);
-      const quoteText = rowMeta
-        ? `收盤 ${formatPrice(rowMeta.close)} · PR ${rowMeta.eff_pr ?? '—'}${rowMeta.aligned ? ' · 多頭排列' : ''}`
-        : '今日快照無資料或未上市';
+      const quoteText = formatWatchlistItemQuote(rowMeta);
       info.append(title, el('span', 'muted', quoteText));
 
       const noteInput = el('input', 'watchlist-note-input');
@@ -267,7 +284,7 @@ async function initialize() {
     }
   });
 
-  await Promise.all([loadSnapshotMeta(), reloadLists()]);
+  await hydrateWatchlistPage({ loadSnapshotMeta, reloadLists, renderItems });
 }
 
 if (root) {

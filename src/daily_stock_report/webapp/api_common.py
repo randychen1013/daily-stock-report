@@ -151,7 +151,9 @@ def member_methods(*methods):
             except ApiInputError as error:
                 return api_error(error.code, error.status)
             except ServiceConflict as error:
-                return api_error(error.code, 409)
+                message = str(error).strip()
+                details = {"message": message} if message and message != error.code else {}
+                return api_error(error.code, 409, **details)
 
         # Avoid HTML redirect only; wrapped authenticates every request.
         return login_not_required(wrapped)

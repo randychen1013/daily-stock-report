@@ -3,7 +3,7 @@
 {% block title %}每日看盤 · {% if market == 'TW' %}台股{% else %}美股{% endif %} | Daily Stock Report{% endblock %}
 {% block main_class %}wide-main{% endblock %}
 {% block content %}
-<div id="screener-app" class="market-workspace" data-market="{{ market }}" data-overview-url="{{ overview_url }}" data-chart-base-url="{{ chart_base_url }}" data-low-url="{% url 'screener-lows' %}" data-rs-compare-url="{{ rs_compare_url }}" data-presets-url="{{ presets_url }}" data-watchlists-url="{{ watchlists_url }}" data-initial-symbol="{{ initial_symbol }}" data-initial-sector="{{ initial_sector }}">
+<div id="screener-app" class="market-workspace" data-market="{{ market }}" data-overview-url="{{ overview_url }}" data-version-url="{{ version_url }}" data-chart-base-url="{{ chart_base_url }}" data-low-url="{% url 'screener-lows' %}" data-rs-compare-url="{{ rs_compare_url }}" data-presets-url="{{ presets_url }}" data-watchlists-url="{{ watchlists_url }}" data-initial-symbol="{{ initial_symbol }}" data-initial-sector="{{ initial_sector }}">
   <header class="workspace-heading">
     <div><p class="workspace-eyebrow">DAILY MARKET WORKSPACE</p><h1>每日看盤<span class="live-dot" aria-hidden="true"></span></h1><p class="workspace-description">瀏覽族群，逐檔對照，看清相對強弱。</p></div>
     <div class="workspace-links"><a href="{% url 'sector-statistics' %}?market={{ market }}" class="statistics-link">族群強弱統計 ↗</a><nav class="market-tabs" aria-label="切換市場"><a class="tab-btn {% if market == 'TW' %}active{% endif %}" href="{% url 'screener' %}?market=TW">台股 TW</a><a class="tab-btn {% if market == 'US' %}active{% endif %}" href="{% url 'screener' %}?market=US">美股 US</a></nav></div>

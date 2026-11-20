@@ -17,6 +17,8 @@ from daily_stock_report.web_bundle import (
     BundleSourceChangedError,
     load_bundle_chart_payload,
     load_screener_overview,
+    load_screener_shell_summary,
+    load_screener_version,
     resolve_bundle_path,
 )
 
@@ -67,6 +69,48 @@ def load_bundle_chart_for_web(
         raise SourceChangedError(str(exc)) from exc
     except ValueError as exc:
         raise ChartSelectionError(str(exc)) from exc
+
+
+def load_screener_version_for_web(market: str) -> dict[str, object]:
+    """Return lightweight snapshot version metadata for background polling."""
+    if market not in ("TW", "US"):
+        raise ChartSelectionError("Select a market available in the current source.")
+    if bundle_mode_enabled():
+        bundle_path = resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR)
+        version = load_screener_version(bundle_path, market)
+        version["source_mode"] = "verification-daily"
+        return version
+    if settings.STOCK_REPORT_SOURCE == "verification-daily":
+        raise DataSourceError("source_not_configured", "The screener source is not available.")
+    source = load_chart_source()
+    m_obj = chart_market(source, market)
+    return {
+        "market": market,
+        "source_id": source.snapshot.snapshot_id,
+        "source_mode": settings.STOCK_REPORT_SOURCE,
+        "as_of": m_obj.as_of.isoformat(),
+        "cutoff": source.snapshot.cutoff.isoformat(),
+        "is_demo": source.snapshot.is_demo,
+        "is_full_market_complete": False,
+    }
+
+
+def load_screener_shell_for_web(market: str) -> dict[str, object]:
+    """Return lightweight header summary for /screener/ HTML render without full-market scan."""
+    if market not in ("TW", "US"):
+        raise ChartSelectionError("Select a market available in the current source.")
+    if bundle_mode_enabled():
+        bundle_path = resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR)
+        summary = load_screener_shell_summary(bundle_path, market)
+        summary["source_name"] = "每日驗證快照（股本事件還原價）"
+        summary["source_mode"] = "verification-daily"
+        return summary
+    overview = load_screener_overview_for_web(market)
+    stocks = overview.get("stocks") or []
+    return {
+        **overview,
+        "initial_symbol": stocks[0]["symbol"] if stocks else "",
+    }
 
 
 def load_screener_overview_for_web(market: str) -> dict[str, object]:
@@ -195,7 +239,6 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
         "aligned_count": sum(1 for item in stocks if item["aligned"] is True),
         "classified_count": len(stocks),
         "coverage_notes": list(source.warnings),
-        "sector_nodes": sector_nodes,
         "sectors": sector_nodes,
         "leaf_sectors": sectors,
         "instruments": [{"symbol": item.symbol, "name": item.symbol, "kind": item.kind} for item in m_obj.universe],

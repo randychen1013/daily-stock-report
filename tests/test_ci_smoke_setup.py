@@ -43,3 +43,28 @@ def test_setup_refuses_deployment_or_real_data_before_creating_files(tmp_path, o
     result = invoke(state, **override)
     assert result.returncode == 2
     assert not state.exists()
+
+
+def test_synthetic_bundle_smoke_setup_generates_isolated_sqlite_bundle(tmp_path):
+    state = tmp_path / "smoke-bundle"
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("DJANGO_", "STOCK_REPORT_")) and key != "APP_BUILD_REF"}
+    env.update(STOCK_REPORT_STATE_DIR=str(state), STOCK_REPORT_SOURCE="verification-daily")
+    res = subprocess.run(
+        [sys.executable, str(SCRIPT), "--synthetic-bundle"],
+        env=env, capture_output=True, text=True, timeout=25,
+    )
+    assert res.returncode == 0, res.stderr
+    bundle_file = state / "outputs" / "daily-web-bundle.sqlite3"
+    assert bundle_file.is_file() and stat.S_IMODE(bundle_file.stat().st_mode) == 0o600
+
+
+def test_conftest_blocks_outbound_non_loopback_sockets():
+    import socket
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        with pytest.raises(RuntimeError, match="Outbound network blocked"):
+            sock.connect(("1.1.1.1", 80))
+    finally:
+        sock.close()

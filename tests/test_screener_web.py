@@ -337,7 +337,66 @@ def test_rs_compare_endpoint_validates_inputs_and_computes_exact_gains(client, t
     assert client.get("/screener/rs-compare/", {**valid, "first": second}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "first": "bad-date"}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "NaN"}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "1e-10000000"}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "999999999999999999999"}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "-101"}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "non_decline": "maybe"}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "source_id": "stale"}).status_code == 409
     assert client.get("/screener/rs-compare/?market=TW&market=US").status_code == 400
     assert client.post("/screener/rs-compare/", valid).status_code == 405
+
+
+@pytest.mark.django_db
+def test_screener_version_endpoint_shell_avoids_full_scan_and_overview_cache_invalidates(client, tmp_path, settings, monkeypatch):
+    import os
+    from daily_stock_report import web_bundle
+    from daily_stock_report.webapp import screener_views
+
+    assert client.get("/screener/version/?market=TW").status_code == 302
+    bundle_path = _write_test_bundle(tmp_path)
+    user = get_user_model().objects.create_user("version-viewer")
+    client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+
+    # 1. /screener/ HTML render must NOT call full-market load_screener_overview_for_web in bundle mode.
+    monkeypatch.setattr(
+        screener_views,
+        "load_screener_overview_for_web",
+        lambda *_: pytest.fail("HTML shell render should use lightweight summary"),
+    )
+    page = client.get("/screener/?market=TW")
+    assert page.status_code == 200
+    assert 'data-version-url="/screener/version/?market=TW"' in page.content.decode()
+
+    # 2. /screener/version/ returns minimal metadata with no-store.
+    ver_resp = client.get("/screener/version/?market=TW")
+    assert ver_resp.status_code == 200
+    assert "no-store" in ver_resp["Cache-Control"]
+    ver = ver_resp.json()
+    assert ver["market"] == "TW" and ver["source_id"] == "daily-tw-web-test"
+    assert "stocks" not in ver and "sectors" not in ver
+
+    # 3. Overview cache reuses parsed result and drops duplicate sector_nodes key, then invalidates on atomic replace.
+    web_bundle.clear_screener_overview_cache()
+    connect_calls = []
+    real_connect = web_bundle._connect_readonly
+
+    def spy_connect(path):
+        connect_calls.append(path)
+        return real_connect(path)
+
+    monkeypatch.setattr(web_bundle, "_connect_readonly", spy_connect)
+    first = web_bundle.load_screener_overview(bundle_path, "TW")
+    second = web_bundle.load_screener_overview(bundle_path, "TW")
+    assert len(connect_calls) == 1
+    assert "sector_nodes" not in first and first["sectors"]
+    assert first["source_id"] == second["source_id"]
+
+    # Atomic replace with a new inode invalidates cache immediately.
+    replacement = bundle_path.parent / "replacement.sqlite3"
+    replacement.write_bytes(bundle_path.read_bytes())
+    os.replace(replacement, bundle_path)
+    web_bundle.load_screener_overview(bundle_path, "TW")
+    assert len(connect_calls) == 2

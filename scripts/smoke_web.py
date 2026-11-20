@@ -43,6 +43,7 @@ class Page(HTMLParser):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--mode", choices=("demo", "bundle"), default="demo")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("Use a valid loopback port")
@@ -129,9 +130,13 @@ def main():
     for client in (owner, friend):
         code, _, _ = request(client, "/screener/?market=TW")
         assert code == 200
+        code, _, ver_json = request(client, "/screener/version/?market=TW")
+        ver_payload = json.loads(ver_json)
+        assert code == 200 and ver_payload["market"] == "TW" and ver_payload["source_id"]
         code, _, screener_json = request(client, "/screener/data/?market=TW")
         screener_payload = json.loads(screener_json)
         assert code == 200 and screener_payload["market"] == "TW" and screener_payload["stock_count"] > 0
+        assert screener_payload["source_id"] == ver_payload["source_id"]
         assert {s["level"] for s in screener_payload["sectors"]} == {"major", "middle", "small"}
         _, _, tw_chart_json = request(
             client,
@@ -146,11 +151,19 @@ def main():
             "source_id": screener_payload["source_id"],
         })
         code, _, rs_json = request(client, f"/screener/rs-compare/?{rs_qs}")
-        assert code == 503 and json.loads(rs_json)["error"] == "data_unavailable"
+        if args.mode == "bundle":
+            assert code == 200 and json.loads(rs_json)["source_id"] == screener_payload["source_id"]
+            stale_code, _, _ = request(
+                client,
+                f"/charts/TW/data/?symbol={screener_payload['stocks'][0]['symbol']}&source_id=stale-source-id",
+            )
+            assert stale_code == 409
+        else:
+            assert code == 503 and json.loads(rs_json)["error"] == "data_unavailable"
         for level in ("major", "middle", "small"):
             assert request(client, f"/sectors/?market=TW&level={level}")[0] == 200
 
-    for protected in ("/", "/screener/", "/screener/data/", "/screener/lows/", "/screener/rs-compare/", "/sectors/", "/watchlists/"):
+    for protected in ("/", "/screener/", "/screener/version/", "/screener/data/", "/screener/lows/", "/screener/rs-compare/", "/sectors/", "/watchlists/"):
         assert "/login/" in request(session(), protected)[1]
     assert request(session(), "/api/v1/screener/presets/?market=TW")[0] == 401
     assert request(session(), "/api/v1/watchlists/?market=TW")[0] == 401
@@ -191,11 +204,11 @@ def main():
     result = {
         "status": "passed",
         "base_url": base,
-        "source": "synthetic_demo",
+        "source": "synthetic_bundle" if args.mode == "bundle" else "synthetic_demo",
         "checks": [
             "healthz", "login", "static_assets", "javascript_modules",
             "paired_chart_page", "authenticated_chart_data",
-            "screener_and_sectors_pages", "screener_rs_compare_and_presets",
+            "screener_version_and_sectors_pages", "screener_rs_compare_and_presets",
             "watchlists_page_and_api", "anonymous_access_denied", "logout",
         ],
     }

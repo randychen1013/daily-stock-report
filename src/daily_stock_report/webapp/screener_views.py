@@ -15,7 +15,13 @@ from django.views.decorators.http import require_GET
 
 from daily_stock_report.market_data import DataSourceError
 
-from .chart_source import ChartSelectionError, bundle_mode_enabled, load_screener_overview_for_web
+from .chart_source import (
+    ChartSelectionError,
+    bundle_mode_enabled,
+    load_screener_overview_for_web,
+    load_screener_shell_for_web,
+    load_screener_version_for_web,
+)
 from daily_stock_report.web_bundle import (
     BundleSourceChangedError,
     load_bundle_rs_comparison,
@@ -44,14 +50,13 @@ def screener_view(request):
     if market not in ("TW", "US"):
         raise Http404
     try:
-        overview = load_screener_overview_for_web(market)
+        overview = load_screener_shell_for_web(market)
     except DataSourceError:
         return render(request, "webapp/chart_error.html", status=503)
     except ChartSelectionError:
         return render(request, "webapp/chart_error.html", status=400)
 
-    stocks = overview["stocks"]
-    initial_symbol = request.GET.get("symbol") or (stocks[0]["symbol"] if stocks else "")
+    initial_symbol = request.GET.get("symbol") or overview.get("initial_symbol") or ""
     initial_sector = request.GET.get("sector") or ""
     return render(
         request,
@@ -60,6 +65,7 @@ def screener_view(request):
             "market": market,
             "overview": overview,
             "overview_url": reverse("screener-data") + "?" + urlencode({"market": market}),
+            "version_url": reverse("screener-version") + "?" + urlencode({"market": market}),
             "chart_base_url": reverse("chart-data", args=[market]),
             "rs_compare_url": reverse("screener-rs-compare"),
             "presets_url": reverse("api-screener-presets"),
@@ -68,6 +74,21 @@ def screener_view(request):
             "initial_sector": initial_sector,
         },
     )
+
+
+@require_GET
+def screener_version(request):
+    """Lightweight version probe for browser background refresh without full-market scan."""
+    market = (request.GET.get("market") or "TW").upper()
+    if market not in ("TW", "US"):
+        raise Http404
+    try:
+        version = load_screener_version_for_web(market)
+    except DataSourceError:
+        return JsonResponse({"error": "data_unavailable", "message": "目前資料尚未就緒。"}, status=503)
+    except ChartSelectionError:
+        return JsonResponse({"error": "invalid_selection", "message": "請選擇目前市場。"}, status=400)
+    return JsonResponse(version, json_dumps_params={"ensure_ascii": False})
 
 
 @require_GET
@@ -182,8 +203,10 @@ def screener_rs_compare(request):
         raw_min = request.GET.get("min_gain_pct", "").strip()
         min_gain_pct = None
         if raw_min:
+            if len(raw_min) > 20 or not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)", raw_min):
+                raise ValueError("min_gain")
             parsed = float(raw_min)
-            if not math.isfinite(parsed):
+            if not math.isfinite(parsed) or not -100.0 <= parsed <= 100000.0:
                 raise ValueError("min_gain")
             min_gain_pct = Fraction(raw_min)
 

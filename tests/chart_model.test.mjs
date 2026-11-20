@@ -631,3 +631,89 @@ test('screener deep-link from sector statistics always renders list and chart ev
   });
   assert.equal(fallbackCorrupt, 1);
 });
+
+test('screener preset buttons, sector clearing, version check, debounce, and lower-pane hidden CSS work cleanly', async () => {
+  const fs = await import('node:fs');
+  const {
+    createDebounced,
+    presetButtonDisabledState,
+    resolveAppliedSectorId,
+    shouldReloadOverviewForVersion,
+  } = await import('../src/daily_stock_report/webapp/static/webapp/screener.mjs');
+
+  // 1. #save-new-preset is only disabled while busy, and always re-enabled after mutation finishes.
+  assert.deepEqual(presetButtonDisabledState(false, true), {saveNew: true, update: true, setDefault: true, remove: true});
+  assert.deepEqual(presetButtonDisabledState(false, false), {saveNew: false, update: true, setDefault: true, remove: true});
+  assert.deepEqual(presetButtonDisabledState(true, false), {saveNew: false, update: false, setDefault: false, remove: false});
+
+  // 2. Switching to a preset with empty sector_id clears stale sectorId (while applySector=false keeps explicit URL sector).
+  assert.equal(resolveAppliedSectorId('tw_pcb', '', ['tw_pcb', 'tw_foundry'], {applySector: true}), '');
+  assert.equal(resolveAppliedSectorId('tw_pcb', 'tw_foundry', ['tw_pcb', 'tw_foundry'], {applySector: true}), 'tw_foundry');
+  assert.equal(resolveAppliedSectorId('tw_pcb', '', ['tw_pcb', 'tw_foundry'], {applySector: false}), 'tw_pcb');
+
+  // 3. Lightweight version check only triggers full overview reload when source_id actually changes.
+  assert.equal(shouldReloadOverviewForVersion('snap-1', {source_id: 'snap-1'}), false);
+  assert.equal(shouldReloadOverviewForVersion('snap-1', {source_id: 'snap-2'}), true);
+  assert.equal(shouldReloadOverviewForVersion('snap-1', {}), false);
+
+  // 4. Debounce coalesces rapid input bursts and supports cancel.
+  let called = [];
+  const debounced = createDebounced(val => called.push(val), 20);
+  debounced.call('a');
+  debounced.call('ab');
+  debounced.call('abc');
+  await new Promise(r => setTimeout(r, 45));
+  assert.deepEqual(called, ['abc']);
+  debounced.call('ignored');
+  debounced.cancel();
+  await new Promise(r => setTimeout(r, 35));
+  assert.deepEqual(called, ['abc']);
+
+  // 5. CSS explicitly hides #lower-pane[hidden] so single-pane mode works despite #lower-pane{display:flex}.
+  const css = fs.readFileSync(new URL('../src/daily_stock_report/webapp/static/webapp/app.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('#lower-pane[hidden]{display:none}'));
+});
+
+test('watchlists handles null close without RangeError and re-renders when snapshot metadata arrives after lists', async () => {
+  const {
+    formatWatchlistItemQuote,
+    hydrateWatchlistPage,
+  } = await import('../src/daily_stock_report/webapp/static/webapp/watchlists.mjs');
+
+  assert.equal(formatWatchlistItemQuote(undefined), '今日快照無資料或未上市');
+  assert.equal(formatWatchlistItemQuote({close: null, eff_pr: null, aligned: false}), '收盤 — · PR —');
+  assert.equal(formatWatchlistItemQuote({close: Number.NaN, eff_pr: 88, aligned: false}), '收盤 — · PR 88');
+  assert.equal(formatWatchlistItemQuote({close: 1050, eff_pr: 95, aligned: true}), '收盤 1,050 · PR 95 · 多頭排列');
+
+  // Race case: reloadLists finishes BEFORE loadSnapshotMeta -> renderItems MUST re-run once metadata finishes!
+  let metaLoaded = false;
+  const renderedStates = [];
+  const renderItems = () => renderedStates.push(metaLoaded ? 'with-meta' : 'empty-meta');
+  await hydrateWatchlistPage({
+    reloadLists: async () => {
+      renderItems();
+    },
+    loadSnapshotMeta: async () => {
+      await new Promise(r => setTimeout(r, 15));
+      metaLoaded = true;
+    },
+    renderItems,
+  });
+  assert.deepEqual(renderedStates, ['empty-meta', 'with-meta']);
+
+  // Fast-meta case: loadSnapshotMeta finishes BEFORE reloadLists -> single render with metadata!
+  let metaLoaded2 = false;
+  const renderedStates2 = [];
+  const renderItems2 = () => renderedStates2.push(metaLoaded2 ? 'with-meta' : 'empty-meta');
+  await hydrateWatchlistPage({
+    loadSnapshotMeta: async () => {
+      metaLoaded2 = true;
+    },
+    reloadLists: async () => {
+      await new Promise(r => setTimeout(r, 15));
+      renderItems2();
+    },
+    renderItems: renderItems2,
+  });
+  assert.deepEqual(renderedStates2, ['with-meta']);
+});

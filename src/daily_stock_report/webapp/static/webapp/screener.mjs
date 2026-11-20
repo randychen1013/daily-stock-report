@@ -86,6 +86,65 @@ export async function hydrateInitialScreenerView({
   return outcome;
 }
 
+export function presetButtonDisabledState(hasSelected, busy = false) {
+  const locked = Boolean(busy);
+  const noTarget = locked || !hasSelected;
+  return {
+    saveNew: locked,
+    update: noTarget,
+    setDefault: noTarget,
+    remove: noTarget,
+  };
+}
+
+export function resolveAppliedSectorId(currentSectorId, nextSectorId, availableSectorIds, { applySector = true } = {}) {
+  if (!applySector) return currentSectorId || '';
+  if (!nextSectorId) return '';
+  return availableSectorIds.includes(nextSectorId) ? nextSectorId : '';
+}
+
+export function shouldReloadOverviewForVersion(currentSourceId, versionPayload) {
+  return Boolean(
+    versionPayload
+    && typeof versionPayload.source_id === 'string'
+    && versionPayload.source_id
+    && versionPayload.source_id !== currentSourceId,
+  );
+}
+
+export function createDebounced(fn, waitMs = 150) {
+  let timerId = null;
+  let lastArgs = null;
+  return {
+    call(...args) {
+      lastArgs = args;
+      if (timerId !== null) clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        timerId = null;
+        const callArgs = lastArgs;
+        lastArgs = null;
+        fn(...callArgs);
+      }, waitMs);
+    },
+    cancel() {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      lastArgs = null;
+    },
+    flush() {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+        const callArgs = lastArgs;
+        lastArgs = null;
+        fn(...callArgs);
+      }
+    },
+  };
+}
+
 const numericFields = [
   ['eff_pr', 'PR 強度（全納排混排）', 1, 99],
   ['equity_eff_pr', '純個股 PR（對照）', 1, 99],
@@ -554,7 +613,7 @@ async function initialize() {
         input.setAttribute('aria-label', `${label} ${text}`);
         input.dataset.key = key;
         input.dataset.op = op;
-        input.addEventListener('input', () => readFilters());
+        input.addEventListener('input', () => debouncedReadFilters.call());
         range.append(input);
       }
       const known = stocks.filter(r => typeof screenerValue(r, key) === 'number').length;
@@ -1418,9 +1477,11 @@ async function initialize() {
     }
     sel.value = presets.some(p => p.id === state.activePresetId) ? state.activePresetId : '';
     const hasSelected = Boolean(sel.value);
-    $('update-preset').disabled = !hasSelected;
-    $('set-default-preset').disabled = !hasSelected;
-    $('delete-preset').disabled = !hasSelected;
+    const btnState = presetButtonDisabledState(hasSelected, false);
+    $('save-new-preset').disabled = btnState.saveNew;
+    $('update-preset').disabled = btnState.update;
+    $('set-default-preset').disabled = btnState.setDefault;
+    $('delete-preset').disabled = btnState.remove;
     const selectedPreset = presets.find(p => p.id === sel.value);
     if (selectedPreset) {
       $('preset-name').value = selectedPreset.name;
@@ -1447,9 +1508,17 @@ async function initialize() {
       state.mode = cfg.mode;
       state.sortBy = cfg.sort_by;
       populateFilterControlsFromConfig(cfg);
-      if (applySector && cfg.sector_id && sectors.some(s => s.sector_id === cfg.sector_id)) {
-        state.sectorId = cfg.sector_id;
-        renderHierarchy();
+      if (applySector) {
+        const nextSector = resolveAppliedSectorId(
+          state.sectorId,
+          cfg.sector_id,
+          sectors.map(s => s.sector_id),
+          { applySector: true },
+        );
+        if (nextSector !== state.sectorId) {
+          state.sectorId = nextSector;
+          renderHierarchy();
+        }
       }
       state.rsCompareDraft = cfg.rs_compare;
       if (cfg.rs_compare) {
@@ -1491,26 +1560,44 @@ async function initialize() {
   }
 
   async function mutatePreset(actionFn, successMsg) {
-    for (const id of ['save-new-preset', 'update-preset', 'set-default-preset', 'delete-preset']) {
-      $(id).disabled = true;
-    }
+    const locked = presetButtonDisabledState(false, true);
+    $('save-new-preset').disabled = locked.saveNew;
+    $('update-preset').disabled = locked.update;
+    $('set-default-preset').disabled = locked.setDefault;
+    $('delete-preset').disabled = locked.remove;
     $('preset-status').textContent = '正在同步條件組合…';
     try {
       await actionFn();
       await Promise.all([refreshPresets(), refreshWatchlists()]);
-      renderPresetSelect();
       saveLocalDraft();
       $('preset-status').textContent = successMsg;
     } catch (err) {
       $('preset-status').textContent = err.message;
+    } finally {
       renderPresetSelect();
     }
   }
+
+  let lastVersionCheckAt = Date.now();
+  const debouncedReadFilters = createDebounced(() => readFilters(), 150);
+  const debouncedSearch = createDebounced(() => {
+    state.query = $('stock-search').value;
+    state.limit = 150;
+    updateList();
+  }, 150);
 
   async function refresh(manual = false) {
     if (refreshing) return;
     refreshing = true;
     try {
+      lastVersionCheckAt = Date.now();
+      if (app.dataset.versionUrl) {
+        const version = await fetchJson(app.dataset.versionUrl);
+        if (!shouldReloadOverviewForVersion(sourceId, version)) {
+          if (manual) $('screener-chart-status').textContent = `已核對最新結果 · 行情日 ${overview.as_of}`;
+          return;
+        }
+      }
       const next = await fetchJson(app.dataset.overviewUrl);
       if (next.source_id !== sourceId) {
         overview = next;
@@ -1568,7 +1655,7 @@ async function initialize() {
     const button = event.target.closest('[data-mode]');
     if (button) { state.mode = button.dataset.mode; state.limit = 150; updateList(); }
   });
-  $('stock-search').addEventListener('input', () => { state.query = $('stock-search').value; state.limit = 150; updateList(); });
+  $('stock-search').addEventListener('input', () => debouncedSearch.call());
   $('stock-sort').addEventListener('change', () => { state.sortBy = $('stock-sort').value; updateList(); });
   $('prev-stock').addEventListener('click', () => move(-1));
   $('next-stock').addEventListener('click', () => move(1));
@@ -1868,9 +1955,16 @@ async function initialize() {
   });
 
   $('refresh-data').addEventListener('click', () => refresh(true));
-  const timer = setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+  const timer = setInterval(() => { if (!document.hidden) refresh(); }, 300000);
+  const onVisibilityChange = () => {
+    if (!document.hidden && Date.now() - lastVersionCheckAt >= 60000) refresh();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', () => {
     clearInterval(timer);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    debouncedReadFilters.cancel();
+    debouncedSearch.cancel();
     if (prefetchTimer) clearTimeout(prefetchTimer);
     activeAbort?.abort();
     controller.destroy();

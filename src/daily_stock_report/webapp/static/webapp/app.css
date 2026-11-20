@@ -73,6 +73,7 @@ body:has(.market-workspace) footer{background:#0b141e;color:#7d95a8;border-top:1
 .touch-pan-btn.active{background:#244e42;border-color:#4b8971;color:#8ee8c4}
 #upper-pane{padding-bottom:2px}
 #lower-pane{display:flex;flex-direction:column;padding-top:3px;border-top:1px solid #243848}
+#lower-pane[hidden]{display:none}
 #lower-pane .chart-pane{order:1;margin-top:0}
 #lower-pane .lower-title{display:none}
 #lower-pane .instrument-header{order:2;margin-top:5px;padding-top:4px;border-top:1px solid #1d2f3e}
