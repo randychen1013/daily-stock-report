@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-11-20T21:42+08:00｜Antigravity｜唯讀確認：哪些資料會每日更新、股本與市值為何沒有每天更新
+
+- **使用者原文**：「我观察到并不是任何形式的资料都会每天更新，比如说股本或者是市值这些好像没有每天更新，请帮我确认，不要改任何程式码。」
+- **程式碼核對證據（零程式碼／資料修改）**：
+  - **每日有更新**：美股／台股每日行情價量（OHLCV）與所有衍生技術指標／RS／族群統計、美股每日母體名單／拆股檢查／復委託 ETF 清單、以及美股跨日衝突股與新上市股（每日上限 20 檔）的按需明細覆寫。
+  - **目前未每日更新**：
+    1. **台股股本（`issued_shares`）與台股市值（`market_cap`）**：[daily_sync.py:491-500](../src/daily_stock_report/market_data/daily_sync.py#L491-L500) 每日僅原樣複製既有的 `twse-companies.json`／`tpex-companies.json`，未重抓證交所／櫃買公司基本資料；且 [market_cap.py:56-99](../src/daily_stock_report/market_cap.py#L56-L99) 嚴格以「出表日期當日股數 × 同日原始收盤價」計算，不會拿舊股數乘上今日股價，因此股本與市值會停在基準日（`market_cap_is_current` 為 `False`）。
+    2. **美股市值（`market_cap`）與多數個股明細**：[us_verification_snapshot.py:321-328](../src/daily_stock_report/market_data/us_verification_snapshot.py#L321-L328) 直接讀取 Massive 單檔 `details-*.json` 的 `market_cap`；因受限於 Massive 限速，每日同步透過 `metadata-source.json` 沿用基準日明細（僅衝突股與新股更新），故大多數美股市值亦停在基準日。
+    3. **台股掛牌母體（`stock-info.json`）與除權息／減資事件（`tw-official-events`）**：同樣沿用既有快取，並於 `daily-sync-quality.json` 記錄落後天數。
+- **異動與驗證**：嚴守不改任何程式，僅更新 `docs/conversation-log.md` 並執行 `git diff --check -- docs/conversation-log.md` 後本機提交。
+
+---
+
 ## 2026-11-20T21:38+08:00｜Antigravity｜唯讀確認：程式暫停數日後重啟是否會自動補齊中間缺少的資料
 
 - **使用者原文**：「如果我中间程式暂停好几天，然后再打开，那中间缺的资料会自动补吗？帮我确认这件事情，请不要改任何程式，除了对话记录以外。」
