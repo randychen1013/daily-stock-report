@@ -793,3 +793,25 @@ test('formatPctChange and filterSectorOptions format percentages and search sect
   assert.deepEqual(filterSectorOptions(sectors, 'CABLES').map(s => s.sector_id), ['tw_connectors_cables']);
   assert.equal(filterSectorOptions(sectors, '').length, 2);
 });
+
+test('all sibling ES module imports carry cache-bust query version and resolve cleanly', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const staticDir = new URL('../src/daily_stock_report/webapp/static/webapp/', import.meta.url);
+  const mjsFiles = readdirSync(staticDir).filter(name => name.endsWith('.mjs')).sort();
+  assert.ok(mjsFiles.includes('screener.mjs'));
+
+  const relativeImportRe = /from\s+['"](\.\/[^'"]+\.mjs(?:\?[^'"]*)?)['"]/g;
+  for (const name of mjsFiles) {
+    const src = readFileSync(new URL(name, staticDir), 'utf8');
+    for (const match of src.matchAll(relativeImportRe)) {
+      assert.match(match[1], /\?v=[a-zA-Z0-9_-]+$/, `${name} has unversioned sibling import: ${match[1]}`);
+    }
+  }
+
+  const screenerMod = await import('../src/daily_stock_report/webapp/static/webapp/screener.mjs?v=test');
+  const watchlistsMod = await import('../src/daily_stock_report/webapp/static/webapp/watchlists.mjs?v=test');
+  const rendererMod = await import('../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs?v=test');
+  assert.equal(typeof screenerMod.resolveScreenerHydrationPlan, 'function');
+  assert.equal(typeof watchlistsMod.formatWatchlistItemQuote, 'function');
+  assert.equal(typeof rendererMod.createSyncChartController, 'function');
+});

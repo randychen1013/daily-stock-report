@@ -15,8 +15,8 @@ import {
   screenerValue,
   sortScreenerStocks,
   tradingViewUrl,
-} from './chart-model.mjs';
-import { createSyncChartController } from './chart-renderer.mjs';
+} from './chart-model.mjs?v=20261120';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261120';
 
 const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);

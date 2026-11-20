@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 import json
 import os
@@ -10,6 +11,7 @@ import re
 import selectors
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -261,14 +263,53 @@ def _update_summary(completed):
     return summary
 
 
-def _scheduler_cycle(python_exe, layout, env, *, trigger, run_update):
+def _published_bundle_needs_rebuild(layout) -> bool:
+    """Return True when an existing published SQLite bundle is behind deployed schema/taxonomy versions."""
+    if not isinstance(layout, Mapping):
+        return False
+    outputs_dir = layout.get("outputs_dir")
+    if not isinstance(outputs_dir, (str, Path)) or not str(outputs_dir):
+        return False
+    bundle_path = Path(outputs_dir) / "daily-web-bundle.sqlite3"
+    if bundle_path.is_symlink() or not bundle_path.is_file():
+        return False
+    try:
+        from daily_stock_report.market_data.sector_taxonomy import TW_TAXONOMY_VERSION, US_TAXONOMY_VERSION
+        from daily_stock_report.sector_hierarchy import HIERARCHY_VERSION
+        from daily_stock_report.technical_indicators import INDICATOR_VERSION
+        from daily_stock_report.web_bundle import WEB_BUNDLE_VERSION
+
+        expected = {
+            "bundle_version": WEB_BUNDLE_VERSION,
+            "indicator_version": INDICATOR_VERSION,
+            "hierarchy_version": HIERARCHY_VERSION,
+            "taxonomy_version_TW": TW_TAXONOMY_VERSION,
+            "taxonomy_version_US": US_TAXONOMY_VERSION,
+        }
+        with sqlite3.connect(bundle_path.resolve().as_uri() + "?mode=ro", uri=True) as conn:
+            meta = dict(
+                conn.execute(
+                    "SELECT key, value FROM meta WHERE key IN "
+                    "('bundle_version', 'indicator_version', 'hierarchy_version', "
+                    "'taxonomy_version_TW', 'taxonomy_version_US')"
+                )
+            )
+        return any(meta.get(key) != val for key, val in expected.items())
+    except (OSError, sqlite3.Error, ValueError):
+        return False
+
+
+def _scheduler_cycle(python_exe, layout, env, *, trigger, run_update, offline=False):
     phase = "configuration"
     try:
         config_path = sync_cloud_daily_config(layout["local_root"], layout)
         command = [python_exe, "-m", "daily_stock_report.daily_update", "--config", str(config_path)]
+        prep_command = [*command, "--prepare-cloud-inputs"] + (["--no-refresh"] if offline else [])
+        preflight_command = [*command, "--preflight"] + (["--no-refresh"] if offline else [])
+        update_command = [*command, "--no-refresh", "--no-send"] if offline else command
         phase = "preparation"
         _scheduler_event("preparing", trigger)
-        completed = _capture_daily_command([*command, "--prepare-cloud-inputs"], env, timeout=READINESS_TIMEOUT)
+        completed = _capture_daily_command(prep_command, env, timeout=READINESS_TIMEOUT)
         status, result = _readiness_result(completed, preparation=True)
         if status == "skipped":
             _scheduler_event("skipped", trigger, phase=phase, reason_code="already_running")
@@ -279,7 +320,7 @@ def _scheduler_cycle(python_exe, layout, env, *, trigger, run_update):
             return
         _scheduler_event("ready", trigger, phase=phase, repairs=_safe_repairs(result))
         phase = "preflight"
-        completed = _capture_daily_command([*command, "--preflight"], env, timeout=READINESS_TIMEOUT)
+        completed = _capture_daily_command(preflight_command, env, timeout=READINESS_TIMEOUT)
         status, result = _readiness_result(completed, preparation=False)
         if status != "ready":
             _scheduler_event("preflight_failed", trigger, reason_code="inputs_not_ready",
@@ -290,7 +331,7 @@ def _scheduler_cycle(python_exe, layout, env, *, trigger, run_update):
             phase = "update"
             _scheduler_event("starting", trigger)
             update_timeout = _daily_update_timeout(env)
-            summary = _update_summary(_capture_daily_command(command, env, timeout=update_timeout))
+            summary = _update_summary(_capture_daily_command(update_command, env, timeout=update_timeout))
             _scheduler_event("skipped" if summary["status"] == "skipped" else "finished", trigger, **summary)
     except Exception as error:
         reason = "configuration_unavailable" if phase == "configuration" else "command_failed"
@@ -325,7 +366,15 @@ def _scheduler_loop(
 ) -> None:
     if stop_event.is_set():
         return
-    _scheduler_cycle(python_exe, layout, env, trigger="startup", run_update=False)
+    needs_rebuild = _published_bundle_needs_rebuild(layout)
+    _scheduler_cycle(
+        python_exe,
+        layout,
+        env,
+        trigger="startup_rebuild" if needs_rebuild else "startup",
+        run_update=needs_rebuild,
+        offline=needs_rebuild,
+    )
     while not stop_event.is_set():
         try:
             next_run, delay = next_taipei_schedule_delay()

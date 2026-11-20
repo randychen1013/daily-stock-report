@@ -460,3 +460,89 @@ def test_entrypoint_registers_sigterm_handler_for_graceful_shutdown(scheduler, m
     assert scheduler.main() == 0
     assert signal.SIGTERM in registered and signal.SIGINT in registered
     assert terminated == ['caddy', 'gunicorn']
+
+
+def _write_meta_bundle(outputs_dir: Path, meta: dict[str, str]) -> Path:
+    import sqlite3
+
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+    path = outputs_dir / 'daily-web-bundle.sqlite3'
+    path.unlink(missing_ok=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+        conn.executemany('INSERT INTO meta VALUES (?, ?)', list(meta.items()))
+        conn.commit()
+    return path
+
+
+def test_startup_rebuild_triggers_offline_update_only_when_bundle_versions_stale(scheduler, monkeypatch, capsys, tmp_path):
+    from daily_stock_report.market_data.sector_taxonomy import TW_TAXONOMY_VERSION, US_TAXONOMY_VERSION
+    from daily_stock_report.sector_hierarchy import HIERARCHY_VERSION
+    from daily_stock_report.technical_indicators import INDICATOR_VERSION
+    from daily_stock_report.web_bundle import WEB_BUNDLE_VERSION
+
+    outputs_dir = tmp_path / 'outputs'
+    _write_meta_bundle(
+        outputs_dir,
+        {
+            'bundle_version': WEB_BUNDLE_VERSION,
+            'indicator_version': 'daily-technical-v2',
+            'hierarchy_version': HIERARCHY_VERSION,
+            'taxonomy_version_TW': TW_TAXONOMY_VERSION,
+            'taxonomy_version_US': US_TAXONOMY_VERSION,
+        },
+    )
+    layout = {'local_root': str(tmp_path), 'outputs_dir': str(outputs_dir)}
+    commands = []
+    replies = iter([preparation(), preflight(), update(), preparation(), preflight(), update()])
+    monkeypatch.setattr(scheduler, 'sync_cloud_daily_config', lambda *_: Path('/data/local/daily-update.json'))
+    monkeypatch.setattr(
+        scheduler,
+        'next_taipei_schedule_delay',
+        lambda: (datetime.fromisoformat('2026-11-21T09:30:00+08:00'), 600),
+    )
+
+    def run(command, env, *, timeout):
+        commands.append((command, timeout))
+        return subprocess.CompletedProcess(command, 0, json.dumps(next(replies)), '')
+
+    monkeypatch.setattr(scheduler, '_capture_daily_command', run)
+    scheduler._scheduler_loop('python-fixture', layout, {}, StopAfterSlots())
+
+    assert len(commands) == 6
+    assert commands[0][0][-2:] == ['--prepare-cloud-inputs', '--no-refresh']
+    assert commands[1][0][-2:] == ['--preflight', '--no-refresh']
+    assert commands[2][0][-2:] == ['--no-refresh', '--no-send']
+    assert commands[3][0][-1] == '--prepare-cloud-inputs'
+    assert commands[4][0][-1] == '--preflight'
+    assert commands[5][0][-1] == '/data/local/daily-update.json'
+    records = events(capsys)
+    startup_finished = [r for r in records if r['event'] == 'finished' and r['trigger'] == 'startup_rebuild']
+    assert len(startup_finished) == 1 and startup_finished[0]['status'] == 'complete'
+
+    # Matching all 5 version keys -> readiness-only startup (no startup update)
+    _write_meta_bundle(
+        outputs_dir,
+        {
+            'bundle_version': WEB_BUNDLE_VERSION,
+            'indicator_version': INDICATOR_VERSION,
+            'hierarchy_version': HIERARCHY_VERSION,
+            'taxonomy_version_TW': TW_TAXONOMY_VERSION,
+            'taxonomy_version_US': US_TAXONOMY_VERSION,
+        },
+    )
+    commands.clear()
+    replies = iter([preparation(), preflight(), preparation(), preflight(), update()])
+    scheduler._scheduler_loop('python-fixture', layout, {}, StopAfterSlots())
+    assert [c[0][-1] for c in commands] == [
+        '--prepare-cloud-inputs', '--preflight', '--prepare-cloud-inputs', '--preflight', '/data/local/daily-update.json'
+    ]
+
+    # Missing or unreadable bundle -> safe readiness-only startup without crashing
+    (outputs_dir / 'daily-web-bundle.sqlite3').write_text('corrupted-not-sqlite', encoding='utf-8')
+    commands.clear()
+    replies = iter([preparation(), preflight(), preparation(), preflight(), update()])
+    scheduler._scheduler_loop('python-fixture', layout, {}, StopAfterSlots())
+    assert [c[0][-1] for c in commands] == [
+        '--prepare-cloud-inputs', '--preflight', '--prepare-cloud-inputs', '--preflight', '/data/local/daily-update.json'
+    ]

@@ -434,7 +434,7 @@ def test_caddyfiles_and_dockerfile_enable_compression_revalidation_and_locked_uv
     for name in ("deploy/Caddyfile", "deploy/Caddyfile.vps"):
         text = (repo_root / name).read_text(encoding="utf-8")
         assert "encode zstd gzip" in text
-        assert 'header Cache-Control "no-cache"' in text
+        assert 'header Cache-Control "no-cache, must-revalidate"' in text
     dockerfile = (repo_root / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY pyproject.toml uv.lock README.md ./" in dockerfile
     assert "uv sync --frozen --no-dev" in dockerfile

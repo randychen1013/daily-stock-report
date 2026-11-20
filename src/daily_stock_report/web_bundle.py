@@ -714,6 +714,7 @@ def export_web_bundle(
                 meta_rows.append((f"as_of_{m_code}", vm.as_of.isoformat()))
                 meta_rows.append((f"benchmark_{m_code}", vm.benchmark or ""))
                 meta_rows.append((f"ranking_status_{m_code}", vm.ranking_status))
+                meta_rows.append((f"taxonomy_version_{m_code}", tax.version))
                 meta_rows.append((f"sessions_{m_code}", json.dumps([s.date.isoformat() for s in sessions_slice])))
                 meta_rows.append((f"session_closes_{m_code}", json.dumps({s.date.isoformat(): s.closed_at.isoformat() for s in sessions_slice})))
 

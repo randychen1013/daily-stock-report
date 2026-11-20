@@ -8,7 +8,7 @@
 	handle /static/* {
 		root * {$DJANGO_STATIC_ROOT}
 		uri strip_prefix /static
-		header Cache-Control "no-cache"
+		header Cache-Control "no-cache, must-revalidate"
 		file_server
 	}
 

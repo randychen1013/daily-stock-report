@@ -415,3 +415,8 @@ def test_export_web_bundle_with_etf_and_emerging_preserves_pr_and_sector_ranks(t
     assert tw_chart["benchmark"]["candles"][-1]["volume"] == 5000000
     us_chart = load_bundle_chart_payload(bundle_path, "US", symbol="SPY", benchmark="QQQ")
     assert us_chart["stock"]["candles"][-1]["volume"] == 4000000
+
+    with sqlite3.connect(bundle_path) as conn:
+        bundle_meta = dict(conn.execute("SELECT key, value FROM meta"))
+    assert bundle_meta["taxonomy_version_TW"] == "v2"
+    assert bundle_meta["taxonomy_version_US"] == "v3"
