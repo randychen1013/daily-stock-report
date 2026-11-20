@@ -415,6 +415,7 @@ def prune_old_daily_sources(
 
 def _sources_fingerprint(sources: Mapping[str, object]) -> str:
     """Compute a deterministic fingerprint over active source paths, key manifests, and bundle versions."""
+    from .market_data.sector_taxonomy import TW_TAXONOMY_VERSION, US_TAXONOMY_VERSION
     from .sector_hierarchy import HIERARCHY_VERSION
     from .technical_indicators import INDICATOR_VERSION
     from .web_bundle import WEB_BUNDLE_VERSION
@@ -426,6 +427,8 @@ def _sources_fingerprint(sources: Mapping[str, object]) -> str:
                 'web_bundle_version': WEB_BUNDLE_VERSION,
                 'indicator_version': INDICATOR_VERSION,
                 'hierarchy_version': HIERARCHY_VERSION,
+                'tw_taxonomy_version': TW_TAXONOMY_VERSION,
+                'us_taxonomy_version': US_TAXONOMY_VERSION,
             },
             sort_keys=True,
         ).encode('utf-8')

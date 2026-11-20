@@ -94,9 +94,9 @@ def test_fetch_and_load_us_etf_metadata(tmp_path):
     )
     by_sym = {item.symbol: item for item in extras}
     assert set(by_sym) == {"QQQ", "SPY", "NEWX"}
-    assert by_sym["QQQ"].sector_ids == ("us_etf_nasdaq",)
+    assert by_sym["QQQ"].sector_ids == ("us_etf_us_equity",)
     assert by_sym["QQQ"].listed_on is None
-    assert by_sym["SPY"].sector_ids == ("us_etf_arca",)
+    assert by_sym["SPY"].sector_ids == ("us_etf_us_equity",)
     assert by_sym["SPY"].exchange == "ARCX"
     assert by_sym["NEWX"].sector_ids == ("us_etf_bats",)
     # Spec invariant: never infer listed_on from first_bar when official list_date metadata is absent.
@@ -197,8 +197,8 @@ def test_fetch_and_load_tw_extras_including_7924_etf_and_taiex_ohlcv(tmp_path):
     loaded = load_tw_extras(tw_src, tw_extras, sessions, raw_tw, existing_symbols={"2330"}, events_dir=events_dir)
     by_sym = {item.symbol: item for item in loaded}
     assert set(by_sym) == {"7924", "0050", "00679B"}
-    assert by_sym["0050"].kind == "etf" and by_sym["0050"].sector_ids == ("tw_etf_listed",)
-    assert by_sym["00679B"].kind == "etf" and by_sym["00679B"].sector_ids == ("tw_etf_otc",)
+    assert by_sym["0050"].kind == "etf" and by_sym["0050"].sector_ids == ("tw_etf_broad",)
+    assert by_sym["00679B"].kind == "etf" and by_sym["00679B"].sector_ids == ("tw_etf_bond",)
     assert by_sym["7924"].kind == "emerging"
     assert by_sym["7924"].exchange == "ESB"
     assert by_sym["7924"].listed_on == date(2026, 6, 26)
@@ -221,3 +221,22 @@ def test_discover_tw_extra_targets_ignores_literal_none_dates_when_plan_advances
     )
     targets = discover_tw_extra_targets(tw_src)
     assert "0050" in targets and targets["0050"]["kind"] == "etf"
+
+
+def test_classify_us_and_tw_etf_sectors_by_theme():
+    from daily_stock_report.market_data.extras import classify_tw_etf_sector, classify_us_etf_sector
+
+    assert classify_us_etf_sector("AMDL", "GraniteShares 2x Long AMD Daily ETF", "XNAS")[0] == "us_etf_leveraged_inv"
+    assert classify_us_etf_sector("JEPI", "JPMorgan Equity Premium Income ETF", "ARCX")[0] == "us_etf_income_options"
+    assert classify_us_etf_sector("HYG", "iShares iBoxx $ High Yield Corporate Bond ETF", "ARCX")[0] == "us_etf_fixed_income"
+    assert classify_us_etf_sector("GLD", "SPDR Gold Shares", "ARCX")[0] == "us_etf_commodity_fx"
+    assert classify_us_etf_sector("CIBR", "First Trust NASDAQ Cybersecurity ETF", "XNAS")[0] == "us_etf_tech_thematic"
+    assert classify_us_etf_sector("EFA", "iShares MSCI EAFE ETF", "ARCX")[0] == "us_etf_intl_equity"
+    assert classify_us_etf_sector("VOO", "Vanguard S&P 500 ETF", "ARCX")[0] == "us_etf_us_equity"
+
+    assert classify_tw_etf_sector("00631L", "元大台灣50正2")[0] == "tw_etf_leveraged_inv"
+    assert classify_tw_etf_sector("00679B", "元大美債20年")[0] == "tw_etf_bond"
+    assert classify_tw_etf_sector("0056", "元大高股息")[0] == "tw_etf_dividend"
+    assert classify_tw_etf_sector("00830", "國泰費城半導體")[0] == "tw_etf_intl_thematic"
+    assert classify_tw_etf_sector("0052", "富邦科技")[0] == "tw_etf_tech_sector"
+    assert classify_tw_etf_sector("0050", "元大台灣50")[0] == "tw_etf_broad"

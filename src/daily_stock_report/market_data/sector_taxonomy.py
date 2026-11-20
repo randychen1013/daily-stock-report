@@ -12,8 +12,8 @@ from urllib.parse import quote
 from ..sectors import SectorTaxonomy
 from .acquisition_io import read_cached_response
 
-TW_TAXONOMY_VERSION = "tw-ic-tpex-fine-v2"
-US_TAXONOMY_VERSION = "us-sic-desc-fine-v3"
+TW_TAXONOMY_VERSION = "tw-ic-tpex-fine-v3"
+US_TAXONOMY_VERSION = "us-sic-desc-fine-v4"
 MASSIVE_TICKER_URL = "https://api.massive.com/v3/reference/tickers/{symbol}?date={as_of}"
 
 # Official TWSE/TPEx exchange industry code fallback table for listings outside ic.tpex.org.tw.
@@ -69,19 +69,29 @@ TW_FINE_RULES: tuple[tuple[str, str, str], ...] = (
     ("tw_optical_comm", "光通訊與網通設備", r"光通訊|光纖|交換器|路由器|基地台|通訊網路|通信網路|衛星通訊|無線通訊|有線通訊|網路基礎設施"),
     ("tw_telecom", "電信營運服務", r"電信服務"),
     ("tw_server_cloud", "伺服器與資料中心硬體", r"伺服器|資料中心|運算設備|運算元件"),
-    ("tw_pc_peripherals", "電腦與週邊系統", r"電腦及週邊|(?<!工業)電腦|筆電|主機板|顯示卡|鍵盤|滑鼠|機殼|電源線|連接器|線材"),
+    ("tw_connectors_cables", "連接器與線材", r"連接器|連接線|線材"),
+    ("tw_security_surveillance", "安全監控與電腦視覺", r"安全監控|監控系統|電腦視覺|影像辨識"),
+    ("tw_pc_systems", "筆電、桌機與主機板機殼", r"筆記型電腦|筆電|桌上型電腦|主機板|顯示卡|機殼|印表機|多功能事務機|鍵盤|滑鼠|電源線"),
+    ("tw_pc_peripherals", "電腦週邊零組件", r"電腦及週邊|(?<!筆記型)(?<!桌上型)(?<!工業)電腦(?!視覺)"),
     ("tw_grid_heavy_elec", "重電與智慧電網", r"智慧電網|變壓器|配電|電力系統|電力零售|電網營造|電纜|電線|重電|機電系統工程"),
     ("tw_semi_equip", "半導體與電子設備材料", r"生產製程|檢測設備|光罩|半導體用化學|靶材|研磨|特用化學|化學品"),
     ("tw_green_storage", "綠能太陽能與儲能電池", r"太陽能|風力發電|電池|儲能|燃料電池|環保潔能|潔能"),
     ("tw_ev_auto", "電動車與車用電子", r"電動車|電動汽車|汽車|車用|車用機械|傳動元件"),
-    ("tw_display_optics", "光電面板與光學照明", r"顯示器|面板|LED|光學鏡|觸控|背光|特殊照明|光學元件/模組|顯示技術"),
+    ("tw_led_lighting", "LED 與照明應用", r"LED|光源/磊晶|特殊照明|燈具/應用"),
+    ("tw_optics_lens", "光學鏡頭與鏡片", r"光學鏡頭|光學元件/模組|(?<!隱型眼鏡、)(?<!隱形眼鏡、)光學鏡片"),
+    ("tw_display_panel", "平面顯示器與觸控面板", r"平面顯示器|顯示器模組|面板|觸控|背光|擴散膜|增亮膜|導光板|顯示技術|監視器/顯示器"),
     ("tw_xr_wearables", "XR、穿戴與智慧感測", r"體驗科技|穿戴式裝置|感測裝置|深度感測|環境感知|使用者感知|手勢/動作|SLAM|移動控制"),
     ("tw_robotics_ind", "工業自動化與電機機械", r"機器人|自動化|工具機|工業電腦|減速機|伺服馬達|氣壓|油空壓|智慧設備|輸送機械|五金元件|電機機械|電控元件|沖壓零組件|鋼鑄鐵元件"),
     ("tw_aerospace_def", "航太軍工與無人機衛星", r"航空|航太|太空衛星|軍工|無人機|國防"),
-    ("tw_biopharma", "生技與新藥研發", r"新藥|製藥|藥品|再生醫療|細胞治療|疫苗|原料藥"),
-    ("tw_medtech", "醫療器材與檢測", r"醫療器材|醫療耗材|生物檢測|隱型眼鏡|體溫計|人工關節"),
+    ("tw_regen_cell_bio", "再生醫療與幹細胞治療", r"再生醫療|細胞治療|幹細胞"),
+    ("tw_pharma_api", "原料藥與藥品通路", r"原料藥|藥品代理銷售"),
+    ("tw_biopharma", "新藥研發與中西藥製劑", r"新藥|中、西藥製劑|(?<!原料)製藥|疫苗"),
+    ("tw_ivd_testing", "生物檢測與體外診斷", r"生物檢測|體外診斷|基因檢測|試劑"),
+    ("tw_contact_lens", "隱形眼鏡與眼科醫材", r"隱型眼鏡|隱形眼鏡|眼科"),
+    ("tw_medtech", "醫療器材與醫用耗材", r"醫療器材|醫療耗材|體溫計|血壓計|人工關節|衛生用品|醫療院所"),
     ("tw_cybersecurity", "資安與網路安全", r"資安|資訊安全|資通訊安全|安全防護|資料安全|雲端安全|網頁安全|網頁內容安全|行動安全|端點安全|物聯網安全|身分認證|安全營運|數位身分"),
-    ("tw_ai_cloud_sw", "AI、大數據與雲端軟體", r"人工智慧|大數據|雲端運算|雲端平台|雲端服務|儲存處理|資料庫|軟體服務|系統整合|資訊系統建置|SaaS|AI應用|機器學習|自然語言處理|分析工具|資料處理|資料分析|數據分析|資料聚合|資訊聚合"),
+    ("tw_system_integration", "系統整合與資訊服務", r"系統整合|資訊系統建置|軟體服務|資料處理服務"),
+    ("tw_ai_cloud_sw", "AI、大數據與雲端軟體", r"人工智慧|大數據|雲端運算|雲端平台|雲端服務|儲存處理|資料庫|應用/系統軟體|應用軟體|SaaS|AI應用|機器學習|自然語言處理|分析工具|資料分析|數據分析|資料聚合|資訊聚合"),
     ("tw_fintech_ecom", "金融科技與電子商務", r"金融科技|區塊鏈|電子商務|支付|金流串接|監理法遵|理財投資|錢包/資產管理|交易撮\(媒\)合|店點開設管理|自有產品\(服務\)銷售|行銷廣告|商業應用"),
     ("tw_finance", "金融銀行與證券保險", r"銀行|金控|證券|保險|票券|租賃"),
     ("tw_construction", "建材營造與工程", r"(?<!電網)營造|建設|不動產|水泥|預拌|玻璃陶瓷"),
@@ -91,7 +101,10 @@ TW_FINE_RULES: tuple[tuple[str, str, str], ...] = (
     ("tw_oil_gas", "油電燃氣與汽電共生", r"油電燃氣|汽電共生|天然瓦斯|加油站"),
     ("tw_textile_apparel", "紡織、製鞋與運動休閒", r"紡織|成衣|製鞋|運動休閒|運動科技|運動用品|紗線|布料|休閒車"),
     ("tw_paper_print", "造紙與文化印刷", r"造紙|紙漿|文化用紙|工業用紙|文化印刷"),
-    ("tw_food_retail", "食品飲料與百貨通路", r"食品|飲料|百貨|量販|實體通路|(?<!電力)零售|餐飲|觀光|旅館|旅遊服務|農業"),
+    ("tw_health_supplements", "保健食品與食品生技", r"保健食品|食品生技|膳食補充"),
+    ("tw_hospitality_dining", "餐飲連鎖與觀光旅館", r"餐飲|觀光|旅館|飯店|旅遊服務|旅行社"),
+    ("tw_retail_trade", "百貨零售與貿易通路", r"百貨|量販|實體通路|(?<!電力)(?<!藥品)(?<!食品)零售|(?<!藥品)代理商|經銷商|貿易商"),
+    ("tw_food_agri", "食品飲料與農業科技", r"(?<!保健)食品(?!飲料生產用機械|生技)|飲料(?!生產用機械)|農業科技|農林漁牧|加工食品"),
     ("tw_cultural_home", "文創遊戲、休閒娛樂與居家", r"文創|文化創意|遊戲|數位娛樂|數位內容|居家生活|家具|休閒娛樂|娛樂服務|高爾夫|廣播電視|電影|流行音樂|出版|工藝"),
 )
 
@@ -113,7 +126,22 @@ US_DESCRIPTION_RULES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("us_optical_net", "光通訊與高速網路 (Optical & Networking Hardware)", r"\b(?:optical transceivers?|photonics|photonic devices?|optical engines?|fiber[- ]optic|ethernet switch(?:ing)?|optical networking|wired networking|data center networking|semiconductor-based connectivity|optical interconnects?|copper and optical interconnect|data center connectivity|retimer|serdes|400g|800g)\b", ("3576", "3661", "3663", "3674", "3679", "3827")),
     ("us_servers_cloud_hw", "伺服器與AI硬體系統 (Servers & Cloud Hardware)", r"\b(?:rack-scale|ai servers?|data center servers?|compute clusters?|enterprise storage systems?)\b", ("3571", "3577")),
     ("us_cybersecurity", "資安軟體 (Cybersecurity)", r"\b(?:cybersecurity|zero trust|endpoint security|threat detection|identity security|cloud security)\b", ("7372", "7373", "7374")),
-    ("us_enterprise_saas", "企業雲端與AI軟體 (Enterprise & Cloud SaaS)", r"\b(?:saas|software-as-a-service|cloud platforms?|enterprise software|database management|ai software|infrastructure software)\b", ("7372", "7371", "7374")),
+    ("us_ai_data_sw", "AI 平台與數據分析軟體 (AI & Data Analytics)", r"\b(?:artificial intelligence|machine learning|generative ai|data analytics|data platforms?|big data|data warehouse|observability|business intelligence)\b", ("7370", "7371", "7372", "7373", "7374")),
+    ("us_cloud_devops", "雲端基礎設施與開發維運 (Cloud Infra & DevOps)", r"\b(?:devops|cloud infrastructure|database management|api management|content delivery|edge computing|kubernetes|developer platforms?|infrastructure software)\b", ("7370", "7371", "7372", "7373", "7374")),
+    ("us_enterprise_saas", "企業應用與垂直 SaaS (Enterprise & Vertical SaaS)", r"\b(?:saas|software-as-a-service|enterprise software|crm|erp|workflow automation|human capital management)\b", ("7370", "7371", "7372", "7373", "7374")),
+    ("us_bio_oncology", "腫瘤與癌症療法 (Oncology & Cancer)", r"\b(?:oncology|cancer|tumors?|tumours?|car-t|immuno-oncology|leukemia|lymphoma|melanoma|myeloma)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_bio_immunology", "自體免疫與發炎療法 (Immunology & Inflammation)", r"\b(?:autoimmune|immunolog\w*|inflammatory|dermatolog\w*|rheumatoid|psoriasis|asthma|allergy|atopic)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_bio_gene_rna", "基因、RNA 與細胞治療 (Gene, RNA & Cell Therapy)", r"\b(?:gene therapy|gene editing|crispr|mrna|sirna|oligonucleotide|cell therapy|stem cell|rare diseases?|orphan drugs?|regenerative medicine)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_bio_metabolic", "代謝、減重 GLP-1 與心血管 (Metabolic, GLP-1 & Cardio)", r"\b(?:obesity|diabetes|metabolic|glp-1|endocrin\w*|cardiovascular|cardiometabolic|hypertension|heart failure)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_bio_neurology", "中樞神經與腦科學 (CNS & Neurology)", r"\b(?:neurolog\w*|central nervous system|alzheimer|parkinson|psychiatr\w*|epilep\w*|neurodegenerat\w*|schizophrenia|migraine|neuroscience)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_bio_infectious", "疫苗與抗感染藥物 (Vaccines & Infectious Disease)", r"\b(?:vaccines?|infectious diseases?|antiviral|antibiotic|anti-infective|antimicrobial|virology|hepatitis|hiv)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_bio_cdmo_diag", "委託研發製造與體外診斷 (CDMO, CRO & Diagnostics)", r"\b(?:cdmo|contract research|contract manufacturing|clinical trial services|in vitro diagnostics?|molecular diagnostics?|biomarkers?)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_bio_cannabis", "大麻與植物生技 (Cannabis Biotech)", r"\b(?:cannabis|marijuana|cannabinoids?|hemp)\b", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_precious_metals", "黃金與白銀貴金屬礦業 (Gold & Silver Mining)", r"\b(?:gold|silver|precious metals?|platinum|palladium|gold royalty)\b", ("1000", "1040", "1090", "6795")),
+    ("us_critical_minerals", "銅、鋰、鈾與稀土關鍵礦產 (Critical Minerals & Uranium)", r"\b(?:copper|lithium|uranium|rare earth|cobalt|nickel|graphite|critical minerals?|vanadium|tungsten)\b", ("1000", "1040", "1090", "1400", "6795")),
+    ("us_surgical_devices", "外科手術與植入式醫材 (Surgical & Implantable Devices)", r"\b(?:surgical|implants?|orthopedic|cardiovascular devices?|stents?|catheters?|pacemakers?|neurostimulation|ophthalm\w*|robotic surgery|prosthetic|dental)\b", ("3841", "3842", "3844", "3845", "3851")),
+    ("us_life_sci_diag", "生命科學儀器與檢測試劑 (Life Science Tools & Diagnostics)", r"\b(?:(?:medical|clinical|molecular|in vitro|laboratory)\s+diagnostics?|sequencing|genomics?|laboratory instruments?|medical imaging|mri|ultrasound|assays?|clinical laboratory)\b", ("3826", "3841", "3844", "3845", "8071")),
+    ("us_fintech_payments", "金融科技、支付與消費信貸 (FinTech & Payments)", r"\b(?:fintech|payment processing|digital payments?|digital banking|neobank|buy now pay later|credit card network|point-of-sale|consumer lending|remittance)\b", ("6021", "6022", "6029", "6099", "6141", "6153", "6162", "6163", "6199", "6200", "6211", "6282", "7370", "7372", "7374", "7389")),
 )
 _COMPILED_US_DESC_RULES = tuple(
     (sid, name, re.compile(pat, re.I), frozenset(sics))
@@ -131,26 +159,32 @@ US_SIC_RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("us_comms_equip", "網通與通訊設備 (Communications Equipment)", ("3661", "3663", "3669")),
     ("us_telecom", "電信與通訊服務 (Telecom Services)", ("4812", "4813", "4899")),
     ("us_precision_instr", "精密量測儀器與光學設備 (Test, Measurement & Optics)", ("3823", "3825", "3827", "3829", "3861")),
-    ("us_enterprise_saas", "軟體與雲端服務 (Software & IT Services)", ("7370", "7371", "7372", "7373", "7374")),
+    ("us_enterprise_saas", "企業應用與垂直 SaaS (Enterprise & Vertical SaaS)", ("7370", "7371", "7372", "7373", "7374")),
     ("us_business_services", "企業顧問、廣告與商業服務 (Business & Professional Services)", ("7310", "7311", "7320", "7340", "7350", "7359", "7363", "7381", "7389", "8711", "8734", "8741", "8742")),
-    ("us_biopharma", "生技與製藥 (Biopharma & Therapeutics)", ("2833", "2834", "2835", "2836", "8731")),
+    ("us_biopharma", "綜合製藥與專科藥品 (General & Specialty Pharma)", ("2833", "2834", "2835", "2836", "8731")),
     ("us_medtech", "醫療器材與生命科學 (MedTech & Diagnostics)", ("3841", "3842", "3844", "3845", "3826", "3851", "8071")),
     ("us_healthcare_services", "醫療照護服務與醫保 (Healthcare Services & Managed Care)", ("5122", "6324", "8000", "8011", "8050", "8051", "8062", "8082", "8090")),
     ("us_aerospace_def", "航太與國防 (Aerospace & Defense)", ("3721", "3724", "3728", "3760", "3812", "3480")),
     ("us_auto_ev", "汽車與電動車供應鏈 (Auto & EV)", ("3711", "3713", "3714", "3743", "3751", "5500", "5531", "7500", "7510")),
-    ("us_oil_gas", "石油與天然氣能源 (Oil & Gas)", ("1311", "1381", "1382", "1389", "2911", "3533", "4610", "4922", "4923", "4924", "5172", "6792")),
+    ("us_oil_ep_services", "油氣探勘生產與油服 (Oil & Gas E&P & Services)", ("1311", "1381", "1382", "1389", "3533", "6792")),
+    ("us_oil_midstream_refining", "油氣管線中游與煉油 (Midstream & Refining)", ("2911", "4610", "4922", "4923", "4924", "5172")),
     ("us_utilities_power", "公用事業與水電環保 (Utilities & Environmental Services)", ("4911", "4931", "4932", "4941", "4953", "4955")),
-    ("us_banks_finance", "銀行與金融服務 (Banks & Financials)", ("6021", "6022", "6029", "6035", "6036", "6099", "6141", "6153", "6162", "6163", "6199", "6200", "6211", "6221", "6282", "6794")),
+    ("us_regional_banks", "商業與區域銀行 (Commercial & Regional Banks)", ("6021", "6022", "6029", "6035", "6036")),
+    ("us_capital_markets", "券商、投行與資產管理 (Brokers & Asset Mgmt)", ("6200", "6211", "6221", "6282")),
+    ("us_fintech_payments", "金融科技、支付與消費信貸 (FinTech & Payments)", ("6099", "6141", "6153", "6162", "6163", "6199")),
+    ("us_banks_finance", "其他金融與授權控股 (Diversified Financials)", ("6794",)),
     ("us_insurance", "保險業 (Insurance)", ("6311", "6321", "6331", "6351", "6361", "6411")),
-    ("us_mining_metals", "礦業與基礎金屬 (Mining & Metals)", ("1000", "1040", "1090", "1220", "1221", "1400", "3310", "3312", "3334", "3341", "3350", "3357", "3360", "3440", "3443", "3460", "3470", "3490", "5051", "6795")),
+    ("us_mining_metals", "鋼鐵、鋁材與基礎金屬 (Steel & Industrial Metals)", ("1000", "1040", "1090", "1220", "1221", "1400", "3310", "3312", "3334", "3341", "3350", "3357", "3360", "3440", "3443", "3460", "3470", "3490", "5051", "6795")),
     ("us_industrial_mach", "工業機械與設備 (Industrial Machinery)", ("3411", "3420", "3430", "3510", "3523", "3531", "3550", "3560", "3561", "3564", "3569", "3580", "3585", "3590", "3990", "5080", "5084", "5099")),
     ("us_chemicals_materials", "化學塑化、造紙與包材 (Chemicals, Plastics & Packaging)", ("2400", "2621", "2650", "2670", "2800", "2810", "2821", "2851", "2860", "2870", "2890", "3089")),
     ("us_construction_eng", "建材營造與基礎工程 (Construction & Building Materials)", ("1520", "1531", "1600", "1623", "1700", "2451", "3241", "3272", "5030", "5200", "5211")),
     ("us_shipping_logistics", "航空貨運與倉儲物流 (Airlines, Shipping & Logistics)", ("3730", "4011", "4213", "4400", "4412", "4512", "4513", "4522", "4700", "4731")),
     ("us_agribusiness", "農業與農林漁牧 (Agribusiness & Agriculture)", ("0100", "0200", "0700", "0800", "0900", "5150")),
     ("us_food_beverage", "食品飲料、餐飲與菸草消費 (Food, Beverage & Dining)", ("2000", "2011", "2030", "2033", "2040", "2060", "2070", "2080", "2082", "2086", "2090", "2111", "5140", "5141", "5190", "5411", "5810", "5812")),
-    ("us_retail_apparel", "品牌零售、服飾居家與美妝 (Retail, Apparel & Consumer Goods)", ("2300", "2320", "2510", "2511", "2840", "2844", "3021", "3100", "3140", "3630", "3634", "3651", "3944", "3949", "5311", "5331", "5600", "5651", "5661", "5712", "5900", "5912", "5940", "5961", "5990", "7200")),
-    ("us_media_hospitality", "媒體娛樂、旅遊與飯店休閒 (Media, Hotels & Recreation)", ("2711", "2731", "2750", "2780", "4832", "4833", "4841", "7000", "7011", "7812", "7830", "7900", "7990", "7997")),
+    ("us_apparel_luxury", "服飾鞋類、美妝與品牌消費 (Apparel & Beauty)", ("2300", "2320", "2840", "2844", "3021", "3100", "3140", "5600", "5651", "5661")),
+    ("us_retail_home", "綜合零售、家居與耐久消費品 (Retail & Home Goods)", ("2510", "2511", "3630", "3634", "3651", "3944", "3949", "5311", "5331", "5712", "5900", "5912", "5940", "5961", "5990", "7200")),
+    ("us_media_gaming", "串流媒體、出版與娛樂 (Media & Entertainment)", ("2711", "2731", "2750", "2780", "4832", "4833", "4841", "7812", "7830")),
+    ("us_travel_leisure", "飯店、博弈與休閒旅遊 (Hotels & Leisure)", ("7000", "7011", "7900", "7990", "7997")),
     ("us_education", "線上與教育服務 (Education Services)", ("8200",)),
 )
 _US_SIC_INDEX = {sic: (sid, name) for sid, name, sics in US_SIC_RULES for sic in sics}
@@ -162,24 +196,30 @@ US_MISSING_SIC_FALLBACK_RULES: tuple[tuple[str, str, str], ...] = (
     ("us_crypto_digital", "加密貨幣與區塊鏈資產 (Crypto & Digital Assets)", r"\b(?:bitcoin mining|cryptocurrency|cryptocurrencies|blockchain|defi|digital assets?|crypto treasury|web3)\b"),
     ("us_telecom", "電信與通訊服務 (Telecom Services)", r"\b(?:telecommunications|telecom|wireless carrier|wireless transport|mobile network|telephone services)\b"),
     ("us_clean_energy", "綠能再生與儲能電池 (Clean Energy & Solar)", r"\b(?:renewable energy|solar|photovoltaic|polysilicon|wind power|wave energy|energy storage|hydrogen)\b"),
-    ("us_mining_metals", "礦業與基礎金屬 (Mining & Metals)", r"\b(?:mining|gold|silver|copper|lithium|uranium|precious metals|critical metals|rare earth|mineral|steel|iron ore|aluminum)\b"),
-    ("us_biopharma", "生技與製藥 (Biopharma & Therapeutics)", r"\b(?:biotech|biotechnology|biopharmaceuticals?|pharmaceuticals?|therapeutics|therapies|clinical-stage|diabetes|oncology|dermatology|regenerative medicine|vaccines|pharma|drug development|cannabis)\b"),
+    ("us_precious_metals", "黃金與白銀貴金屬礦業 (Gold & Silver Mining)", r"\b(?:gold mining|silver mining|gold producer|silver producer|precious metals?|gold royalty)\b"),
+    ("us_critical_minerals", "銅、鋰、鈾與稀土關鍵礦產 (Critical Minerals & Uranium)", r"\b(?:copper|lithium|uranium|rare earth|critical metals?|critical minerals?)\b"),
+    ("us_mining_metals", "鋼鐵、鋁材與基礎金屬 (Steel & Industrial Metals)", r"\b(?:mining|gold|silver|mineral|steel|iron ore|aluminum)\b"),
+    ("us_biopharma", "綜合製藥與專科藥品 (General & Specialty Pharma)", r"\b(?:biotech|biotechnology|biopharmaceuticals?|pharmaceuticals?|therapeutics|therapies|clinical-stage|pharma|drug development)\b"),
     ("us_medtech", "醫療器材與生命科學 (MedTech & Diagnostics)", r"\b(?:medical devices?|diagnostics|healthcare|ophthalmology|surgical|biomedical|hospital|dialysis|orthopedic|neurostimulation)\b"),
-    ("us_banks_finance", "銀行與金融服務 (Banks & Financials)", r"\b(?:bank|banking|financial services|fintech|asset management|asset manager|investment management|brokerage|wealth management|capital markets|lending|payment)\b"),
+    ("us_regional_banks", "商業與區域銀行 (Commercial & Regional Banks)", r"\b(?:bank|banking)\b"),
+    ("us_capital_markets", "券商、投行與資產管理 (Brokers & Asset Mgmt)", r"\b(?:asset management|asset manager|investment management|brokerage|wealth management|capital markets)\b"),
+    ("us_fintech_payments", "金融科技、支付與消費信貸 (FinTech & Payments)", r"\b(?:financial services|fintech|lending|payment)\b"),
     ("us_insurance", "保險業 (Insurance)", r"\b(?:insurance|reinsurance|underwriting)\b"),
     ("us_shipping_logistics", "航空貨運與倉儲物流 (Airlines, Shipping & Logistics)", r"\b(?:shipping|tanker|marine transportation|vessel|maritime|seaborne|freight|containerships?|dry bulk|logistics|airports?|courier|ride-hailing|delivery)\b"),
-    ("us_oil_gas", "石油與天然氣能源 (Oil & Gas)", r"\b(?:crude oil|natural gas|petroleum|oil and gas|drilling|offshore energy|lng)\b"),
+    ("us_oil_ep_services", "油氣探勘生產與油服 (Oil & Gas E&P & Services)", r"\b(?:crude oil|natural gas|petroleum|oil and gas|drilling|offshore energy|lng)\b"),
     ("us_reits", "不動產與REITs (Real Estate & REITs)", r"\b(?:real estate|reit|property management|commercial property|property services)\b"),
     ("us_aerospace_def", "航太與國防 (Aerospace & Defense)", r"\b(?:aerospace|defense|defence|aviation|airline|aircraft|satellite|tactical systems)\b"),
     ("us_auto_ev", "汽車與電動車供應鏈 (Auto & EV)", r"\b(?:electric vehicle|automotive|automaker|vehicle|autonomous driving|used car)\b"),
     ("us_utilities_power", "公用事業與水電環保 (Utilities & Environmental Services)", r"\b(?:electric utility|electricity utility|power generation|electric power|transmission and distribution|water utility|waste management|environmental services)\b"),
     ("us_ecommerce_retail", "電商與品牌零售消費 (E-Commerce & Retail)", r"\b(?:e-commerce|ecommerce|online marketplace)\b"),
     ("us_food_beverage", "食品飲料、餐飲與菸草消費 (Food, Beverage & Dining)", r"\b(?:brewer|beverage|bottling|food producer|meat product|dairy|bakery|caviar|ice cream|grocery|tobacco|cigarettes|whiskies|spirits|agricultural|aquaculture)\b"),
-    ("us_retail_apparel", "品牌零售、服飾居家與美妝 (Retail, Apparel & Consumer Goods)", r"\b(?:retail|consumer brand|apparel|beauty|luxury|restaurant|footwear|flooring|locksets|collectible|toys?|appliances|hair styling)\b"),
-    ("us_media_hospitality", "媒體娛樂、旅遊與飯店休閒 (Media, Hotels & Recreation)", r"\b(?:streaming|social media|gaming|video game|entertainment|music|digital media|advertising|online media|hotels?|travel company|properties)\b"),
+    ("us_apparel_luxury", "服飾鞋類、美妝與品牌消費 (Apparel & Beauty)", r"\b(?:apparel|beauty|luxury|footwear|hair styling)\b"),
+    ("us_retail_home", "綜合零售、家居與耐久消費品 (Retail & Home Goods)", r"\b(?:retail|consumer brand|restaurant|flooring|locksets|collectible|toys?|appliances)\b"),
+    ("us_media_gaming", "串流媒體、出版與娛樂 (Media & Entertainment)", r"\b(?:streaming|social media|gaming|video game|entertainment|music|digital media|advertising|online media)\b"),
+    ("us_travel_leisure", "飯店、博弈與休閒旅遊 (Hotels & Leisure)", r"\b(?:hotels?|travel company|properties)\b"),
     ("us_education", "線上與教育服務 (Education Services)", r"\b(?:education|edtech|tutoring|university|learning solutions|textbook)\b"),
     ("us_semiconductors", "半導體與專用IC (Semiconductors & Specialized ICs)", r"\b(?:semiconductor (?:company|companies|manufacturer|solutions?|products?|devices?|substrates?)|fabless semiconductor|integrated circuits?|ic design|chipmaker|wafer fabrication|packaging and testing|osat)\b"),
-    ("us_enterprise_saas", "軟體與雲端服務 (Software & IT Services)", r"\b(?:software|cloud|artificial intelligence|ai platform|it consulting|it customization|it supplier|technology company|digital platform|data analytics|human capital)\b"),
+    ("us_enterprise_saas", "企業應用與垂直 SaaS (Enterprise & Vertical SaaS)", r"\b(?:software|cloud|artificial intelligence|ai platform|it consulting|it customization|it supplier|technology company|digital platform|data analytics|human capital)\b"),
     ("us_chemicals_materials", "化學塑化、造紙與包材 (Chemicals, Plastics & Packaging)", r"\b(?:methanol|pulp|paper|lumber|timber|wood panels|packaging|bamboo)\b"),
     ("us_industrial_mach", "工業機械與製造 (Industrial & Manufacturing)", r"\b(?:manufacturing|industrial|machinery|automation|engineering|construction|wet trades|plastering)\b"),
 )
@@ -349,8 +389,10 @@ def _classify_us_result(results: Mapping[str, object]) -> list[tuple[str, str]]:
     text_blob = f"{sic_desc} {desc}"
 
     hits: list[tuple[str, str]] = []
-    # Keyword refinement distinguishes memory/thermal/power/AI inside broad semiconductor & electronics SICs.
+    # Keyword refinement distinguishes memory/thermal/power/AI inside broad semiconductor, biotech, software & metals SICs.
     for sid, sname, pattern, allowed_sics in _COMPILED_US_DESC_RULES:
+        if sid in ("us_precious_metals", "us_critical_minerals") and not sic_code:
+            continue
         if allowed_sics and sic_code and sic_code not in allowed_sics:
             # Allow cross-SIC thematic match only for clear cross-cutting niches like thermal or power infra.
             if sid not in ("us_thermal_cooling", "us_power_infra", "us_cybersecurity"):

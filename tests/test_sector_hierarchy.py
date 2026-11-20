@@ -46,6 +46,24 @@ def test_all_catalog_fine_sectors_map_to_classified_hierarchy_parents():
         sector_id, name = item[0], item[1]
         path = sector_path("US", sector_id, name)
         assert path["classification_status"] == "mapped_parent", f"US sector {sector_id} was not mapped"
+    assert sector_path("US", "us_mining_metals", "鋼鐵、鋁材與基礎金屬 (Steel & Industrial Metals)")["major_id"] == "us_major_materials"
+    assert sector_path("TW", "tw_health_supplements", "保健食品與食品生技")["major_id"] == "tw_major_consumer"
+    for market, sid, name, expected_mid in (
+        ("US", "us_etf_leveraged_inv", "槓桿與反向 ETF", "us_middle_etf_etf_leveraged"),
+        ("US", "us_etf_fixed_income", "債券與固定收益 ETF", "us_middle_etf_etf_bond"),
+        ("US", "us_etf_income_options", "高股息與選擇權收益 ETF", "us_middle_etf_etf_income"),
+        ("US", "us_etf_tech_thematic", "科技與產業主題 ETF", "us_middle_etf_etf_thematic"),
+        ("US", "us_etf_us_equity", "美股大盤與風格因子 ETF", "us_middle_etf_etf_equity"),
+        ("TW", "tw_etf_leveraged_inv", "台股槓桿與反向 ETF", "tw_middle_etf_etf_leveraged"),
+        ("TW", "tw_etf_bond", "台股債券 ETF", "tw_middle_etf_etf_bond"),
+        ("TW", "tw_etf_dividend", "台股高股息與收益 ETF", "tw_middle_etf_etf_income"),
+        ("TW", "tw_etf_intl_thematic", "海外與原物料主題 ETF", "tw_middle_etf_etf_thematic"),
+        ("TW", "tw_etf_tech_sector", "台股科技與產業 ETF", "tw_middle_etf_etf_thematic"),
+        ("TW", "tw_etf_broad", "台股大盤與市值型 ETF", "tw_middle_etf_etf_equity"),
+    ):
+        path = sector_path(market, sid, name)
+        assert path["classification_status"] == "mapped_parent"
+        assert path["middle_id"] == expected_mid
 
 
 def test_etf_and_emerging_hierarchy_do_not_pollute_equity_rankings():

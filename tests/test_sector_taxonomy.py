@@ -191,8 +191,8 @@ def test_build_us_sector_taxonomy_handles_adrs_missing_sic_photonics_and_agricul
     )
     assert "us_ai_compute" in taxonomy.symbol_sectors["ARM"]
     assert "us_optical_net" in taxonomy.symbol_sectors["COHR"]
-    assert "us_biopharma" in taxonomy.symbol_sectors["NVO"]
-    assert "us_banks_finance" in taxonomy.symbol_sectors["RY"]
+    assert "us_bio_metabolic" in taxonomy.symbol_sectors["NVO"]
+    assert "us_regional_banks" in taxonomy.symbol_sectors["RY"]
     assert taxonomy.symbol_sectors["CTVA"] == ("us_agribusiness",)
     assert taxonomy.unmapped_symbols == ("BLANK",)
 
@@ -382,3 +382,105 @@ def test_build_us_sector_taxonomy_prefers_per_symbol_metadata_overrides(tmp_path
     assert taxonomy.unmapped_symbols == ()
     assert taxonomy.symbol_sectors["OLD"] == ("us_food_beverage",)
     assert "us_memory_storage" in taxonomy.symbol_sectors["NEWIPO"]
+
+
+def test_build_us_sector_taxonomy_splits_biopharma_banks_saas_metals_and_medtech(tmp_path):
+    as_of = date(2026, 11, 12)
+    samples = {
+        "ONC": {
+            "ticker": "ONC", "sic_code": "2836", "sic_description": "BIOLOGICAL PRODUCTS",
+            "description": "Clinical-stage immuno-oncology and CAR-T cancer therapies.",
+        },
+        "GENE": {
+            "ticker": "GENE", "sic_code": "2834", "sic_description": "PHARMACEUTICAL PREPARATIONS",
+            "description": "Develops CRISPR gene editing and mRNA therapies for rare diseases.",
+        },
+        "REG": {
+            "ticker": "REG", "sic_code": "6022", "sic_description": "STATE COMMERCIAL BANKS",
+            "description": "Regional commercial bank serving small business deposits.",
+        },
+        "PAY": {
+            "ticker": "PAY", "sic_code": "6199", "sic_description": "FINANCE SERVICES",
+            "description": "Provides digital payment processing and point-of-sale consumer lending.",
+        },
+        "AIAPP": {
+            "ticker": "AIAPP", "sic_code": "7372", "sic_description": "SERVICES-PREPACKAGED SOFTWARE",
+            "description": "Enterprise generative AI and data analytics platform.",
+        },
+        "GLDCO": {
+            "ticker": "GLDCO", "sic_code": "1040", "sic_description": "GOLD AND SILVER ORES",
+            "description": "Operates gold and silver mining properties.",
+        },
+        "SURG": {
+            "ticker": "SURG", "sic_code": "3841", "sic_description": "SURGICAL INSTRUMENTS",
+            "description": "Manufactures robotic surgery and cardiovascular catheter implants.",
+        },
+        "OILX": {
+            "ticker": "OILX", "sic_code": "1311", "sic_description": "CRUDE PETROLEUM & NATURAL GAS",
+            "description": "Upstream oil and gas exploration and production.",
+        },
+        "NOSIC": {
+            "ticker": "NOSIC", "sic_code": None, "sic_description": None,
+            "description": "Sets the gold standard for enterprise software workflows.",
+        },
+    }
+    for sym, res in samples.items():
+        _cached_details_file(tmp_path, sym, as_of, res)
+
+    taxonomy = build_us_sector_taxonomy(universe_symbols=list(samples), metadata_dir=tmp_path, as_of=as_of)
+    assert "us_bio_oncology" in taxonomy.symbol_sectors["ONC"]
+    assert "us_bio_gene_rna" in taxonomy.symbol_sectors["GENE"]
+    assert taxonomy.symbol_sectors["REG"] == ("us_regional_banks",)
+    assert "us_fintech_payments" in taxonomy.symbol_sectors["PAY"]
+    assert "us_ai_data_sw" in taxonomy.symbol_sectors["AIAPP"]
+    assert "us_precious_metals" in taxonomy.symbol_sectors["GLDCO"]
+    assert "us_surgical_devices" in taxonomy.symbol_sectors["SURG"]
+    assert taxonomy.symbol_sectors["OILX"] == ("us_oil_ep_services",)
+    assert "us_precious_metals" not in taxonomy.symbol_sectors["NOSIC"]
+
+
+def test_build_tw_sector_taxonomy_splits_pc_food_display_bio_medtech_and_sw(tmp_path):
+    ic_dir = tmp_path / "ic_pages"
+    ic_dir.mkdir()
+    (ic_dir / "F000.html").write_text(
+        """
+        <html><head><title>產業價值鏈資訊平台 > 電腦及週邊設備產業鏈簡介</title></head><body>
+        <div id="ic_link_F100">筆記型電腦</div>
+        <div id="ic_link_F200">連接線</div>
+        <div id="ic_link_F300">安全監控系統</div>
+        <div id="ic_link_F400">其他電腦及週邊設備</div>
+        <div id="companyList_F100"><a href="company_basic.php?stk_code=2382">廣達</a></div>
+        <div id="companyList_F200"><a href="company_basic.php?stk_code=3665">貿聯</a></div>
+        <div id="companyList_F300"><a href="company_basic.php?stk_code=5251">天鉞電</a></div>
+        <div id="companyList_F400"><a href="company_basic.php?stk_code=2301">光寶科</a></div>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+    (ic_dir / "B000.html").write_text(
+        """
+        <html><head><title>產業價值鏈資訊平台 > 生技醫療產業鏈簡介</title></head><body>
+        <div id="ic_link_B100">幹細胞開發</div>
+        <div id="ic_link_B200">隱型眼鏡</div>
+        <div id="ic_link_B300">生物檢測</div>
+        <div id="ic_link_B400">保健食品代理銷售及通路</div>
+        <div id="companyList_B100"><a href="company_basic.php?stk_code=4195">基米</a></div>
+        <div id="companyList_B200"><a href="company_basic.php?stk_code=1565">精華</a></div>
+        <div id="companyList_B300"><a href="company_basic.php?stk_code=4743">合一</a></div>
+        <div id="companyList_B400"><a href="company_basic.php?stk_code=8436">大江</a></div>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+    taxonomy = build_tw_sector_taxonomy(
+        universe_symbols=["2382", "3665", "5251", "2301", "4195", "1565", "4743", "8436"],
+        ic_pages_dir=ic_dir,
+    )
+    assert taxonomy.symbol_sectors["2382"] == ("tw_pc_systems",)
+    assert taxonomy.symbol_sectors["3665"] == ("tw_connectors_cables",)
+    assert taxonomy.symbol_sectors["5251"] == ("tw_security_surveillance",)
+    assert taxonomy.symbol_sectors["2301"] == ("tw_pc_peripherals",)
+    assert taxonomy.symbol_sectors["4195"] == ("tw_regen_cell_bio",)
+    assert taxonomy.symbol_sectors["1565"] == ("tw_contact_lens",)
+    assert taxonomy.symbol_sectors["4743"] == ("tw_ivd_testing",)
+    assert taxonomy.symbol_sectors["8436"] == ("tw_health_supplements",)

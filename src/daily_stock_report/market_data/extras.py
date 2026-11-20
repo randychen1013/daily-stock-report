@@ -90,6 +90,102 @@ _BOND_ULTRASHORT_RE = re.compile(
 )
 _LEVERAGED_ASSET_TYPES: frozenset[str] = frozenset({"ETF", "ETV", "ETS", "ETN", "FUND"})
 
+_US_ETF_LEVERAGED_RE = re.compile(
+    r"\b(?:1\.5x|1\.75x|2x|3x|bull|bear|inverse|ultra(?:short|long)?|leveraged|daily\s+target|"
+    r"(?:1x|daily)\s+short|proshares\s+short)\b|-\s*[12]x\b",
+    re.I,
+)
+_US_ETF_OPTION_DIV_RE = re.compile(
+    r"\b(?:covered\s+call|option\s+income|premium\s+income|yield\s+premium|weeklypay|buywrite|yieldmax|"
+    r"dividend|equity\s+income)\b",
+    re.I,
+)
+_US_ETF_BOND_RE = re.compile(
+    r"\b(?:bond|bonds|treasury|treasuries|t-bill|fixed\s+income|municipal|muni|aggregate|corporate|high\s+yield|"
+    r"floating\s+rate|senior\s+loan|mbs|clo|tips|credit|duration|target\s+maturity|ultrashort|short[- ]term\s+govt|"
+    r"money\s+market|sovereign|convertible|interest\s+rate)\b",
+    re.I,
+)
+_US_ETF_INCOME_RE = re.compile(r"\bincome\b", re.I)
+_US_ETF_COMMODITY_RE = re.compile(
+    r"\b(?:gold|silver|platinum|palladium|copper|crude\s+oil|natural\s+gas|commodity|commodities|"
+    r"bitcoin|ethereum|ether|crypto|blockchain|digital\s+asset|currency|uranium|agriculture|carbon)\b",
+    re.I,
+)
+_US_ETF_SECTOR_RE = re.compile(
+    r"\b(?:technology|tech|semiconductor|cybersecurity|artificial\s+intelligence|ai|robotics|cloud|software|"
+    r"biotech|biotechnology|biorevolution|healthcare|health\s+care|health\s+innovation|pharma|pharmaceuticals?|"
+    r"genomics?|life\s+sciences|financials?|bank|banks|insurance|energy|oil|clean\s+energy|solar|nuclear|water|"
+    r"industrials?|aerospace|defense|materials?|metals?|mining|real\s+estate|reit|utilities|consumer|retail|"
+    r"communications?|media|leisure|entertainment|homebuilders|transportation|infrastructure|fintech|esports|space|quantum)\b",
+    re.I,
+)
+_US_ETF_INTL_RE = re.compile(
+    r"\b(?:international|global|world|all-world|ex-us|eafe|emerging\s+markets?|developed\s+markets?|europe|eurozone|asia|"
+    r"pacific|china|japan|india|taiwan|korea|brazil|mexico|canada|uk|germany|poland|ireland|uae|latam|latin\s+america|"
+    r"foreign|ftse\s+developed|msci\s+(?!usa\b|u\.?s\.?\b))\b",
+    re.I,
+)
+_US_ETF_BROAD_RE = re.compile(
+    r"\b(?:s&p\s*500|s&p\s*400|s&p\s*600|midcap|smallcap|small/mid|smid|nasdaq|qqq|russell|dow\s+jones|total\s+stock|"
+    r"total\s+market|large[- ]cap|mid[- ]cap|small[- ]cap|growth|value|momentum|quality|low\s+volatility|equal\s+weight|"
+    r"core\s+u\.?s\.?|u\.?s\.?\s+equity|us\s+equity|u\.?s\.?\s+etf|us\s+etf|spdr\s+s&p|equity\s+etf|active\s+equity|"
+    r"multi-factor|moat|cash\s+flow|garp|buffer|defined\s+outcome|tactical|market\s+neutral)\b",
+    re.I,
+)
+
+_TW_ETF_LEV_RE = re.compile(r"正2|反1|槓桿|反向")
+_TW_ETF_BOND_RE = re.compile(r"債|公債|美債|投等|非投|公司債|金融債|國庫券")
+_TW_ETF_DIV_RE = re.compile(r"高股息|高息|優息|股利|息收|配息|收益|填息|低波")
+_TW_ETF_INTL_RE = re.compile(
+    r"美|日|中|港|滬|深|陸|歐|亞|印度|越南|全球|跨國|S&P|那斯達克|NASDAQ|費城|費半|道瓊|日經|恆生|"
+    r"太空|氫|基因|石油|黃金|黃豆|期|標普|新興",
+    re.I,
+)
+_TW_ETF_SECTOR_RE = re.compile(
+    r"科技|半導體|5G|AI|電子|關鍵|通訊|金融|綠能|生技|工業|中小|動能|電動車|車用|機器人|航太|衛星",
+    re.I,
+)
+
+
+def classify_us_etf_sector(symbol: str, name: str, ex_code: str) -> tuple[str, str]:
+    """Classify a US ETF by leverage, income/bond, asset class, or equity theme."""
+    text = f"{symbol} {name}".strip()
+    if _US_ETF_LEVERAGED_RE.search(text):
+        return ("us_etf_leveraged_inv", "槓桿與反向 ETF (Leveraged & Inverse)")
+    if _US_ETF_OPTION_DIV_RE.search(text):
+        return ("us_etf_income_options", "高股息與選擇權收益 ETF (Income & Covered Call)")
+    if _US_ETF_BOND_RE.search(text):
+        return ("us_etf_fixed_income", "債券與固定收益 ETF (Bond & Fixed Income)")
+    if _US_ETF_INCOME_RE.search(text):
+        return ("us_etf_income_options", "高股息與選擇權收益 ETF (Income & Covered Call)")
+    if _US_ETF_COMMODITY_RE.search(text):
+        return ("us_etf_commodity_fx", "商品、貴金屬與加密資產 ETF (Commodity & Crypto)")
+    if _US_ETF_SECTOR_RE.search(text):
+        return ("us_etf_tech_thematic", "科技與產業主題 ETF (Sector & Thematic)")
+    if _US_ETF_INTL_RE.search(text):
+        return ("us_etf_intl_equity", "國際與新興市場 ETF (International & Emerging)")
+    if _US_ETF_BROAD_RE.search(text):
+        return ("us_etf_us_equity", "美股大盤與風格因子 ETF (US Broad & Factor)")
+    return US_ETF_EXCHANGES.get(ex_code, ("us_etf_other", "其他美股 ETF"))
+
+
+def classify_tw_etf_sector(symbol: str, name: str, exchange: str = "") -> tuple[str, str]:
+    """Classify a TW ETF by leverage/bond/dividend/international/sector theme."""
+    sym = str(symbol or "").strip().upper()
+    text = str(name or "").strip()
+    if sym.endswith(("L", "R")) or _TW_ETF_LEV_RE.search(text):
+        return ("tw_etf_leveraged_inv", "台股槓桿與反向 ETF")
+    if sym.endswith("B") or _TW_ETF_BOND_RE.search(text):
+        return ("tw_etf_bond", "台股債券 ETF")
+    if _TW_ETF_DIV_RE.search(text):
+        return ("tw_etf_dividend", "台股高股息與收益 ETF")
+    if _TW_ETF_INTL_RE.search(text):
+        return ("tw_etf_intl_thematic", "海外與原物料主題 ETF")
+    if _TW_ETF_SECTOR_RE.search(text):
+        return ("tw_etf_tech_sector", "台股科技與產業 ETF")
+    return ("tw_etf_broad", "台股大盤與市值型 ETF")
+
 
 def load_us_filter_overrides(*directories: Path) -> dict[str, set[str]]:
     """Load optional local allow/deny ticker overrides from yuanta-us-filter-overrides.json."""
@@ -497,7 +593,7 @@ def load_us_etf_extras(
         kind = YUANTA_US_ASSET_KIND_MAP[asset_type]
         ex_code = str(row.get("primary_exchange") or "")
         if kind == "etf":
-            sec_id, sec_name = US_ETF_EXCHANGES.get(ex_code, ("us_etf_other", "其他美股 ETF"))
+            sec_id, sec_name = classify_us_etf_sector(sym, str(row.get("name") or sym), ex_code)
         elif kind in US_SUBBROKERAGE_ASSET_SECTORS:
             sec_id, sec_name = US_SUBBROKERAGE_ASSET_SECTORS[kind]
         else:
@@ -902,8 +998,7 @@ def load_tw_extras(
         listed_on: date | None = info["listed_on"]
 
         if info["kind"] == "etf":
-            sid = "tw_etf_otc" if info["exchange"] == "TPEx" else "tw_etf_listed"
-            sname = "上櫃 ETF" if info["exchange"] == "TPEx" else "上市 ETF"
+            sid, sname = classify_tw_etf_sector(sym, info["name"], info["exchange"])
             sec_ids = (sid,)
             sec_names = {sid: sname}
         else:

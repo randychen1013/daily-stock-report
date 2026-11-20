@@ -8,9 +8,14 @@ under an unclassified branch rather than receiving an invented industry label.
 from fractions import Fraction
 import re
 
-HIERARCHY_VERSION = "sector-navigation-v1"
+HIERARCHY_VERSION = "sector-navigation-v2"
 
 _RULES = (
+    (r"^(?:tw|us)_etf_leveraged_inv\b", "etf", "ETF / 指數型基金", "etf_leveraged", "槓桿與反向 ETF"),
+    (r"^(?:tw_etf_bond|us_etf_fixed_income)\b", "etf", "ETF / 指數型基金", "etf_bond", "債券與固定收益 ETF"),
+    (r"^(?:tw_etf_dividend|us_etf_income_options)\b", "etf", "ETF / 指數型基金", "etf_income", "高股息與收益 ETF"),
+    (r"^(?:us_etf_(?:tech_thematic|intl_equity|commodity_fx)|tw_etf_(?:tech_sector|intl_thematic))\b", "etf", "ETF / 指數型基金", "etf_thematic", "產業主題與海外 ETF"),
+    (r"^(?:us_etf_us_equity|tw_etf_broad)\b", "etf", "ETF / 指數型基金", "etf_equity", "大盤與風格因子 ETF"),
     (r"^tw_etf_listed\b|上市\s*ETF", "etf", "ETF / 指數型基金", "tw_etf_listed", "台股上市 ETF"),
     (r"^tw_etf_otc\b|上櫃\s*ETF", "etf", "ETF / 指數型基金", "tw_etf_otc", "台股上櫃 ETF"),
     (r"^us_etp_commodity\b|商品／其他\s*ETP", "etf", "ETF / 指數型基金", "etp_commodity", "商品與其他 ETP"),
@@ -20,23 +25,25 @@ _RULES = (
     (r"^us_preferred_stock\b|特別股", "income", "固定收益與特別股", "preferred_stock", "特別股"),
     (r"^us_structured_note\b|結構債", "income", "固定收益與特別股", "structured_note", "結構債與特別固定收益"),
     (r"^us_other_equity\b", "other_assets", "其他可交易資產", "other_equity", "其他普通股與特殊股"),
+    (r"^tw_(?:food_agri|health_supplements)\b", "consumer", "民生與消費", "staples", "民生消費"),
     (r"memory|foundry|semi|power_semi|pmic|osat|ai_compute|記憶體|半導體|晶圓|封裝|封測|導線架|IC設計|功率元件|電源管理IC", "technology", "科技", "semiconductors", "半導體"),
-    (r"fintech_ecom|finance|bank|fintech|bdc|spac|crypto|金融|銀行|證券|信貸|加密|空白支票", "financials", "金融", "finance", "金融與資本市場"),
+    (r"^us_(?:regional_banks|capital_markets|fintech_payments)\b|fintech_ecom|finance|bank|fintech|bdc|spac|crypto|金融|銀行|證券|信貸|加密|空白支票|支付|投行", "financials", "金融", "finance", "金融與資本市場"),
     (r"insurance|保險", "financials", "金融", "insurance", "保險"),
+    (r"^us_(?:precious_metals|critical_minerals)\b|^us_mining_metals\b", "materials", "原物料", "materials", "金屬與材料"),
     (r"ev_auto|auto_ev|aerospace|def|robot|industrial|precision|航太|軍工|工業|機械|汽車|車用|電動車|自動化|精密", "industrials", "工業", "manufacturing", "製造與工業設備"),
     (r"business_services|商業服務|企業顧問", "industrials", "工業", "business_services", "商業與專業服務"),
-    (r"thermal|servers|optical_net|comms|electronic|pcb|passive|connector|display|xr_wearables|網通|散熱|電子|電腦|光電|電路板|伺服器|連接器|穿戴|感測", "technology", "科技", "hardware", "電子與硬體"),
-    (r"software|saas|cyber|ai_cloud|軟體|資安|雲端|數據", "technology", "科技", "software", "軟體與數位服務"),
+    (r"^tw_(?:connectors_cables|security_surveillance|pc_systems|led_lighting|optics_lens|display_panel)\b|thermal|servers|optical_net|comms|electronic|pcb|passive|connector|display|xr_wearables|網通|散熱|電子|電腦|光電|電路板|伺服器|連接器|穿戴|感測|安全監控|光學|顯示器|LED", "technology", "科技", "hardware", "電子與硬體"),
+    (r"^us_(?:ai_data_sw|cloud_devops)\b|^tw_system_integration\b|software|saas|cyber|ai_cloud|軟體|資安|雲端|數據|系統整合|資訊服務", "technology", "科技", "software", "軟體與數位服務"),
     (r"telecom|電信", "communication", "通訊服務", "telecom", "電信通訊"),
-    (r"bio|pharma|生技|製藥|新藥", "healthcare", "醫療保健", "biopharma", "生技製藥"),
-    (r"medtech|healthcare|醫療|醫保|生命科學", "healthcare", "醫療保健", "medical", "醫療設備與服務"),
+    (r"^us_bio_|^tw_(?:biopharma|regen_cell_bio|pharma_api)\b|bio|pharma|(?<!食品)生技|製藥|新藥|再生醫療|幹細胞|原料藥", "healthcare", "醫療保健", "biopharma", "生技製藥"),
+    (r"^us_(?:surgical_devices|life_sci_diag)\b|^tw_(?:ivd_testing|contact_lens)\b|medtech|healthcare|醫療|醫保|生命科學|醫材|隱形眼鏡|體外診斷", "healthcare", "醫療保健", "medical", "醫療設備與服務"),
     (r"reit|real_estate|不動產|建材|營造|construction", "real_estate", "不動產與建設", "property", "不動產與建築"),
     (r"clean_energy|green|solar|綠能|太陽能|儲能", "energy", "能源與公用事業", "clean_energy", "綠能與儲能"),
-    (r"oil_gas|utilities|power_infra|grid|天然氣|石油|電力|電網|重電|公用|油電", "energy", "能源與公用事業", "power_energy", "能源與電力"),
-    (r"steel|metal|mining|chem|plastic|paper|金屬|礦業|鋼鐵|化工|塑化|造紙|材料", "materials", "原物料", "materials", "金屬與材料"),
+    (r"^us_oil_|oil_gas|utilities|power_infra|grid|天然氣|石油|油氣|電力|電網|重電|公用|油電", "energy", "能源與公用事業", "power_energy", "能源與電力"),
+    (r"^us_(?:precious_metals|critical_minerals)\b|steel|metal|mining|chem|plastic|paper|金屬|礦業|鋼鐵|化工|塑化|造紙|材料|貴金屬|關鍵礦產", "materials", "原物料", "materials", "金屬與材料"),
     (r"shipping|logistic|航運|物流|倉儲", "industrials", "工業", "transport", "運輸物流"),
-    (r"food|beverage|agri|食品|飲料|農業|農林", "consumer", "民生與消費", "staples", "民生消費"),
-    (r"retail|apparel|media|education|hospitality|textile|cultural|ecom|零售|服飾|紡織|百貨|文創|休閒|教育|觀光|娛樂", "consumer", "民生與消費", "discretionary", "消費與服務"),
+    (r"food|beverage|agri|食品|飲料|農業|農林|保健食品", "consumer", "民生與消費", "staples", "民生消費"),
+    (r"^us_(?:apparel_luxury|retail_home|media_gaming|travel_leisure)\b|^tw_(?:hospitality_dining|retail_trade)\b|retail|apparel|media|education|hospitality|textile|cultural|ecom|零售|服飾|紡織|百貨|文創|休閒|教育|觀光|娛樂|餐飲|旅館", "consumer", "民生與消費", "discretionary", "消費與服務"),
 )
 _COMPILED = tuple((re.compile(pattern, re.I), *labels) for pattern, *labels in _RULES)
 
