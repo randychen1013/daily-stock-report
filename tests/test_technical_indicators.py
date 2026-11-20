@@ -19,6 +19,7 @@ def test_trending_close_indicators_and_exact_predicates():
     assert result["price_above_sma50"] is True
     assert result["sma50_above_sma150"] is True
     assert result["sma50_cross_sma150"] is False
+    assert result["return_1"] == pytest.approx((419 / 418 - 1) * 100)
     assert result["return_5"] == pytest.approx((419 / 414 - 1) * 100)
     assert result["breakout_252"] is True
     assert result["rsi14"] == 100
@@ -26,6 +27,7 @@ def test_trending_close_indicators_and_exact_predicates():
     assert result["macd_signal"] == pytest.approx(7)
     assert result["macd_histogram"] == pytest.approx(0)
     assert result["atr14"] == 2
+    assert result["atr14_pct"] == pytest.approx((2 / 419) * 100)
     assert result["volume_ratio20"] == 1
     assert result["rs_today_breakout"] is True
 
@@ -50,8 +52,10 @@ def test_missing_raw_ohlcv_does_not_create_volume_or_atr_evidence():
     assert result["volume_ratio20"] is None
     assert result["avg_turnover20"] is None
     assert result["atr14"] is None
+    assert result["atr14_pct"] is None
     assert result["market_cap"] is None
     assert result["unavailable_reasons"]["market_cap"] == "market_cap_source_unavailable"
+    assert result["return_1"] is not None
     assert result["return_5"] is not None
 
 
@@ -69,11 +73,13 @@ def test_missing_latest_close_invalidates_current_indicators():
     del prices[days[-1]]
     result = compute_daily_indicators(days, prices, raw)
     assert result["price_above_sma50"] is None
+    assert result["return_1"] is None
     assert result["return_5"] is None
     assert result["breakout_20"] is None
     assert result["rsi14"] is None
     assert result["macd"] is None
     assert result["atr14"] is None
+    assert result["atr14_pct"] is None
 
 
 def test_strict_comparison_preserves_precision_before_display_rounding():

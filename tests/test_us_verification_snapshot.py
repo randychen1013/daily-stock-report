@@ -120,15 +120,18 @@ def test_pre_calendar_known_listing_is_retained_without_invented_observation_dat
     assert stock.listed_on == date(1980, 12, 12) and stock.history_start == SESSIONS[0]
 
 
-def test_source_backed_market_cap_retains_its_original_metadata_date(raw):
+def test_source_backed_market_cap_rolls_to_as_of_while_retaining_shares_date(raw):
     record=detail(raw,'OLD',list_date='1980-12-12',market_cap=123456789)
     prior=CachedSource(record.payload,{**record.provenance,
         'request_url':record.provenance['request_url'].replace('2026-11-12','2026-11-11')})
     plan=build_us_source_plan(*raw)
     result=build_us_verification_payload(plan,raw[-1],{'OLD':prior},metadata_as_of=date(2026,11,11))
     metadata=result['metadata']['US']['OLD']
-    assert metadata['market_cap']==123456789
-    assert metadata['market_cap_as_of']=='2026-11-11'
+    # OLD closes: 2026-11-11 is SESSIONS[312] -> 100+312 = 412; 2026-11-12 is SESSIONS[313] -> 413
+    assert metadata['market_cap']==pytest.approx(123456789 * 413 / 412)
+    assert metadata['market_cap_as_of']=='2026-11-12'
+    assert metadata['market_cap_shares_as_of']=='2026-11-11'
+    assert metadata['market_cap_basis']=='prior-details-cap-scaled-by-adjusted-close-ratio'
     assert result['quality']['rows']['OLD']['metadata_as_of']=='2026-11-11'
     assert result['snapshot'].markets[0].as_of==AS_OF
 

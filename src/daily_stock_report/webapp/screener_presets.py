@@ -18,8 +18,21 @@ MAX_PRESETS_PER_MARKET = 50
 MAX_FILTERS = 80
 ALLOWED_MARKETS = ("ALL", "TW", "US")
 ALLOWED_KINDS = ("", "stock", "etf", "fund_other", "emerging")
-ALLOWED_MODES = ("all", "strong", "rs_high", "aligned")
-ALLOWED_SORTS = ("strong_pr", "pr_desc", "rs_gain_desc", "symbol_asc")
+ALLOWED_MODES = ("all", "strong", "minervini", "rs_high", "aligned")
+ALLOWED_SORTS = (
+    "strong_pr",
+    "pr_desc",
+    "ret1_desc",
+    "ret1_asc",
+    "ret5_desc",
+    "ret20_desc",
+    "vol_ratio_desc",
+    "turnover_desc",
+    "near_high_asc",
+    "mcap_desc",
+    "rs_gain_desc",
+    "symbol_asc",
+)
 ALLOWED_PR_SCOPES = ("", "formal", "sample", "unknown")
 ALLOWED_PR_MIN_OPS = ("gte", "gt")
 ALLOWED_SCALE_MODES = ("linear", "log")

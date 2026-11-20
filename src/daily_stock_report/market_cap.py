@@ -1,9 +1,10 @@
-"""Dated common-share capitalization estimates from explicit official fields.
+"""Common-share capitalization estimates from explicit official share counts.
 
 TWSE/TPEx profiles expose issued common shares separately from paid-in capital,
 par value, private placements and preferred shares. Never divide capital by par.
-Multiply only the profile observation's shares by its matching-date raw close;
-an older profile therefore produces a clearly dated older estimate.
+Uses the latest known official issued common shares (``day <= as_of``) paired
+with ``as_of`` raw close (falling back to ``day`` raw close if halted on
+``as_of``), always preserving ``market_cap_shares_as_of``.
 
 Field sources: https://data.gov.tw/dataset/28567 and /dataset/25036.
 Price-times-issued-shares convention: TWSE TAIEX Methodology, section 4.
@@ -76,10 +77,23 @@ def tw_market_cap_metadata(
                 conflicts.add(symbol)
             observations[symbol] = observation
     result = {}
+    as_of_iso = as_of.isoformat()
     for symbol, (day, shares, source) in observations.items():
         if symbol in conflicts:
             continue
-        raw = raw_ohlcv.get(symbol, {}).get(day.isoformat())
+        sym_bars = raw_ohlcv.get(symbol, {})
+        raw = sym_bars.get(as_of_iso)
+        if raw is not None:
+            cap_day = as_of
+            basis = (
+                "issued-common-shares-times-matching-date-raw-close"
+                if day == as_of
+                else "latest-known-issued-shares-times-as-of-raw-close"
+            )
+        else:
+            raw = sym_bars.get(day.isoformat())
+            cap_day = day
+            basis = "issued-common-shares-times-matching-date-raw-close"
         if raw is None or len(raw) < 4 or isinstance(raw[3], bool):
             continue
         try:
@@ -91,9 +105,10 @@ def tw_market_cap_metadata(
             continue
         result[symbol] = {
             "market_cap": cap,
-            "market_cap_as_of": day.isoformat(),
+            "market_cap_as_of": cap_day.isoformat(),
+            "market_cap_shares_as_of": day.isoformat(),
             "market_cap_currency": "TWD",
-            "market_cap_basis": "issued-common-shares-times-matching-date-raw-close",
+            "market_cap_basis": basis,
             "market_cap_source": source,
             "issued_shares": shares,
         }

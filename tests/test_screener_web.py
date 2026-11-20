@@ -400,3 +400,18 @@ def test_screener_version_endpoint_shell_avoids_full_scan_and_overview_cache_inv
     os.replace(replacement, bundle_path)
     web_bundle.load_screener_overview(bundle_path, "TW")
     assert len(connect_calls) == 2
+
+
+def test_validate_preset_config_accepts_minervini_mode_and_expanded_sorts():
+    from daily_stock_report.webapp.api_common import ApiInputError
+    from daily_stock_report.webapp.screener_presets import ALLOWED_SORTS, validate_preset_config
+
+    for sort_by in ALLOWED_SORTS:
+        cfg = validate_preset_config({"mode": "minervini", "sort_by": sort_by})
+        assert cfg["mode"] == "minervini"
+        assert cfg["sort_by"] == sort_by
+
+    with pytest.raises(ApiInputError):
+        validate_preset_config({"mode": "invalid_mode"})
+    with pytest.raises(ApiInputError):
+        validate_preset_config({"sort_by": "invalid_sort"})

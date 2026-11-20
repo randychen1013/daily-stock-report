@@ -135,6 +135,8 @@ def test_tw_refresh_preserves_old_source_and_builds_new_calendar_plan(tmp_path, 
         assert json.loads((directory/first['file']).read_text())=={'immutable':'first-part'}
     monkeypatch.setattr('daily_stock_report.market_data.daily_sync.collect_tw',collect)
     def transport(url,headers):
+        if "candles/IX0001" not in url:
+            raise ValueError("offline")
         query=parse_qs(urlsplit(url).query)
         rows=[{'date':day,'close':100} for day in ['2025-07-01','2026-11-13','2026-11-16']
               if query['from'][0]<=day<=query['to'][0]]
@@ -271,6 +273,8 @@ def test_refresh_daily_sources_fast_tw_skips_tw_extras_refetch(tmp_path, monkeyp
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "1240", "Close": "50", "Open": "50", "High": "50", "Low": "50", "TradingShares": "10"}]).encode("utf-8")
         if url == TPEX_ESB_LATEST_URL:
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
+        if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+            raise ValueError("offline")
         raise AssertionError(f"Unexpected URL: {url}")
 
     # 2026-11-13 18:00 Taipei -> tw_candidate is 2026-11-13, us_date is 2026-11-12? Wait use 2026-11-14 02:00 UTC?
@@ -354,6 +358,8 @@ def test_refresh_daily_sources_defers_us_on_provider_rejection_and_still_updates
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "1240", "Close": "50", "Open": "50", "High": "50", "Low": "50", "TradingShares": "10"}]).encode("utf-8")
         if url == TPEX_ESB_LATEST_URL:
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
+        if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+            raise ValueError("offline")
         raise AssertionError(f"Unexpected URL: {url}")
 
     # 2026-11-14 06:00 UTC = 2026-11-14 01:00 EST -> us_date is 2026-11-13, tw_candidate is 2026-11-13.
@@ -494,6 +500,8 @@ def test_us_refresh_refreshes_conflicting_and_missing_metadata_overrides_and_car
             return json.dumps({"status": "OK", "results": {"ticker": "NEWIPO", "type": "CS", "primary_exchange": "XNAS", "cik": "0004", "list_date": "2026-11-13", "market_cap": 4000}}).encode()
         if "/tickers/MISS404?date=2026-11-13" in url:
             raise HTTPError(url, 404, "Not Found", {}, None)
+        if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+            raise ValueError("offline")
         raise AssertionError(f"Unexpected URL: {url}")
 
     # Calling refresh_us_source on SAME as_of heals day1_dir in place!
@@ -603,6 +611,8 @@ def test_tw_daily_quality_records_staleness_lag_and_manifest_retrieved_at(tmp_pa
     monkeypatch.setattr('daily_stock_report.market_data.daily_sync.collect_tw', lambda *a, **k: None)
 
     def transport(url, headers):
+        if "candles/IX0001" not in url:
+            raise ValueError("offline")
         q = parse_qs(urlsplit(url).query)
         rows = [{'date': d, 'close': 100} for d in ['2025-07-01', '2026-11-13', '2026-11-16'] if q['from'][0] <= d <= q['to'][0]]
         return json.dumps({'symbol': 'IX0001', 'data': rows}).encode()
@@ -618,3 +628,34 @@ def test_tw_daily_quality_records_staleness_lag_and_manifest_retrieved_at(tmp_pa
     quality = json.loads((dest / 'daily-sync-quality.json').read_text())
     assert quality['stale_capital_actions'] is True and quality['capital_actions_lag_days'] == 27
     assert quality['stale_universe'] is True and quality['universe_lag_days'] == 46
+
+
+def test_refresh_tw_company_profiles_updates_on_success_and_falls_back_gracefully(tmp_path):
+    from daily_stock_report.market_data.daily_sync import (
+        TPEX_COMPANIES_URL,
+        TWSE_COMPANIES_URL,
+        _refresh_tw_company_profiles,
+    )
+
+    src = tmp_path / "source"
+    src.mkdir(mode=0o700)
+    save_private_json(src / "twse-companies.json", [{"公司代號": "2330", "已發行普通股數或TDR原股發行股數": "100"}])
+    save_private_json(src / "tpex-companies.json", [{"SecuritiesCompanyCode": "8299", "IssueShares": "50"}])
+
+    def ok_transport(url, headers):
+        if url == TWSE_COMPANIES_URL:
+            return json.dumps([{"公司代號": "2330", "已發行普通股數或TDR原股發行股數": "200", "出表日期": "1151120"}]).encode("utf-8")
+        if url == TPEX_COMPANIES_URL:
+            raise ValueError("timeout")
+        raise AssertionError(url)
+
+    status = _refresh_tw_company_profiles(src, transport=ok_transport)
+    assert status == {"twse-companies.json": True, "tpex-companies.json": False}
+    assert json.loads((src / "twse-companies.json").read_text())[0]["已發行普通股數或TDR原股發行股數"] == "200"
+    # TPEx failure preserves prior file cleanly without raising
+    assert json.loads((src / "tpex-companies.json").read_text())[0]["IssueShares"] == "50"
+
+    # Invalid payload does not overwrite existing valid file
+    bad_status = _refresh_tw_company_profiles(src, transport=lambda u, h: b"{}")
+    assert bad_status == {"twse-companies.json": False, "tpex-companies.json": False}
+    assert json.loads((src / "twse-companies.json").read_text())[0]["已發行普通股數或TDR原股發行股數"] == "200"

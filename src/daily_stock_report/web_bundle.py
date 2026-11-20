@@ -456,7 +456,7 @@ def _build_web_stock_record(
     indicators["price_date"] = as_of.isoformat()
     indicators["market_cap_as_of"] = info.get("market_cap_as_of") if indicators.get("market_cap") is not None else None
     indicators["market_cap_is_current"] = None if indicators.get("market_cap") is None or not indicators["market_cap_as_of"] else indicators["market_cap_as_of"] == as_of.isoformat()
-    for key in ("market_cap_source", "market_cap_basis", "market_cap_currency", "issued_shares"):
+    for key in ("market_cap_source", "market_cap_basis", "market_cap_currency", "market_cap_shares_as_of", "issued_shares"):
         indicators[key] = info.get(key) if indicators.get("market_cap") is not None else None
     indicators["turnover_convention"] = "raw-close-times-volume-estimate"
 

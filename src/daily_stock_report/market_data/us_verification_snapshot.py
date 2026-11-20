@@ -9,8 +9,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 from urllib.parse import urlencode
@@ -320,9 +322,41 @@ def build_us_verification_payload(
             workbook_metadata[symbol] = {'name': candidate['name'], 'venue': candidate['venue'], 'notes': notes}
             cap = detail.get('market_cap')
             sym_meta_date = overrides.get(symbol, metadata_as_of)
-            if (type(cap) in (int, float) and cap > 0 and not any(r.startswith('metadata_') and r.endswith('_conflict') for r in reasons)):
-                workbook_metadata[symbol]['market_cap'] = cap
-                workbook_metadata[symbol]['market_cap_as_of'] = (sym_meta_date.isoformat() if sym_meta_date else plan['as_of'])
+            if (type(cap) in (int, float) and math.isfinite(float(cap)) and cap > 0
+                    and not any(r.startswith('metadata_') and r.endswith('_conflict') for r in reasons)):
+                meta_day_iso = sym_meta_date.isoformat() if sym_meta_date else plan['as_of']
+                trusted_closes = {b['date']: Fraction(b['close']) for b in trusted}
+                rolled_cap = None
+                if (
+                    meta_day_iso < plan['as_of']
+                    and meta_day_iso in trusted_closes
+                    and plan['as_of'] in trusted_closes
+                    and trusted_closes[meta_day_iso] > 0
+                    and trusted_closes[plan['as_of']] > 0
+                ):
+                    try:
+                        scaled = float(Fraction(str(cap)) * trusted_closes[plan['as_of']] / trusted_closes[meta_day_iso])
+                        if math.isfinite(scaled) and scaled > 0:
+                            rolled_cap = scaled
+                    except (ValueError, ZeroDivisionError, OverflowError):
+                        rolled_cap = None
+                if rolled_cap is not None:
+                    workbook_metadata[symbol].update({
+                        'market_cap': rolled_cap,
+                        'market_cap_as_of': plan['as_of'],
+                        'market_cap_shares_as_of': meta_day_iso,
+                        'market_cap_basis': 'prior-details-cap-scaled-by-adjusted-close-ratio',
+                        'market_cap_currency': 'USD',
+                        'market_cap_source': 'Massive ticker details (rolled by split-adjusted close)',
+                    })
+                else:
+                    workbook_metadata[symbol].update({
+                        'market_cap': float(cap),
+                        'market_cap_as_of': meta_day_iso,
+                        'market_cap_shares_as_of': meta_day_iso,
+                        'market_cap_basis': 'massive-ticker-details',
+                        'market_cap_currency': 'USD',
+                    })
             if sym_meta_date is not None and sym_meta_date.isoformat() < plan['as_of'] and metadata is not None:
                 quality_rows[symbol]['metadata_as_of'] = sym_meta_date.isoformat()
                 notes.append('個股身分／市值資料日期：' + sym_meta_date.isoformat())

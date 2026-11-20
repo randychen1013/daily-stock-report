@@ -32,7 +32,7 @@ from .extras import (
     fetch_us_subbrokerage_metadata,
     is_us_etf_dir_complete_for_date,
 )
-from .tw_daily_batch import fetch_tw_daily_batch
+from .tw_daily_batch import _official_get, fetch_tw_daily_batch
 from .tw_history_supplement import build_supplement_plan
 from .tw_verification_fetch import collect as collect_tw, requests_for as tw_requests
 from .us_metadata_fetch import requests_for as us_metadata_requests, validate_payload as validate_us_detail
@@ -49,6 +49,8 @@ from .tw_verification_snapshot import tw_session_close
 
 US_EOD_RELEASE_TIME = dt_time(20, 15)
 MAX_NEW_MISSING_METADATA = 20
+TWSE_COMPANIES_URL = 'https://openapi.twse.com.tw/v1/opendata/t187ap03_L'
+TPEX_COMPANIES_URL = 'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O'
 _US_DEFER_VALUE_ERRORS = frozenset({
     'Invalid provider response envelope',
     'Invalid adjustment, date or missing benchmark',
@@ -570,8 +572,29 @@ def _write_tw_daily_quality(destination: Path, as_of: str, plan: dict) -> None:
     }, replace=True)
 
 
+def _refresh_tw_company_profiles(src: Path, *, transport=None) -> dict[str, bool]:
+    """Best-effort refresh of free TWSE/TPEx company share-count profiles without blocking prices."""
+    updated = {'twse-companies.json': False, 'tpex-companies.json': False}
+    for filename, url, req_key in (
+        ('twse-companies.json', TWSE_COMPANIES_URL, '公司代號'),
+        ('tpex-companies.json', TPEX_COMPANIES_URL, 'SecuritiesCompanyCode'),
+    ):
+        try:
+            raw = _official_get(url, transport=transport)
+            rows = strict_json(raw)
+            if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+                continue
+            if not any(r.get(req_key) for r in rows):
+                continue
+            save_private_json(src / filename, rows, replace=True)
+            updated[filename] = True
+        except (ValueError, OSError, ProviderHTTPError, ProviderRequestError):
+            continue
+    return updated
+
+
 def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
-                      sleep=time.sleep, clock=time.time):
+                      sleep=time.sleep, clock=time.time, refresh_company_profiles: bool = True):
     """Extend the declared Taiwan list via 3-table daily batches over an immutable Fugle base."""
     old_source = Path(sources['tw_source_dir'])
     old_prices = Path(sources['tw_prices_dir'])
@@ -668,12 +691,16 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
             known_delisted=known_delisted,
         )
         _write_tw_source_bundle(src, old_source, plan, parts, base_plan=base_plan, part_retrieved_at=part_retrieved_at)
+        if refresh_company_profiles:
+            _refresh_tw_company_profiles(src, transport=transport)
         _write_tw_daily_quality(destination, as_of, plan)
         return {**sources, 'tw_source_dir': str(src), 'tw_daily_dir': str(daily)}
 
     src = _private_directory(destination / 'source')
     prices = _private_directory(destination / 'prices')
     _write_tw_source_bundle(src, old_source, plan, parts, part_retrieved_at=part_retrieved_at)
+    if refresh_company_profiles:
+        _refresh_tw_company_profiles(src, transport=transport)
     old_by_url = {request['url']: request for request in tw_requests(old, 'prices')}
     for request in tw_requests(plan, 'prices'):
         previous = old_by_url.get(request['url'])

@@ -260,6 +260,8 @@ def test_fetch_tw_daily_batch_uses_three_tables_plus_selective_fugle_only(tmp_pa
                     ],
                 }
             ).encode("utf-8")
+        if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+            raise ValueError("offline")
         raise AssertionError(f"Unexpected URL: {url}")
 
     dest = tmp_path / "daily"
@@ -371,6 +373,8 @@ def test_multi_day_overlay_with_adjustment_and_ohlcv(tmp_path, monkeypatch):
                 return json.dumps(
                     [{"Date": roc_day, "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "1000"}]
                 ).encode("utf-8")
+            if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+                raise ValueError("offline")
             raise AssertionError(f"Unexpected URL: {url}")
 
         return _transport
@@ -461,6 +465,8 @@ def test_multi_day_gap_fills_intermediate_missed_session_via_selective_fugle(tmp
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "1240", "Close": "50", "Open": "50", "High": "50", "Low": "50", "TradingShares": "10"}]).encode("utf-8")
         if url == TPEX_ESB_LATEST_URL:
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
+        if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+            raise ValueError("offline")
         raise AssertionError(f"Unexpected URL: {url}")
 
     clk = datetime(2026, 11, 13, 10, 0, tzinfo=timezone.utc).timestamp()
@@ -549,6 +555,8 @@ def test_run_daily_verification_wires_tw_daily_dir_and_feeds_extras(tmp_path, mo
             return json.dumps([{"Date": roc_day, "SecuritiesCompanyCode": "1240", "Close": "50", "Open": "50", "High": "50", "Low": "50", "TradingShares": "10"}]).encode("utf-8")
         if url == TPEX_ESB_LATEST_URL:
             return json.dumps([{"Date": roc_day, "SecuritiesCompanyCode": "7924", "Highest": "96", "Lowest": "93", "Average": "94", "LatestPrice": "95", "TransactionVolume": "3000"}]).encode("utf-8")
+        if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+            raise ValueError("offline")
         raise AssertionError(f"Unexpected URL: {url}")
 
     final_day_obj = date.fromisoformat(final_day_str)
@@ -639,6 +647,8 @@ def test_tw_daily_batch_skips_prior_consecutive_delisted_404_without_burning_fug
         if "api.fugle.tw" in url:
             fugle_calls.append(url)
             return json.dumps({"symbol": "8888", "data": []}).encode("utf-8")
+        if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
+            raise ValueError("offline")
         raise AssertionError(f"Unexpected URL: {url}")
 
     clk = datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc).timestamp()

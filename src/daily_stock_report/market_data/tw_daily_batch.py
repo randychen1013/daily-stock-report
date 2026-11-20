@@ -36,6 +36,7 @@ DEFAULT_MAX_FUGLE_FALLBACK = 60
 
 _ALLOWED_OFFICIAL_PREFIXES = (
     "https://www.twse.com.tw/",
+    "https://openapi.twse.com.tw/",
     "https://www.tpex.org.tw/",
 )
 _ROC_COMPACT_RE = re.compile(r"^(\d{3})(\d{2})(\d{2})$")

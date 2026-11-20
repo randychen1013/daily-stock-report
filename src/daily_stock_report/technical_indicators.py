@@ -13,7 +13,7 @@ from fractions import Fraction
 import math
 
 
-INDICATOR_VERSION = "daily-technical-v2"
+INDICATOR_VERSION = "daily-technical-v3"
 
 
 def _number(value):
@@ -101,7 +101,7 @@ def compute_daily_indicators(
         out["sma200_change_1m"] = None
     chain = [out["price_above_sma50"], out["sma50_above_sma150"], out["sma150_above_sma200"]]
     out["aligned"] = False if False in chain else True if all(v is True for v in chain) else None
-    for period in (5, 20, 60):
+    for period in (1, 5, 20, 60):
         window = values[-period - 1:]
         out[f"return_{period}"] = _number((current / window[0] - 1) * 100) if len(window) == period + 1 and all(v is not None and v > 0 for v in window) else None
     for period in (20, 60, 252):
@@ -174,6 +174,11 @@ def compute_daily_indicators(
     out["avg_turnover20"] = _number(sum(turnovers[-20:]) / 20) if len(turnovers) >= 20 and all(v is not None for v in turnovers[-20:]) else None
     out["turnover126"] = _number(sum(turnovers[-126:])) if len(turnovers) >= 126 and all(v is not None for v in turnovers[-126:]) else None
     out["atr14"] = _number(_wilder(true_ranges, 14))
+    out["atr14_pct"] = (
+        _number((out["atr14"] / float(current)) * 100)
+        if out["atr14"] is not None and current is not None and current > 0
+        else None
+    )
     try:
         cap = float(market_cap) if not isinstance(market_cap, bool) else float("nan")
         out["market_cap"] = cap if math.isfinite(cap) and cap > 0 else None
