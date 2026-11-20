@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-20T22:39+08:00｜Antigravity｜緊急修復：網站部署後整個卡住（ES sub-module 舊快取）與族群／指標未立即重編（雲端啟動離線自動重建）
+
+- **使用者原文**：「為什麼我進去網站整個卡住 族群也沒更新？」
+- **問題診斷與雲端實證（透過 `railway_mcp` 檢視最新部署與 HTTP／Deploy／Build log）**：
+  1. **網站整個卡住之根因**：`7dd7e63` 已成功通過 healthcheck 部署，但使用者瀏覽器在 Caddy 尚未加 `Cache-Control: no-cache` 前已將 `/static/webapp/chart-model.mjs` 放入本地磁碟快取。新版 [screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html) 雖對 `screener.mjs?v={{ asset_version }}` 破快取，但 [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) 內部以未帶 `?v=` 之 `./chart-model.mjs` 靜態匯入本次新增的兩個具名函式 `filterSectorOptions` 與 `formatPctChange`。雲端 HTTP log（`14:27Z–14:31Z`）顯示瀏覽器抓完新版 `screener.mjs` 後並未向伺服器重新驗證 `chart-model.mjs` 亦未呼叫 `/screener/data/`，而是直接對本機舊版 `chart-model.mjs` 連結失敗並拋出模組 `SyntaxError`，造成 `initialize()` 根本未執行、畫面停留在初始「載入中／讀取中…」。
+  2. **族群也沒更新之根因**：`scripts/cloud_entrypoint.py` 啟動時只執行 readiness 檢查（`run_update=False`），等到下次台北排程時段（`09:30`／`15:30`／`17:30`）才會重編 SQLite；因此雖然程式已上線，雲端磁碟中的 `daily-web-bundle.sqlite3` 仍是 `daily-technical-v2`／`sector-navigation-v1` 的舊版 bundle。
+- **修復實作（`91134e5`，嚴守零過度工程與嚴格 CSP）**：
+  1. **同層 ES module 全面破快取＋Caddy 強制驗證**：
+     - [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)、[chart-renderer.mjs](../src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs)、[chart.mjs](../src/daily_stock_report/webapp/static/webapp/chart.mjs)、[watchlists.mjs](../src/daily_stock_report/webapp/static/webapp/watchlists.mjs) 所有 `./*.mjs` 相對匯入皆加上 `?v=20261120`（100% 相容嚴格 `script-src 'self'` CSP，不需 inline `importmap`）。
+     - [Caddyfile](../deploy/Caddyfile) 與 [Caddyfile.vps](../deploy/Caddyfile.vps) `/static/*` 強化為 `header Cache-Control "no-cache, must-revalidate"`（同步更新 [test_cloud_deployment.py](../tests/test_cloud_deployment.py)）。
+     - [chart_model.test.mjs](../tests/chart_model.test.mjs) 新增迴歸測試檢查所有 `.mjs` 檔的相對匯入都帶 `?v=` 版本參數且可乾淨載入。
+  2. **雲端啟動自動偵測版更並離線重編 bundle**：
+     - [web_bundle.py](../src/daily_stock_report/web_bundle.py) 於 SQLite `meta` 寫入 `taxonomy_version_TW` 與 `taxonomy_version_US`（同步於 [test_web_bundle.py](../tests/test_web_bundle.py) 驗證）。
+     - [cloud_entrypoint.py](../scripts/cloud_entrypoint.py) 新增 `_published_bundle_needs_rebuild`，開機時唯讀比對既有 `daily-web-bundle.sqlite3` 與目前程式的 `WEB_BUNDLE_VERSION`、`INDICATOR_VERSION`、`HIERARCHY_VERSION`、`TW_TAXONOMY_VERSION`、`US_TAXONOMY_VERSION`；一旦落後，立即在背景執行緒以 `--no-refresh --no-send` 執行 `startup_rebuild`（零外部 API 呼叫、不佔健康檢查、透過 `.daily.lock` 與 `publish_website_bundle` 原子切換；同步於 [test_cloud_scheduler.py](../tests/test_cloud_scheduler.py) 補上 3 種情境測試）。
+- **驗證紀錄**：
+  - `sh scripts/check.sh`：**1,129 Python tests passed in 8.15s**＋Django `check`／migrations dry-run 通過＋`check_frontend.sh` **29 Node JS tests passed in 184.9ms**＋`uv build` 通過。
+  - 雙模式真實 loopback HTTP 冒煙：`synthetic_demo`（`8767`）與 `synthetic_bundle`（`8768`）全數 `"status": "passed"`，且實測 `GET /static/webapp/chart-model.mjs?v=20261120` 與 `chart-renderer.mjs?v=20261120` 皆回 200。
+  - 提交 `91134e5` 及本文件後推送 `origin/main`，由 Railway 部署並線上檢查 `startup_rebuild` 完成狀態。
+
+---
+
 ## 2026-11-20T22:26+08:00｜Antigravity｜完成細粒度族群／ETF 重拆、前端 UI/UX 翻新、`return_1`/`ATR%`、每日滾動市值、排程重載與推送部署
 
 - **使用者原文**：「照你的建議 把這些修改全部做完 順序你決定 請遵照童子軍法則 改完後的整個專案必須更乾淨可靠 然後禁止過度工程」

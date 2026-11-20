@@ -1,26 +1,27 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at**: `2026-11-20T22:26+08:00`
-- **Last Agent**: `Antigravity`（依使用者拍板執行路線 B 細粒度族群／ETF 重拆、路線 A 看盤 UI/UX 翻新與篩選排序補強、`return_1`/`atr14_pct`＋每日滾動市值＋台股免費股本表每日更新，重載 Mac 排程並推送上線）
-- **Branch / Latest Commit**: `main`（本機驗證完畢並推送 `origin/main` 觸發 Railway Wait-for-CI 部署；含 `c1c5a9f`、`0f36530`、`2a4afe8` 及文件提交）。待審重構 `chore/maintainability-refactor`（`48ac4ec`）完全未動。
-- **Completed Scope**:
-  - **Phase 1 細粒度族群與主題式 ETF 重拆（`c1c5a9f`：`sector_taxonomy.py`, `extras.py`, `sector_hierarchy.py`, `daily_update.py`）**：版本升至 `tw-ic-tpex-fine-v3`／`us-sic-desc-fine-v4`／`sector-navigation-v2`（並納入 `_sources_fingerprint` 自動觸發重建）。美股拆分生技 8 子域（`us_bio_oncology`／`immunology`／`gene_rna`／`metabolic`／`neurology`／`infectious`／`cdmo_diag`／`cannabis`）、銀行／券商投行／FinTech、SaaS／AI／雲端開發維運、貴金屬／關鍵礦產、手術醫材／體外生命科學儀器、油氣上游／中游煉油與零售媒體子類；台股拆分電腦系統／連接器／安防／週邊、保健食品／餐飲觀光／零售／食品、LED／光學／面板、再生醫療／原料藥／新藥、生物檢測／隱形眼鏡、系統整合；美台 ETF 改依槓桿反向／債券／高股息收益／商品加密／科技產業主題／國際新興／大盤因子分類。
-  - **Phase 2 指標＋滾動每日市值＋台股股本表每日更新＋策略綱要（`0f36530`：`technical_indicators.py`, `market_cap.py`, `us_verification_snapshot.py`, `web_bundle.py`, `tw_daily_batch.py`, `daily_sync.py`, `screener_presets.py`）**：`INDICATOR_VERSION = "daily-technical-v3"` 新增 `return_1`（當日漲跌幅）與 `atr14_pct`（ATR14 占收盤價百分比）；台股 `daily_sync` 每日 best-effort 抓取免費 `t187ap03_L`／`mopsfin_t187ap03_O` 股本表（失敗自動保留舊檔不擋行情）；台美市值採最新已知股本／還原價比例 × `as_of` 收盤價滾動更新並保留 `market_cap_shares_as_of`；`screener_presets.py` 支援 `minervini` 模式與 12 種排序。
-  - **Phase 3 看盤 UI/UX 翻新與篩選升級（`2a4afe8`：`chart-model.mjs`, `screener.html`, `screener.mjs`, `app.css`）**：深色系統一頂欄與環境條（消除白綠頂欄割裂感）、精簡單列 `.workspace-topbar`（釋放垂直空間給 K 線與清單）、左側新增 `#sector-search` 快搜、5 組折疊式 `<details class="filter-group">` 篩選器含啟用數徽章、市值／成交金額「億／千萬／百萬」快捷按鈕、一鍵 `Minervini` 模式、12 種排序、清單與標題列顯示紅漲綠跌 `return_1` 與爆量標記、`atr14_pct` 標籤。
-  - **Phase 4 文件對齊與 Mac 排程重載**：更新 `screener-filter-catalog.md`、`specs/026`、`requirements-summary.md`；已透過 `daily_schedule --kind sync` 重建並以 `launchctl` 重載 `~/Library/LaunchAgents/local.daily-stock-report.sync.plist`（晨間同步移至 `10:00`）。
-- **Live Cloud & Local Data State（本輪零觸碰實盤資料，無外部請求）**:
-  - 本地 `data/local/` 維持既有實盤快取（未刪未重抓）；推送 `origin/main` 後由 Railway Wait-for-CI 部署並於下次排程（或手動觸發）依新版指紋自動重編新版細分族群／`return_1`／`atr14_pct`／每日市值 SQLite bundle，Mac 下次 `railway_sync` 將自動對齊同步。
-- **Verification (After Last Code Edit)**:
-  - `sh scripts/check.sh`：**1,128 Python tests passed in 9.90s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（**28 JS tests passed in 197.3ms**）＋`uv build`，exit 0。
-  - 隔離真實 HTTP 冒煙雙模式全過：`scripts/check_web_http.sh`（`synthetic_demo` on `127.0.0.1:8767`）與 `prepare_web_smoke.py --synthetic-bundle` + `smoke_web.py --mode bundle`（`synthetic_bundle` on `127.0.0.1:8768`）均 `"status": "passed"`。
-  - `git diff --check`：0 錯誤；Mac `launchctl print` 確認 `local.daily-stock-report.sync` 已載入（`10:00`/`16:00`/`18:00`/`20:30`）。
+- **Updated at**: `2026-11-20T22:39+08:00`
+- **Last Agent**: `Antigravity`（緊急排查並修復網站部署後卡住與族群未更新之雙重根因）
+- **Branch / Latest Commit**: `main` at `91134e5`（`fix: bust cached ES sub-modules and auto-rebuild stale cloud bundle on startup`）＋本文件提交，待推送 `origin/main` 觸發 Railway Wait-for-CI 部署與自動離線重編。待審重構 `chore/maintainability-refactor`（`48ac4ec`）完全未動。
+- **Completed Scope (`91134e5`)**:
+  - **ES Sub-module 快取破裂根治**（`screener.mjs`, `chart-renderer.mjs`, `chart.mjs`, `watchlists.mjs`, `deploy/Caddyfile`, `deploy/Caddyfile.vps`, `tests/chart_model.test.mjs`, `tests/test_cloud_deployment.py`）：`7dd7e63` 上線前瀏覽器對 `/static/webapp/chart-model.mjs` 有舊 heuristic cache，導致新版 `screener.mjs?v=<hash>` 靜態 `import { ..., filterSectorOptions, formatPctChange } from './chart-model.mjs'` 命中本機舊快取而拋出連結期 `SyntaxError`（頁面上停在「載入中／讀取中…」）。已將全部 `.mjs` 同層相對 `import` 加上明確 `?v=20261120` 破除舊快取（符合 `script-src 'self'` 嚴格 CSP，不用 inline `importmap`），同步把 Caddy `/static/*` 改為 `"no-cache, must-revalidate"`，並於 Node 測試強制檢查所有相對 `.mjs` 匯入皆須帶 `?v=`。
+  - **雲端版更自動離線重編族群與指標**（`web_bundle.py`, `scripts/cloud_entrypoint.py`, `tests/test_web_bundle.py`, `tests/test_cloud_scheduler.py`）：`web_bundle.py` 新增寫入 `taxonomy_version_TW`／`taxonomy_version_US` 至 SQLite `meta`；`cloud_entrypoint.py` 新增 `_published_bundle_needs_rebuild` 檢查既有 `daily-web-bundle.sqlite3` 之 `bundle_version`、`indicator_version`、`hierarchy_version`、`taxonomy_version_TW/US`，部署版更落後時於背景執行緒自動觸發 `startup_rebuild`（全程 `--no-refresh --no-send`，零外部 API 呼叫、持 `.daily.lock` 原子替換）。
+- **Live Cloud & Local Data State（零外部行情抓價，實盤快取完整保留）**:
+  - 本機 `data/local/outputs/daily-web-bundle.sqlite3` 仍為 `2026-11-20T10:00Z` 產出之 `daily-technical-v2`／`sector-navigation-v1`（未刪未重抓）；推送 `origin/main` 後雲端會於啟動時自動離線重編新版細分族群／`return_1`／`atr14_pct`／每日市值 bundle。
+- **Verification (After Last Code Edit `91134e5`)**:
+  - `sh scripts/check.sh`：**1,129 Python tests passed in 8.15s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（**29 JS tests passed in 184.9ms**）＋`uv build`，exit 0。
+  - 雙模式真實 loopback HTTP 冒煙：`synthetic_demo`（`8767`）與 `synthetic_bundle`（`8768`）均 `"status": "passed"`，且實測 `GET /static/webapp/chart-model.mjs?v=20261120`（`17,722 bytes`）與 `/static/webapp/chart-renderer.mjs?v=20261120`（`22,076 bytes`）皆回傳 200。
+  - `git diff --check`：0 錯誤。
 - **Next / Constraints**:
-  1. 後續中長期可另安排自動化同步台股 `tw-official-events`（除權息／減資／面額變更）、`stock-info.json` 與 `ic_pages` 週更／月更，達成全年無人值守零老化。
+  1. 推送 `origin/main` 並透過 `railway_mcp` 確認新部署達 `SUCCESS` 且 `deploy` log 中 `startup_rebuild` 完成 `published_local`；若本機瀏覽離線看盤亦可另行以 `--no-refresh --no-send` 重編本機 bundle。
   2. 嚴守不可併發 Fugle/Massive 抓價 worker；待審重構 `chore/maintainability-refactor`（`48ac4ec`）未獲明確批准前不可動。
 
 ---
 
-### Previous Snapshot (2026-11-20T21:30+08:00｜Antigravity)
+### Previous Snapshot (2026-11-20T22:26+08:00｜Antigravity)
+- Pushed `c1c5a9f` (fine US/TW sectors + thematic ETFs), `0f36530` (`return_1`/`atr14_pct` + rolling market cap + TW `t187ap03` refresh + Minervini preset/12 sorts), `2a4afe8` (dark screener UI/UX overhaul), and `7dd7e63` (aligned specs/docs + reloaded Mac `sync.plist`); 1,128 Python + 28 JS tests + dual HTTP smoke passed.
+
+### Older Snapshot (2026-11-20T21:30+08:00｜Antigravity)
 - Completed all P0/P1/P2 senior audit fixes (`7422fcd`, `a6d5b58`, `3d10e93`): daily-sources/runs pruning, `/screener/version/` polling & overview cache + Caddy zstd/gzip + `/static/*` no-cache, `09:30+08` winter schedule, 3 frontend bugfixes, TAIEX `retrieved_at` manifest + safe `railway_sync`, delisted `fugle_404` skipping, container `SIGTERM` + `uv.lock` Dockerfile, and 1,123 Python + 26 JS tests + dual HTTP smoke passing.
 
 ### Older Snapshot (2026-11-19T23:37+08:00｜Antigravity)
