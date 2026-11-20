@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-20T21:38+08:00｜Antigravity｜唯讀確認：程式暫停數日後重啟是否會自動補齊中間缺少的資料
+
+- **使用者原文**：「如果我中间程式暂停好几天，然后再打开，那中间缺的资料会自动补吗？帮我确认这件事情，请不要改任何程式，除了对话记录以外。」
+- **程式碼核對證據（零程式碼／資料修改）**：
+  - **美股（`src/daily_stock_report/market_data/daily_sync.py:358-406`）**：會自動補齊。`refresh_us_source` 依最新可用交易日 `as_of` 重算完整 314 個交易日清單，沿用舊目錄既有 `day-*.json`，並由 `acquire_us` 自動補抓中間缺少的每一天（每天 1 支 Massive grouped-daily API，12.5 秒/次）；若停機期間追蹤母體內發生拆股（`daily-split-check.json`，L376-393），會自動觸發 `refresh_adjusted_history=True` 重抓 314 天還原歷史（約 65 分鐘）。
+  - **台股（`src/daily_stock_report/market_data/daily_sync.py:606-672`、`tw_daily_batch.py:374-421`、`acquisition_io.py:21`）**：會自動補齊。`refresh_tw_source` 先抓加權指數 `IX0001` 取得 `new_sessions`；最新交易日 `as_of` 走 TWSE/TPEx/興櫃 3 張官方盤後表（數秒完成），中間缺漏的歷史交易日 `new_sessions[:-1]` 則以 `allow_fugle_only=True` 逐檔向 Fugle 補抓（每檔間隔 1.1 秒，約 40–45 分鐘/交易日）。若停機超過 ~4 個台股交易日，單次執行可能觸及 `cloud_entrypoint.py` 的 3 小時逾時（`10800s`），但每日完成即落盤 `day-YYYY-MM-DD.json`（L648 跳過已存在檔），下次排程會自動從斷點接續補完。
+  - **本機 Mac（`railway_sync`）**：等 Railway 補完發布後，Mac 同步一次即直接取得完整最新資料，無須重抓。
+- **異動與驗證**：嚴守不改任何程式，僅更新 `docs/conversation-log.md` 並執行 `git diff --check -- docs/conversation-log.md` 後本機提交。
+
+---
+
 ## 2026-11-20T21:30+08:00｜Antigravity｜全數修復 P0／P1／P2 健檢項目並完成規格／測試／雙模式 HTTP 冒煙驗證
 
 - **使用者原文**：「請根據你的建議把p0 p1 p2 建議事項全部修好」
