@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-21T13:11+08:00｜Antigravity｜建立自選清單 CSV 匯出功能（含當日快照指標、UTF-8 BOM 與防公式注入）
+
+- **使用者原文**：「請建立一個輸出自選清單csv的功能」
+- **需求評估與設計決策**：
+  1. **後端權限與單一真相來源**：於 [watchlists.py](../src/daily_stock_report/webapp/watchlists.py)、[api_watchlist_views.py](../src/daily_stock_report/webapp/api_watchlist_views.py)、[urls.py](../src/daily_stock_report/webapp/urls.py) 新增兩支只讀匯出端點：
+     - `GET /api/v1/watchlists/<uuid:watchlist_id>/csv/`：匯出目前選取之單一自選清單。
+     - `GET /api/v1/watchlists/csv/?market=TW|US`：匯出本人於指定市場（或全部市場）的所有自選清單。
+     - 嚴格執行登入驗證（未登入回 `401`）、`owner` 隔離（跨帳號存取回 `403`、不存在回 `404`、非 GET 回 `405`）及 `Cache-Control: private, no-store`、`X-Content-Type-Options: nosniff`。
+  2. **CSV 欄位、Excel 相容性與防公式注入**：
+     - 預設加上 UTF-8 BOM（`\ufeff`）與 RFC 5987 `Content-Disposition` 檔名（例如 `watchlist-TW-波段追蹤-2026-11-20.csv`），確保 macOS／Windows Excel 直接開啟中文不亂碼。
+     - 自動串接目前市場快照（`市場, 自選清單, 股票代碼, 名稱, 交易所, 類型, 細粒度族群, 行情日期, 收盤價, 當日漲跌幅(%), 有效PR, 正式PR, 樣本PR, 純個股PR, 均線多頭排列, 近3月RS創年高, SMA50, SMA150, SMA200, 20日量比, ATR14(%), 備註, 加入時間, 更新時間`）；若標的未上市或快照尚未就緒，保留代碼與備註並將未知指標留空（不偽造 0）。
+     - 文字欄位（含備註與清單名稱，即便帶前導空白）若以 `=`, `+`, `-`, `@`, `\t`, `\r` 開頭，自動前置 `'` 防止試算表公式注入（CSV Injection）。
+  3. **前端雙入口一鍵匯出**：
+     - 於 `/watchlists/` 自選清單維護頁（[watchlists.html](../src/daily_stock_report/webapp/templates/webapp/watchlists.html) `#wl-page-export-btn`、[watchlists.mjs](../src/daily_stock_report/webapp/static/webapp/watchlists.mjs)）與 `/screener/` 看盤頁自選清單維護面板（[screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html) `#screener-wl-export`、[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)）新增「匯出 CSV」按鈕，共用 [chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs) 之 `downloadWatchlistCsv`、`watchlistCsvEndpoint` 與 `parseCsvDownloadFilename`。
+- **操作與驗證**：
+  - 依 TDD 先於 [test_watchlists.py](../tests/test_watchlists.py) 與 [chart_model.test.mjs](../tests/chart_model.test.mjs) 建立涵蓋權限隔離、UTF-8 BOM、公式注入防護、快照失敗優雅退化與前端下載輔助函式的測試，再完成實作。
+  - `sh scripts/check.sh`：**1,130 Python tests passed in 8.30s**＋Django `check`（0 issues）＋migrations check＋**31 Node JS tests passed**＋`uv build` 全部通過；`git diff --check` 0 錯誤。
+  - 提交功能 commit `dbe98b4`（`feat: add watchlist CSV export with snapshot metrics and formula guard`）並同步更新交接與對話紀錄。
+
+---
+
 ## 2026-11-20T23:00+08:00｜Codex｜匯出台美原始族群資料
 
 - **使用者原文**：「幫我撈出目前族群相關的資料 我要拿去分析」及「我要最完整的原始資料 不要 分好的 大 中 小」。

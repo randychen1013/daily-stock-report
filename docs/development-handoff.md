@@ -1,15 +1,26 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-11-20T23:00+08:00`
-- **Last Agent** `Codex`
-- **Branch / Commit** `main`，開始時的 HEAD 是 `b9d103f`，本交接與對話紀錄另以文件提交。程式碼沿用 `91134e5` 的版本。
-- **Completed scope** 依使用者要求匯出原始平面族群、證券與族群多對多關聯，以及實際使用的台美原始分類來源。一次性資料交付。未改產品規格與程式碼。
-- **資料交付** `data/local/exports/outputs/raw-sectors-20261120/raw-sectors-TW-20261120-US-20261119.zip`。TW 2026-11-20 有 2,723 檔、81 族群、4,560 關聯。US 2026-11-19 有 12,228 檔、186 族群、12,485 關聯，保留 107 檔無族群的證券。另附 47 份台灣產業鏈 HTML、7,601 筆解析出的原始節點關聯、5,689 筆 Massive 詳情和 42 頁原始證券清單。
-- **本機狀態** 由現有快取在 `/private/tmp/sector-export.kSFke1/verified` 離線生成新版快照 `daily-tw-2026-11-20-us-2026-11-19-f45688e7fef891716c07`。分類版本為 `tw-ic-tpex-fine-v3`、`us-sic-desc-fine-v4`。先試的排程 CLI 跑次在試算表階段中止，後改直接呼叫現有驗證建置器並略過該試算表階段。正式本機網站 bundle 仍為原版 356 MB、2026-11-20 18:20（台北）。來源快取未重抓或清除，未通知、未推送。匯出 ZIP 在 Git 忽略路徑下。
-- **Verification** `.venv/bin/python /private/tmp/sector-export.kSFke1/export_raw.py` exit 0，逐檔核對原始族群對應、關聯唯一性、成分數、證券與指標串接、代碼前導零、來源回應雜湊及 ZIP 檢查。`unzip -tq data/local/exports/outputs/raw-sectors-20261120/raw-sectors-TW-20261120-US-20261119.zip` 與 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過。這次無程式改動，未執行應用程式測試、瀏覽器或線上部署驗證。
-- **Next / Constraints** 兩市場 PR 狀態都是 `blocked_incomplete`，資料來源使用既有快取。若另有網站更新需求，先確認 Railway 新版啟動重編狀態。不可併發 Fugle/Massive 抓價 worker，待審重構分支維持原狀。
+- **Updated at** `2026-11-21T13:11+08:00`
+- **Last Agent** `Antigravity`
+- **Branch / Commit** `main` at `dbe98b4`（`feat: add watchlist CSV export with snapshot metrics and formula guard`）＋本交接與對話紀錄提交（`origin/main` 仍為 `b9d103f`，依規範未擅自推送）。
+- **Completed scope** 建立自選清單 CSV 匯出功能（後端 API 端點＋前端 `/watchlists/` 與 `/screener/` 一鍵匯出按鈕＋規格與自動測試）：
+  - **後端 CSV 匯出與權限／公式注入防護**（[watchlists.py](../src/daily_stock_report/webapp/watchlists.py)、[api_watchlist_views.py](../src/daily_stock_report/webapp/api_watchlist_views.py)、[urls.py](../src/daily_stock_report/webapp/urls.py)）：新增 `GET /api/v1/watchlists/<uuid:watchlist_id>/csv/`（匯出指定自選清單）與 `GET /api/v1/watchlists/csv/?market=TW|US`（匯出本人該市場或全部自選清單）。強制登入（未登入 `401`）與 `owner` 嚴格隔離（跨帳號 `403`、不存在 `404`、非 GET `405`）；輸出帶 UTF-8 BOM（`\ufeff`，Excel 直接開啟中文不亂碼），包含 24 欄（`市場, 自選清單, 股票代碼, 名稱, 交易所, 類型, 細粒度族群, 行情日期, 收盤價, 當日漲跌幅(%), 有效PR, 正式PR, 樣本PR, 純個股PR, 均線多頭排列, 近3月RS創年高, SMA50, SMA150, SMA200, 20日量比, ATR14(%), 備註, 加入時間, 更新時間`）；對文字欄位（含含前導空白之 `=`, `+`, `-`, `@`, `\t`, `\r`）執行試算表公式注入防護（前置 `'`），未知／未上市或快照尚未就緒時優雅退化保留代碼與備註且不偽造數值。
+  - **前端看盤頁與自選清單維護頁匯出按鈕**（[chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs)、[watchlists.html](../src/daily_stock_report/webapp/templates/webapp/watchlists.html)、[watchlists.mjs](../src/daily_stock_report/webapp/static/webapp/watchlists.mjs)、[screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html)、[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)）：於 `/watchlists/`（`#wl-page-export-btn`）與 `/screener/` 自選維護面板（`#screener-wl-export`）新增「匯出 CSV」按鈕，共用 `downloadWatchlistCsv`、`watchlistCsvEndpoint` 與 RFC 5987 `parseCsvDownloadFilename`，同步將 `.mjs` 相對匯入版號更新為 `?v=20261121`。
+  - **規格與測試同步**（[requirements-summary.md](requirements-summary.md)、[026 規格](../specs/026-daily-screener-website/spec.md)、[test_watchlists.py](../tests/test_watchlists.py)、[chart_model.test.mjs](../tests/chart_model.test.mjs)）。
+- **Untracked `data/local/` state** 未異動任何 `data/local/` 快取、SQLite bundle、XLSX 或匯出 ZIP；零外部行情 API 請求。
+- **Verification (After Last Code Edit `dbe98b4`)**
+  - `sh scripts/check.sh`：**1,130 Python tests passed in 8.30s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（**31 Node JS tests passed**）＋`uv build`，exit 0。
+  - `git diff --check`：0 錯誤。未啟動長駐伺服器或推送遠端。
+- **Next / Constraints** 若需將自選清單 CSV 匯出部署至 Railway，可推送 `main` 至 `origin/main` 觸發 CI/CD。嚴守不可併發 Fugle/Massive 抓價 worker；待審重構 `chore/maintainability-refactor`（`48ac4ec`）未獲明確批准前不可動。
 
 ---
+
+### Previous Snapshot (2026-11-20T23:00+08:00｜Codex)
+
+- **Updated at** `2026-11-20T23:00+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main` at `e31787a`（程式碼沿用 `91134e5`）。
+- **Completed scope** 依使用者要求匯出原始平面族群、證券與族群多對多關聯，以及實際使用的台美原始分類來源至 `data/local/exports/outputs/raw-sectors-20261120/raw-sectors-TW-20261120-US-20261119.zip`（TW 2,723 檔/81 族群/4,560 關聯；US 12,228 檔/186 族群/12,485 關聯）。一次性資料交付，未改產品規格與程式碼。
 
 ### Previous Snapshot (2026-11-20T22:39+08:00｜Antigravity)
 
