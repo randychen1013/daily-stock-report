@@ -1,7 +1,11 @@
-"""Owner-private JSON endpoints for Watchlist and WatchlistItem maintenance."""
+"""Owner-private JSON and CSV endpoints for Watchlist and WatchlistItem maintenance."""
 
-from .api_common import api_response, member_methods, read_json_object
+from django.http import HttpResponse
+
+from .api_common import api_response, member_get, member_methods, read_json_object
 from .watchlists import (
+    build_csv_content_disposition,
+    build_watchlists_csv_bytes,
     create_owner_watchlist,
     delete_owner_watchlist,
     get_owner_watchlist,
@@ -67,3 +71,31 @@ def watchlist_items(request, watchlist_id):
 def watchlist_item_detail(request, watchlist_id, symbol):
     removed_symbol = remove_watchlist_item(request.user, watchlist_id, symbol=symbol)
     return api_response({"deleted": True, "symbol": removed_symbol})
+
+
+@member_get
+def watchlists_csv(request):
+    market = request.GET.get("market")
+    rows = list_owner_watchlists(request.user, market=market)
+    csv_bytes, as_of = build_watchlists_csv_bytes(rows)
+    response = HttpResponse(csv_bytes, content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = build_csv_content_disposition(
+        market=market if market in ("TW", "US") else "ALL",
+        as_of=as_of,
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@member_get
+def watchlist_detail_csv(request, watchlist_id):
+    watchlist = get_owner_watchlist(request.user, watchlist_id)
+    csv_bytes, as_of = build_watchlists_csv_bytes([watchlist])
+    response = HttpResponse(csv_bytes, content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = build_csv_content_disposition(
+        market=watchlist.market,
+        watchlist_name=watchlist.name,
+        as_of=as_of,
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

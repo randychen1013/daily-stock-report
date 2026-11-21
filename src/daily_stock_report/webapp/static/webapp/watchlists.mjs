@@ -1,5 +1,5 @@
 /* Dedicated personal Watchlist maintenance page. */
-import { formatPrice } from './chart-model.mjs?v=20261120';
+import { downloadWatchlistCsv, formatPrice } from './chart-model.mjs?v=20261121';
 
 const root = typeof document !== 'undefined' ? document.getElementById('watchlist-page') : null;
 const $ = id => document.getElementById(id);
@@ -107,6 +107,7 @@ async function initialize() {
     $('wl-page-rename-input').value = cur ? cur.name : '';
     $('wl-page-rename-btn').disabled = !cur;
     $('wl-page-default-btn').disabled = !cur || Boolean(cur?.is_default);
+    if ($('wl-page-export-btn')) $('wl-page-export-btn').disabled = !cur;
     $('wl-page-delete-btn').disabled = !cur;
     $('wl-page-add-btn').disabled = false;
   }
@@ -241,6 +242,21 @@ async function initialize() {
       await reloadLists(`已將「${cur.name}」設為 ${market} 預設清單`);
     } catch (err) {
       $('wl-page-status').textContent = err.message;
+    }
+  });
+
+  $('wl-page-export-btn')?.addEventListener('click', async () => {
+    const cur = activeList();
+    if (!cur) return;
+    const btn = $('wl-page-export-btn');
+    btn.disabled = true;
+    try {
+      await downloadWatchlistCsv(watchlistsUrl, cur);
+      $('wl-page-status').textContent = `已匯出「${cur.name}」CSV（${cur.items.length} 檔）`;
+    } catch (err) {
+      $('wl-page-status').textContent = err.message;
+    } finally {
+      btn.disabled = !activeList();
     }
   });
 

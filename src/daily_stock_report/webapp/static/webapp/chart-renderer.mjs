@@ -1,5 +1,5 @@
 /* Shared interactive synchronized two-pane Canvas renderer (CSP-strict, zero inline styling). */
-import { makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice, formatVolume } from './chart-model.mjs?v=20261120';
+import { makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice, formatVolume } from './chart-model.mjs?v=20261121';
 
 function chartMargins(width) {
   if (width > 0 && width < 520) return { left: 48, right: 8, top: 10, bottom: 22 };

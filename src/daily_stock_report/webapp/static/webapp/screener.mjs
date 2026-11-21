@@ -6,6 +6,7 @@ import {
   computeRSLine,
   computeSMA,
   computeVolumeSMA,
+  downloadWatchlistCsv,
   filterScreenerStocks,
   filterSectorOptions,
   formatPctChange,
@@ -15,8 +16,8 @@ import {
   screenerValue,
   sortScreenerStocks,
   tradingViewUrl,
-} from './chart-model.mjs?v=20261120';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261120';
+} from './chart-model.mjs?v=20261121';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261121';
 
 const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);
@@ -1121,6 +1122,7 @@ async function initialize() {
     if ($('screener-wl-rename')) $('screener-wl-rename').value = cur ? cur.name : '';
     if ($('screener-wl-save-name')) $('screener-wl-save-name').disabled = !cur;
     if ($('screener-wl-default')) $('screener-wl-default').disabled = !cur || Boolean(cur?.is_default);
+    if ($('screener-wl-export')) $('screener-wl-export').disabled = !cur;
     if ($('screener-wl-delete')) $('screener-wl-delete').disabled = !cur;
     syncStarButtons();
   }
@@ -1948,6 +1950,20 @@ async function initialize() {
       $('screener-wl-status').textContent = `已將「${cur.name}」設為預設清單`;
     } catch (err) {
       $('screener-wl-status').textContent = err.message;
+    }
+  });
+  $('screener-wl-export')?.addEventListener('click', async () => {
+    const cur = activeWatchlist();
+    if (!cur) return;
+    const btn = $('screener-wl-export');
+    btn.disabled = true;
+    try {
+      await downloadWatchlistCsv(app.dataset.watchlistsUrl, cur);
+      $('screener-wl-status').textContent = `已匯出「${cur.name}」CSV（${(cur.items || []).length} 檔）`;
+    } catch (err) {
+      $('screener-wl-status').textContent = err.message;
+    } finally {
+      btn.disabled = !activeWatchlist();
     }
   });
   $('screener-wl-delete')?.addEventListener('click', async () => {

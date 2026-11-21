@@ -24,7 +24,7 @@
 ## 4. 響應式看盤網站
 
 - 支援電腦與手機響應式瀏覽：統一深色終端介面與精簡單列資訊頭、單視窗／上下雙視窗獨立選股與同步時間軸、成交量＋20MA、線性／對數刻度、預設鎖定下方基準與手機單手操作列、三段式標籤密度切換。
-- 支援全套分組折疊篩選條件與億／百萬快捷單位按鈕（[screener-filter-catalog.md](egm/screener-filter-catalog.md)，含當日漲跌幅 `return_1`、`ATR%`、12 種排序、`Minervini` 快速預設與族群關鍵字快搜）、兩日期相對強弱比較（`/screener/rs-compare/`，保留 `/screener/lows/`）、跨台美共用草稿與帳號私有 `ScreenerPreset`、以及個人自選觀察清單（`/watchlists/` 與一鍵收藏）。
+- 支援全套分組折疊篩選條件與億／百萬快捷單位按鈕（[screener-filter-catalog.md](egm/screener-filter-catalog.md)，含當日漲跌幅 `return_1`、`ATR%`、12 種排序、`Minervini` 快速預設與族群關鍵字快搜）、兩日期相對強弱比較（`/screener/rs-compare/`，保留 `/screener/lows/`）、跨台美共用草稿與帳號私有 `ScreenerPreset`、以及個人自選觀察清單（`/watchlists/`、一鍵收藏與 UTF-8 BOM + 防公式注入之 CSV 匯出）。
 - 台股市值每日順手抓取免費證交所／櫃買公司股本 OpenAPI 並與美股同採「最新已知股本／還原價比例 × 當日收盤價」滾動計算每日市值（保留 `market_cap_shares_as_of` 基準日）。
 - 獨立 `/sectors/` 強勢族群統計頁可直接點擊跳回對應清單。
 

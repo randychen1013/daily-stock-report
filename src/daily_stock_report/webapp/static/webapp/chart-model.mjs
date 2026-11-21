@@ -397,3 +397,86 @@ export function tradingViewUrl(market, symbol, exchange = '') {
   if (ex.includes('nyse') || ex === 'xnys') return `https://www.tradingview.com/chart/?symbol=NYSE%3A${sym}`;
   return `https://www.tradingview.com/chart/?symbol=${sym}`;
 }
+
+export function watchlistCsvEndpoint(watchlistsUrl, watchlistId) {
+  const base = String(watchlistsUrl || '').trim();
+  const id = String(watchlistId || '').trim();
+  if (!base || !id) return '';
+  const prefix = base.endsWith('/') ? base : `${base}/`;
+  return `${prefix}${encodeURIComponent(id)}/csv/`;
+}
+
+export function parseCsvDownloadFilename(contentDisposition, fallbackName = 'watchlist.csv') {
+  const header = String(contentDisposition || '');
+  let candidate = '';
+  const utf8Match = header.match(/filename\*\s*=\s*UTF-8''([^;\r\n]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      candidate = decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      candidate = utf8Match[1].trim();
+    }
+  }
+  if (!candidate) {
+    const asciiMatch = header.match(/filename\s*=\s*"([^"\r\n]+)"/i) || header.match(/filename\s*=\s*([^;\s\r\n]+)/i);
+    if (asciiMatch?.[1]) candidate = asciiMatch[1].trim();
+  }
+  const raw = candidate || String(fallbackName || 'watchlist.csv');
+  const basename = raw.split(/[\\/]/).pop() || '';
+  const cleaned = basename.replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, '_').replace(/^\.+/, '').trim();
+  if (!cleaned) return 'watchlist.csv';
+  return cleaned.toLowerCase().endsWith('.csv') ? cleaned : `${cleaned}.csv`;
+}
+
+export async function downloadWatchlistCsv(
+  watchlistsUrl,
+  watchlist,
+  {
+    origin = typeof location !== 'undefined' ? location.origin : 'http://localhost',
+    fetchImpl = typeof fetch !== 'undefined' ? fetch : null,
+    urlApi = typeof URL !== 'undefined' ? URL : null,
+    doc = typeof document !== 'undefined' ? document : null,
+  } = {},
+) {
+  const csvUrl = watchlistCsvEndpoint(watchlistsUrl, watchlist?.id);
+  if (!csvUrl || !fetchImpl) throw new Error('目前無法匯出 CSV。');
+  const parsed = new URL(csvUrl, origin);
+  if (parsed.origin !== origin) throw new Error('不允許跨網域請求。');
+  const resp = await fetchImpl(parsed, {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { Accept: 'text/csv, application/json' },
+  });
+  if (resp.redirected) throw new Error('登入狀態已失效，請重新整理登入。');
+  if (!resp.ok) {
+    let body = {};
+    try { body = await resp.json(); } catch {}
+    const msg = (body?.error && typeof body.error === 'object' ? body.error.message : null) || body?.message;
+    throw new Error(msg || '匯出 CSV 失敗，請稍後重試。');
+  }
+  const ct = resp.headers?.get?.('content-type') || '';
+  if (!ct.includes('text/csv')) {
+    throw new Error('登入狀態已失效，請重新整理登入。');
+  }
+  const market = watchlist?.market || 'TW';
+  const name = watchlist?.name || 'watchlist';
+  const filename = parseCsvDownloadFilename(
+    resp.headers?.get?.('content-disposition'),
+    `watchlist-${market}-${name}.csv`,
+  );
+  const blob = await resp.blob();
+  if (urlApi && typeof urlApi.createObjectURL === 'function' && doc && typeof doc.createElement === 'function') {
+    const objectUrl = urlApi.createObjectURL(blob);
+    try {
+      const link = doc.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      link.click();
+    } finally {
+      setTimeout(() => urlApi.revokeObjectURL?.(objectUrl), 1000);
+    }
+  }
+  return filename;
+}

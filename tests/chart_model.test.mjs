@@ -8,6 +8,7 @@ import {
   computeRSLine,
   computeSMA,
   computeVolumeSMA,
+  downloadWatchlistCsv,
   filterScreenerStocks,
   filterSectorOptions,
   formatPctChange,
@@ -16,10 +17,12 @@ import {
   indexAt,
   makeViewport,
   pan,
+  parseCsvDownloadFilename,
   sanitizeScreenerDraft,
   sortScreenerStocks,
   tradingViewUrl,
   visibleEntries,
+  watchlistCsvEndpoint,
   zoom,
 } from '../src/daily_stock_report/webapp/static/webapp/chart-model.mjs';
 
@@ -814,4 +817,95 @@ test('all sibling ES module imports carry cache-bust query version and resolve c
   assert.equal(typeof screenerMod.resolveScreenerHydrationPlan, 'function');
   assert.equal(typeof watchlistsMod.formatWatchlistItemQuote, 'function');
   assert.equal(typeof rendererMod.createSyncChartController, 'function');
+});
+
+test('watchlistCsvEndpoint and parseCsvDownloadFilename build safe export URLs and filenames', () => {
+  assert.equal(watchlistCsvEndpoint('/api/v1/watchlists/', 'abc-123'), '/api/v1/watchlists/abc-123/csv/');
+  assert.equal(watchlistCsvEndpoint('/api/v1/watchlists', 'abc-123'), '/api/v1/watchlists/abc-123/csv/');
+  assert.equal(watchlistCsvEndpoint('/api/v1/watchlists/', ''), '');
+
+  assert.equal(
+    parseCsvDownloadFilename(
+      "attachment; filename=\"watchlist-TW.csv\"; filename*=UTF-8''watchlist-TW-%E6%B3%A2%E6%AE%B5%E8%BF%BD%E8%B9%A4.csv",
+      'fallback.csv',
+    ),
+    'watchlist-TW-波段追蹤.csv',
+  );
+  assert.equal(
+    parseCsvDownloadFilename('attachment; filename="watchlist-US-core.csv"', 'fallback.csv'),
+    'watchlist-US-core.csv',
+  );
+  assert.equal(
+    parseCsvDownloadFilename("attachment; filename*=UTF-8''..%2F..%2Fevil.csv", 'watchlist-TW.csv'),
+    'evil.csv',
+  );
+  assert.equal(parseCsvDownloadFilename('', 'watchlist-TW-我的自選.csv'), 'watchlist-TW-我的自選.csv');
+});
+
+test('downloadWatchlistCsv triggers attachment download and surfaces auth/error states', async () => {
+  const clicks = [];
+  const doc = {
+    createElement(tag) {
+      const node = { tag, click() { clicks.push({ href: node.href, download: node.download, rel: node.rel }); } };
+      return node;
+    },
+  };
+  const urlApi = {
+    createObjectURL: () => 'blob:mock-csv',
+    revokeObjectURL: () => {},
+  };
+  const filename = await downloadWatchlistCsv(
+    '/api/v1/watchlists/',
+    { id: 'wl-1', market: 'TW', name: '波段追蹤' },
+    {
+      origin: 'http://localhost:8000',
+      doc,
+      urlApi,
+      fetchImpl: async url => {
+        assert.equal(String(url), 'http://localhost:8000/api/v1/watchlists/wl-1/csv/');
+        return {
+          ok: true,
+          redirected: false,
+          headers: new Map([
+            ['content-type', 'text/csv; charset=utf-8'],
+            ['content-disposition', "attachment; filename=\"watchlist-TW.csv\"; filename*=UTF-8''watchlist-TW-%E6%B3%A2%E6%AE%B5%E8%BF%BD%E8%B9%A4-2026-11-20.csv"],
+          ]),
+          blob: async () => new Uint8Array([1, 2, 3]),
+        };
+      },
+    },
+  );
+  assert.equal(filename, 'watchlist-TW-波段追蹤-2026-11-20.csv');
+  assert.deepEqual(clicks, [{ href: 'blob:mock-csv', download: 'watchlist-TW-波段追蹤-2026-11-20.csv', rel: 'noopener' }]);
+
+  await assert.rejects(
+    () =>
+      downloadWatchlistCsv(
+        '/api/v1/watchlists/',
+        { id: 'wl-1', market: 'TW', name: '波段追蹤' },
+        {
+          origin: 'http://localhost:8000',
+          fetchImpl: async () => ({ ok: true, redirected: true, headers: new Map() }),
+        },
+      ),
+    /登入狀態已失效/,
+  );
+
+  await assert.rejects(
+    () =>
+      downloadWatchlistCsv(
+        '/api/v1/watchlists/',
+        { id: 'wl-1', market: 'TW', name: '波段追蹤' },
+        {
+          origin: 'http://localhost:8000',
+          fetchImpl: async () => ({
+            ok: false,
+            redirected: false,
+            headers: new Map([['content-type', 'application/json']]),
+            json: async () => ({ error: { message: '無權限匯出此清單' } }),
+          }),
+        },
+      ),
+    /無權限匯出此清單/,
+  );
 });
