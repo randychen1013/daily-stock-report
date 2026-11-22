@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-11-22T15:42+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** 原專案 `main` 起始於 `080a622`。本輪交接前另有面試問答提交 `fe8c8a9`。作品集獨立根提交 `dc5e921`，基於 `080a622` 的程式碼。
+- **Completed scope** 確認面試版需求，更新 [requirements-summary.md](requirements-summary.md) 與 [conversation-log.md](conversation-log.md)。已建立公開 `daily-stock-screener`，已在獨立工作樹完成繁中 README、英文摘要、架構圖、合成 Demo、精選程式碼及 CI。正在等待 GitHub 身分驗證以完成上傳。
+- **Untracked `data/local/` state** 原專案未異動快取、SQLite／XLSX、會員 DB 或匯出件。無 Fugle／Massive 或其他行情 API 請求。公開候選工作樹位於 `/private/tmp/daily-stock-portfolio.lYQBv9`，HTTP Demo 使用各自暫存目錄。
+- **Verification** 作品集的 `git diff-tree --check --root HEAD` 通過。離線鎖版 `sh scripts/check.sh` 通過（1,116 Python、31 Node、Django 系統檢查、遷移一致、套件建置）。`sh scripts/check_web_http.sh` 的 synthetic demo 與 `uv run --locked python scripts/smoke_web.py --port 8768 --mode bundle` 的 synthetic bundle 均通過真實 loopback HTTP。公開 160 檔與 README 相對連結已稽核。GitHub 端尚無作品集提交及 CI 結果。
+- **Next / Constraints** 待使用者完成 GitHub 驗證，將獨立 `main` 推至新公開倉庫並撤銷暫時授權；比對遠端提交、README 與公開狀態。保留原專案 `origin`。禁止同時編輯同一工作樹或並行執行競爭的 Fugle／Massive 抓價程序，待審重構仍受事前同意規範。
+
+---
+
+## Previous handoff · 2026-11-22T15:37+08:00
+
 - **Updated at** `2026-11-22T15:37+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，面試評估基準 `080a622`，本次交接與對話紀錄另行提交。本機的 `origin/main` 追蹤參照在開工時同為 `080a622`。
