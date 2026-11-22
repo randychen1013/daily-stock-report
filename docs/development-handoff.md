@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-11-22T15:37+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，面試評估基準 `080a622`，本次交接與對話紀錄另行提交。本機的 `origin/main` 追蹤參照在開工時同為 `080a622`。
+- **Completed scope** 依使用者要求，以嚴格工程面試官角度核對並整理題目、可據實回答的示範、追問與證據。範圍涵蓋本人貢獻、PR／RS 與資料缺漏、停機補價、SQLite 發布、前端快取事故、權限與 CSV、測試證據及擴容取捨。基於現有程式與歷史紀錄，未新增產品規格或修改應用程式。
+- **Untracked `data/local/` state** 資料目錄仍由 Git 忽略。本輪未重建 bundle、SQLite 或 XLSX，未變更快取或呼叫行情 API。保留既有本機資料。
+- **Verification** 文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`，無空白錯誤，並檢閱兩檔差異。本輪未執行應用程式測試、localhost HTTP、瀏覽器、Node、負載測試或線上部署驗證。
+- **Next / Constraints** 本輪面試問答已完成。若延伸成模擬面試，可由本人先口述貢獻與資料品質案例，再按實際回答追問。不可同時編輯同一工作樹或執行競爭的 Fugle／Massive 下載。待審重構分支仍適用事前同意規則。
+
+---
+
+### Previous Snapshot (2026-11-21T13:11+08:00｜Antigravity)
+
 - **Updated at** `2026-11-21T13:11+08:00`
 - **Last Agent** `Antigravity`
 - **Branch / Commit** `main` at `dbe98b4`（`feat: add watchlist CSV export with snapshot metrics and formula guard`）＋本交接與對話紀錄提交（`origin/main` 仍為 `b9d103f`，依規範未擅自推送）。
@@ -12,8 +24,6 @@
   - `sh scripts/check.sh`：**1,130 Python tests passed in 8.30s**＋Django `check`（0 issues）＋`makemigrations --check --dry-run`（`No changes detected`）＋`check_frontend.sh`（**31 Node JS tests passed**）＋`uv build`，exit 0。
   - `git diff --check`：0 錯誤。未啟動長駐伺服器或推送遠端。
 - **Next / Constraints** 若需將自選清單 CSV 匯出部署至 Railway，可推送 `main` 至 `origin/main` 觸發 CI/CD。嚴守不可併發 Fugle/Massive 抓價 worker；待審重構 `chore/maintainability-refactor`（`48ac4ec`）未獲明確批准前不可動。
-
----
 
 ### Previous Snapshot (2026-11-20T23:00+08:00｜Codex)
 
