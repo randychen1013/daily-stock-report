@@ -5,6 +5,25 @@
 
 ---
 
+## 2026-11-26T04:48+08:00｜Antigravity｜評估搭配 Hermes Agent 之架構方向與應用場景
+
+- **使用者原文**：「這個專案搭配hermes 能有什麼建議的方向」
+- **範圍與性質**：唯讀架構與產品結合方向評估（預設對應 Nous Research 開源自主代理框架 `NousResearch/hermes-agent`：常駐記憶 SQLite FTS5、可重用 Skills、雙模式 Cron、MCP 擴充與 Telegram／Discord／語音入口；若指其他同名工具可再切換）。本輪尚無已拍板之新產品規格或實作授權，未異動應用程式碼、規格檔與 `data/local/`，零外部行情 API 請求。
+- **架構分工與三條紅線**：
+  1. **確定性核心為唯一真相來源**（依 [constitution.md](../.specify/memory/constitution.md) 原則四）：所有 PR／RS、均線、Swing Low 與細粒度族群強勢分一律由本專案既有 Python 模組計算，禁止 LLM 心算數值或填補缺漏（`None` 維持未知）。
+  2. **嚴守單一外部抓價來源**：禁止 Hermes 直接呼叫 Fugle／Massive API；一律以唯讀（`?mode=ro`）讀取 Mac 每日 `launchd` 自動同步之本機 `data/local/outputs/daily-web-bundle.sqlite3`，零 API 併發與額度衝突。
+  3. **最小權限隔離**（依憲章原則一）：初期採薄層唯讀 MCP Server／CLI 白名單工具暴露查詢，不裸露正式站會員 DB 寫入權限或雲端管理憑證。
+- **五大建議方向（依投入產出比排序）**：
+  1. **唯讀本地 MCP Server ＋ Telegram 隨身「自然語言選股沙盒」**（直接銜接 [natural-language-examples.md](natural-language-examples.md) 與憲章手機語音入口）：用 Hermes 多輪對話解決模糊日期／參數釐清（如先查 QQQ 候選 Swing Low 錨點供確認，再呼叫 `swings.py`／`rs.py` 確定性篩選並附上網站深連結）。
+  2. **平時零 Token 巡檢＋異常自動診斷之「資料管線與 PR 缺口哨兵」**（對應 11/25 第一級維運待辦）：利用 Hermes Cron `No-Agent` 模式零成本定時核對台美應到交易日、`railway_sync` 狀態與樣本數；僅在延遲、碰鎖或 `blocked_incomplete` 缺口異常擴大時喚醒 `Agent` 模式比對兩日 SQLite 差異並推播原因至 Telegram。
+  3. **每日盤後「細粒度族群輪動 × 個人自選異動」跨日比對簡報（Skill 固化）**：於美股（`10:00`）／台股（`18:00`）本機同步完成後，自動比對前後兩版快照中 267 個細分族群強勢比跳升榜，並掃描個人 `Watchlist` 是否出現 RS 創高、爆量或跌破 `SMA50`。
+  4. **YouTube 財經 KOL／法說逐字稿 × 本機實盤數據「事實查核器」**（對應 [requirements-summary.md](requirements-summary.md) 第 6 節）：擷取逐字稿重點後強制反查本機 `daily-web-bundle.sqlite3`，標註提及標的之真實有效 PR、均線結構、`ATR14%` 與小類族群排名。
+  5. **個人交易日誌與復盤記憶庫（Persistent Memory）**：透過 Hermes 跨對話 SQLite FTS5 記憶保存看盤觀察假設與進出理由，事後結合最新快照做週／月度復盤，不污染主站資料庫結構。
+- **建議 MVP 切入點**：第一階段僅新增薄層唯讀本地 MCP Server（提供快照健檢、結構化選股、族群異動、單股指標與候選 Swing Low 四項唯讀工具）掛載至本機 Hermes，即可無侵入驗證方向 1–3。
+- **驗證與 Git**：本輪為純文件紀錄，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異，未執行應用程式測試或遠端推送；提交於本機 `main`。
+
+---
+
 ## 2026-11-25T19:47+08:00｜Codex｜K 線短暫空白與正式站資料庫查核
 
 - **使用者原文**「幫我看現在資料庫都正常嗎 為什麼我進去都看不到k線」，查核期間補充「剛剛有看到了」。本輪是運作診斷。三個並行唯讀子代理分查本機資料、前端和 Railway 日誌，沒有新增產品需求。

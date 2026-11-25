@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-11-26T04:48+08:00`
+- **Last Agent** `Antigravity`
+- **Branch / Commit** `main`（起始基準 `38a5f48`，本機 `origin/main` 仍為 `080a622`，依規範未推送遠端；本次另提交本交接與對話紀錄）。
+- **Completed scope** 完成專案搭配 **Hermes Agent**（`NousResearch/hermes-agent`）之唯讀架構評估與五大建議方向整理（唯讀本地 MCP＋Telegram 自然語言選股沙盒、零 Token `No-Agent` 巡檢＋異常喚醒診斷、跨日細粒度族群輪動與自選異動簡報 Skill、YouTube 逐字稿實盤數據事實查核、跨對話交易復盤記憶庫），詳見 [conversation-log.md](conversation-log.md)。本輪屬建議討論，無新拍板產品規格或程式碼修改。
+- **Untracked `data/local/` state** 完全保留上輪已同步快照 `daily-tw-2026-11-25-us-2026-11-24-896bad8574798d93cdd7`、會員 DB、報表與快取；零外部行情 API 請求、零資料重建或部署。
+- **Verification** 本輪僅更新文件，最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異；未重跑應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
+- **Next / Constraints** 若使用者選定任一 Hermes 整合方向（如 MVP 唯讀本地 MCP Server），先依規範同步更新需求／規格與測試再實作；既有維運待辦（`15:30` 取資料錯誤分類、交易日延遲告警、PR 缺口與台股股本事件、Mac 同步碰鎖重試）及公開作品集上傳仍保留。嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價程序；待審重構 `chore/maintainability-refactor`（`48ac4ec`）維持事前核准邊界。
+
+---
+
+## Previous handoff · 2026-11-25T19:47+08:00
+
 - **Updated at** 2026-11-25T19:47+08:00
 - **Last Agent** Codex
 - **Branch / Commit** main 查核基準 c523948，本機 origin/main 為 080a622。本次另提交交接與對話紀錄。
