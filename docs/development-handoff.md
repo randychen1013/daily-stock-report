@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** 2026-11-25T19:47+08:00
+- **Last Agent** Codex
+- **Branch / Commit** main 查核基準 c523948，本機 origin/main 為 080a622。本次另提交交接與對話紀錄。
+- **Completed scope** 查正式站與本機的行情、會員 SQLite 和看盤請求。使用者回報 K 線已重新顯示。正式站 118 筆台美 K 線請求均回 200。美股清單約 4.32 MB，前端等整份清單下載並解析後才請求 K 線。另有一筆清單在送出回應前中斷（499），兩筆美股圖表回應約 5.5 秒。缺少原始瀏覽器的請求時間軸，單次空白原因待證實。
+- **Production** 行情與會員 SQLite 完整性均通過。行情日 TW 11/25、US 11/24，抽測 2330／2033 各 343 根、AAPL／AMPL 各 314 根，四檔均無缺日。正式站靜態檔回 200、雜湊與本機版本相符。唯讀檢查的臨時 SSH 金鑰已撤銷，`railway ssh keys list` 確認無登記金鑰。
+- **Untracked data/local/ state** 本機 18:17 已同步同一快照 `daily-tw-2026-11-25-us-2026-11-24-896bad8574798d93cdd7`。本輪保留行情、會員 DB、報表和快取，無外部行情請求、資料重建或部署。
+- **Verification** 正式站 `curl -fsS --max-time 12 -w '\nHTTP %{http_code}, %{time_total}s\n' https://web-production-19dd57b3.up.railway.app/healthz/` 回 200。`env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python /private/tmp/stock_chart_health_20261125.py` 使用唯讀 `PRAGMA integrity_check` 和正式圖表來源函式通過。使用 `railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --http --since 1h --lines 500 --json` 過濾狀態及耗時。本機以唯讀完整性查核及 Django 暫存會員請求驗證，另執行 `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider tests/test_charts.py tests/test_web_bundle.py`（15 項通過）。Edge 正式站分頁到達登入頁，登入後 Canvas 由使用者確認恢復顯示。最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱兩檔差異。
+- **Next / Constraints** 若同樣空白再現，依發生時間比對瀏覽器清單及圖表請求、下載與解析耗時、繪圖錯誤。上輪排程、同步與備援待辦見歷史交接。避免同時編輯同一工作樹或執行競爭的 Fugle／Massive 工作，待審重構維持事前核准邊界。
+
+---
+
+## Previous handoff · 2026-11-25T10:45+08:00
+
 - **Updated at** `2026-11-25T10:45+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main` 稽核基準 `3ea367e`。查核時本機 `origin/main` 及正式 Railway 均為 `080a622`，兩版差異僅文件。本交接與對話紀錄提交在 `main`。
