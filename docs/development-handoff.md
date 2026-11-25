@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-11-25T10:45+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main` 稽核基準 `3ea367e`。查核時本機 `origin/main` 及正式 Railway 均為 `080a622`，兩版差異僅文件。本交接與對話紀錄提交在 `main`。
+- **Completed scope** 檢視 11/22–11/25 的正式 Railway 運作、本機盤後資料與 Mac 同步、PR、CI、網站與備援，整理為三個優先級各五項，詳見 [對話紀錄](conversation-log.md)。本次範圍為診斷與排序，沒有新增已確認需求。
+- **Production** 正式網站 `/healthz/` 200，匿名 `/screener/` 302 至登入。11/22 起有 9 次已結束排程（7 次完成、2 次取資料失敗）；11/23 與 11/24 兩次 15:30 失敗皆保留舊快照，由 17:30 時段恢復。最後查核時雲端最近確認發布的行情交易日是 TW 11/24、US 11/23。Volume 用量約 3,020／5,000 MB。
+- **Untracked `data/local/` state** 本機已發布行情日 TW 11/24、US 11/23，11/24 18:17 完成，約 359 MiB、14,964 檔。兩市最近六份正式 PR 都停用，最新樣本 TW 2,049／2,723、US 9,254／12,241。Mac 11/24 與 11/25 的 10:00 同步都遇遠端更新鎖。保留現有快取、SQLite、報表與會員資料，本輪無行情 API 請求或資料重建。
+- **Verification** 以 `railway status --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --json`、Railway `logs --since 84h --lines 350 --json` 與 `--since 3h --lines 140 --json` 核對活躍正式部署及排程，使用 `curl` 實測兩個匿名端點。`PYTHONDONTWRITEBYTECODE=1 STOCK_REPORT_STATE_DIR=<暫存目錄> .venv/bin/python -m pytest -p no:cacheprovider` 通過 1,130 項，`sh scripts/check_frontend.sh` 通過 31 項。`stock-report-web check` 與 `makemigrations --check --dry-run`（皆使用 Django test settings）通過。鎖版整套腳本受 uv 家目錄快取寫入限制，改用既有虛擬環境直接測試。最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。正式登入後操作、Volume 備份與還原演練待核對。
+- **Next / Constraints** 優先定位 15:30 取資料失敗的市場、來源與錯誤分類，建立以交易日為準的發布告警，追 PR 缺口與台股股本事件，再補 Mac 有上限的同步重試和快照驗證。公開作品集仍是空倉庫，候選提交 `dc5e921` 位於 `/private/tmp/daily-stock-portfolio.lYQBv9`。保留原 `origin`；避免同時編輯同一工作樹或執行競爭的 Fugle／Massive 抓價程序。待審重構保留事前核准邊界。
+
+---
+
+## Previous handoff · 2026-11-22T15:42+08:00
+
 - **Updated at** `2026-11-22T15:42+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** 原專案 `main` 起始於 `080a622`。本輪交接前另有面試問答提交 `fe8c8a9`。作品集獨立根提交 `dc5e921`，基於 `080a622` 的程式碼。
