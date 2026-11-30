@@ -263,8 +263,73 @@ def _update_summary(completed):
     return summary
 
 
+def _read_source_as_of(directory: object, *filenames: str) -> str | None:
+    if not isinstance(directory, (str, Path)) or not str(directory):
+        return None
+    base = Path(directory)
+    if base.is_symlink() or not base.is_dir():
+        return None
+    for fname in filenames:
+        candidate = base / fname
+        if candidate.is_file() and not candidate.is_symlink():
+            try:
+                data = strict_json(candidate.read_text(encoding="utf-8"))
+                stamp = data.get("as_of") if isinstance(data, dict) else None
+                if isinstance(stamp, str) and date.fromisoformat(stamp).isoformat() == stamp:
+                    return stamp
+            except (OSError, ValueError, TypeError):
+                continue
+    return None
+
+
+def _active_sources_ahead_of_bundle(layout: Mapping, meta: Mapping[str, str]) -> bool:
+    as_of_tw = meta.get("as_of_TW")
+    as_of_us = meta.get("as_of_US")
+    if not (isinstance(as_of_tw, str) and isinstance(as_of_us, str)):
+        return False
+    state_raw = layout.get("state_dir")
+    if not isinstance(state_raw, (str, Path)) or not str(state_raw):
+        local_root = layout.get("local_root")
+        if not isinstance(local_root, (str, Path)) or not str(local_root):
+            return False
+        state_dir = Path(local_root) / "daily-update-state"
+    else:
+        state_dir = Path(state_raw)
+    pointer = state_dir / "current-sources.json"
+    if pointer.is_symlink() or not pointer.is_file():
+        return False
+    try:
+        from daily_stock_report.daily_update import _sources_fingerprint
+
+        pointer_obj = strict_json(pointer.read_text(encoding="utf-8"))
+        sources = pointer_obj.get("sources") if isinstance(pointer_obj, dict) else None
+        if not isinstance(sources, dict):
+            return False
+        tw_src_as_of = _read_source_as_of(sources.get("tw_source_dir"), "plan.json")
+        us_src_as_of = _read_source_as_of(
+            sources.get("us_dir"), "daily-sync-quality.json", "identity.json", "manifest.json"
+        )
+        if not ((tw_src_as_of and tw_src_as_of > as_of_tw) or (us_src_as_of and us_src_as_of > as_of_us)):
+            return False
+        held_path = state_dir / "last-held-fingerprint.json"
+        if held_path.is_file() and not held_path.is_symlink():
+            held_obj = strict_json(held_path.read_text(encoding="utf-8"))
+            website = held_obj.get("website") if isinstance(held_obj, dict) else None
+            if (
+                isinstance(held_obj, dict)
+                and held_obj.get("schema") == "daily-held-fingerprint-v1"
+                and held_obj.get("fingerprint") == _sources_fingerprint(sources)
+                and isinstance(website, dict)
+                and website.get("snapshot_id") == meta.get("snapshot_id")
+            ):
+                return False
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def _published_bundle_needs_rebuild(layout) -> bool:
-    """Return True when an existing published SQLite bundle is behind deployed schema/taxonomy versions."""
+    """Return True when an existing published SQLite bundle lags deployed versions or ready local sources."""
     if not isinstance(layout, Mapping):
         return False
     outputs_dir = layout.get("outputs_dir")
@@ -290,11 +355,13 @@ def _published_bundle_needs_rebuild(layout) -> bool:
             meta = dict(
                 conn.execute(
                     "SELECT key, value FROM meta WHERE key IN "
-                    "('bundle_version', 'indicator_version', 'hierarchy_version', "
-                    "'taxonomy_version_TW', 'taxonomy_version_US')"
+                    "('snapshot_id', 'as_of_TW', 'as_of_US', 'bundle_version', 'indicator_version', "
+                    "'hierarchy_version', 'taxonomy_version_TW', 'taxonomy_version_US')"
                 )
             )
-        return any(meta.get(key) != val for key, val in expected.items())
+        if any(meta.get(key) != val for key, val in expected.items()):
+            return True
+        return _active_sources_ahead_of_bundle(layout, meta)
     except (OSError, sqlite3.Error, ValueError):
         return False
 

@@ -491,3 +491,115 @@ def test_unchanged_sources_short_circuit_redundant_rebuild_in_web_only_mode(tmp_
                              builder=build, now=datetime(2026, 11, 20, 9, 30, tzinfo=timezone.utc))
     assert third['status'] == 'complete' and third['website']['status'] == 'published_local'
     assert len(build_calls) == 2
+
+
+def test_held_runs_prune_superseded_sqlite_clean_failed_builds_and_short_circuit_unchanged_held_sources(tmp_path, monkeypatch):
+    import daily_stock_report.daily_update as du
+
+    sync_root = tmp_path / 'daily-sources'
+    tw_src = sync_root / 'TW-2026-11-27' / 'source'
+    us_dir = sync_root / 'US-2026-11-25'
+    old_us_dir = sync_root / 'US-2026-11-20'
+    for d in (tw_src, us_dir, old_us_dir):
+        d.mkdir(parents=True, mode=0o700)
+    save_private_json(tw_src / 'plan.json', {'as_of': '2026-11-27'})
+    save_private_json(us_dir / 'identity.json', {'as_of': '2026-11-25'})
+
+    sources = {'tw_source_dir': str(tw_src), 'tw_prices_dir': str(tw_src), 'us_dir': str(us_dir)}
+    cfg = {
+        'schema': 'daily-update-v1',
+        'delivery_mode': 'web_only',
+        'prune_old_run_bundles': True,
+        'prune_old_daily_sources': 1,
+        'state_dir': str(tmp_path / 'state'),
+        'sync_root': str(sync_root),
+        'output_root': str(tmp_path / 'outputs'),
+        'sources': sources,
+    }
+
+    def build_published(**kwargs):
+        out = Path(kwargs['output_dir'])
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
+        wb = bundle(out / 'daily-web-bundle.sqlite3', identity='snap-good-1', tw='2026-11-27', us='2026-11-25')
+        (out / 'good-1.xlsx').write_bytes(b'xlsx-1')
+        return {'snapshot_id': 'snap-good-1', 'web_bundle_path': str(wb),
+                'markets': {'TW': {'as_of': '2026-11-27'}, 'US': {'as_of': '2026-11-25'}}}
+
+    r1 = run_daily_update(cfg, refresh=True, syncer=lambda *_, **__: dict(sources), builder=build_published,
+                          now=datetime(2026, 11, 27, 9, 30, tzinfo=timezone.utc))
+    assert r1['status'] == 'complete' and r1['website']['status'] == 'published_local'
+    assert not old_us_dir.exists()
+
+    # Re-create an older daily-source dir; next run changes sources and produces a held snapshot.
+    protected_during_hold = sync_root / 'US-2026-11-24'
+    protected_during_hold.mkdir(mode=0o700)
+    us_dir_next = sync_root / 'US-2026-11-27'
+    us_dir_next.mkdir(mode=0o700)
+    save_private_json(us_dir_next / 'identity.json', {'as_of': '2026-11-27'})
+    held_sources = {**sources, 'us_dir': str(us_dir_next)}
+    held_builds = []
+
+    def build_held(**kwargs):
+        held_builds.append(kwargs['output_dir'])
+        out = Path(kwargs['output_dir'])
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Older TW date triggers held_older_data deterministically.
+        wb = bundle(out / 'daily-web-bundle.sqlite3', identity='snap-held-1', tw='2026-11-26', us='2026-11-27')
+        (out / 'held-1.xlsx').write_bytes(b'xlsx-held')
+        return {'snapshot_id': 'snap-held-1', 'web_bundle_path': str(wb),
+                'markets': {'TW': {'as_of': '2026-11-26'}, 'US': {'as_of': '2026-11-27'}}}
+
+    r2 = run_daily_update(cfg, refresh=True, syncer=lambda *_, **__: dict(held_sources), builder=build_held,
+                          now=datetime(2026, 11, 28, 1, 30, tzinfo=timezone.utc))
+    assert r2['status'] == 'attention_required'
+    assert r2['website']['status'] == 'held_older_data'
+    assert len(held_builds) == 1
+    # Superseded run[0] SQLite must be pruned even when held, while keeping xlsx & protecting daily-sources!
+    run_dirs = sorted((tmp_path / 'outputs' / 'runs').iterdir())
+    assert len(run_dirs) == 2
+    assert not (run_dirs[0] / 'daily-web-bundle.sqlite3').exists()
+    assert (run_dirs[0] / 'good-1.xlsx').is_file()
+    assert (run_dirs[1] / 'daily-web-bundle.sqlite3').is_file()
+    assert protected_during_hold.is_dir()
+
+    # Subsequent scheduled slot with identical held sources short-circuits without rebuilding 370MB SQLite!
+    r3 = run_daily_update(
+        cfg, refresh=True, syncer=lambda *_, **__: dict(held_sources),
+        builder=lambda **_: pytest.fail('must short-circuit unchanged held build'),
+        now=datetime(2026, 11, 28, 7, 30, tzinfo=timezone.utc),
+    )
+    assert r3['status'] == 'attention_required'
+    assert r3['website']['status'] == 'held_older_data'
+    assert r3['snapshot_id'] == 'snap-held-1'
+
+    # If a forced build fails mid-way after writing partial SQLite / .tmp files, partial bundles are cleaned up!
+    def build_crash(**kwargs):
+        out = Path(kwargs['output_dir'])
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
+        (out / 'daily-web-bundle.sqlite3').write_bytes(b'partial-sqlite-bytes')
+        (out / '.daily-web-bundle.sqlite3.abc.tmp').write_bytes(b'partial-tmp-bytes')
+        raise RuntimeError('ENOSPC simulated')
+
+    r4 = run_daily_update(cfg, refresh=True, force_rebuild=True, syncer=lambda *_, **__: dict(held_sources),
+                          builder=build_crash, now=datetime(2026, 11, 28, 9, 30, tzinfo=timezone.utc))
+    assert r4['status'] == 'failed' and r4['error_code'] == 'build_failed'
+    for rd in (tmp_path / 'outputs' / 'runs').iterdir():
+        assert not list(rd.glob('*.tmp'))
+    crashed_dir = sorted((tmp_path / 'outputs' / 'runs').iterdir())[-1]
+    assert not (crashed_dir / 'daily-web-bundle.sqlite3').exists()
+
+    # Bumping HISTORY_GUARD_VERSION invalidates last-held-fingerprint automatically and publishes cleanly!
+    monkeypatch.setattr(du, 'HISTORY_GUARD_VERSION', 'history-guard-test-bump')
+
+    def build_recovered(**kwargs):
+        out = Path(kwargs['output_dir'])
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
+        wb = bundle(out / 'daily-web-bundle.sqlite3', identity='snap-good-2', tw='2026-11-30', us='2026-11-27')
+        (out / 'good-2.xlsx').write_bytes(b'xlsx-2')
+        return {'snapshot_id': 'snap-good-2', 'web_bundle_path': str(wb),
+                'markets': {'TW': {'as_of': '2026-11-30'}, 'US': {'as_of': '2026-11-27'}}}
+
+    r5 = run_daily_update(cfg, refresh=True, syncer=lambda *_, **__: dict(held_sources), builder=build_recovered,
+                          now=datetime(2026, 11, 30, 9, 30, tzinfo=timezone.utc))
+    assert r5['status'] == 'complete' and r5['website']['status'] == 'published_local'
+    assert not (tmp_path / 'state' / 'last-held-fingerprint.json').exists()

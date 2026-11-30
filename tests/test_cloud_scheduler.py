@@ -546,3 +546,70 @@ def test_startup_rebuild_triggers_offline_update_only_when_bundle_versions_stale
     assert [c[0][-1] for c in commands] == [
         '--prepare-cloud-inputs', '--preflight', '--prepare-cloud-inputs', '--preflight', '/data/local/daily-update.json'
     ]
+
+
+def test_startup_rebuild_triggers_when_current_sources_ahead_of_published_bundle_unless_held(scheduler, tmp_path):
+    from daily_stock_report.daily_update import _sources_fingerprint
+    from daily_stock_report.market_data.acquisition_io import save_private_json
+    from daily_stock_report.market_data.sector_taxonomy import TW_TAXONOMY_VERSION, US_TAXONOMY_VERSION
+    from daily_stock_report.sector_hierarchy import HIERARCHY_VERSION
+    from daily_stock_report.technical_indicators import INDICATOR_VERSION
+    from daily_stock_report.web_bundle import WEB_BUNDLE_VERSION
+
+    outputs_dir = tmp_path / 'outputs'
+    state_dir = tmp_path / 'daily-update-state'
+    tw_src = tmp_path / 'daily-sources' / 'TW-2026-11-30' / 'source'
+    us_dir = tmp_path / 'daily-sources' / 'US-2026-11-27'
+    for d in (state_dir, tw_src, us_dir):
+        d.mkdir(parents=True, mode=0o700)
+    save_private_json(tw_src / 'plan.json', {'as_of': '2026-11-30'})
+    save_private_json(us_dir / 'daily-sync-quality.json', {'as_of': '2026-11-27'})
+    sources = {'tw_source_dir': str(tw_src), 'tw_prices_dir': str(tw_src), 'us_dir': str(us_dir)}
+    save_private_json(state_dir / 'current-sources.json', {'schema': 'daily-current-sources-v1', 'sources': sources})
+
+    _write_meta_bundle(
+        outputs_dir,
+        {
+            'snapshot_id': 'snap-old',
+            'bundle_version': WEB_BUNDLE_VERSION,
+            'indicator_version': INDICATOR_VERSION,
+            'hierarchy_version': HIERARCHY_VERSION,
+            'taxonomy_version_TW': TW_TAXONOMY_VERSION,
+            'taxonomy_version_US': US_TAXONOMY_VERSION,
+            'as_of_TW': '2026-11-27',
+            'as_of_US': '2026-11-25',
+        },
+    )
+    layout = {'local_root': str(tmp_path), 'state_dir': str(state_dir), 'outputs_dir': str(outputs_dir)}
+
+    # Active sources (11/30, 11/27) are ahead of published bundle (11/27, 11/25) -> triggers offline startup_rebuild!
+    assert scheduler._published_bundle_needs_rebuild(layout) is True
+
+    # If those exact sources were already evaluated and held on the current guard version -> skip startup thrash!
+    save_private_json(
+        state_dir / 'last-held-fingerprint.json',
+        {
+            'schema': 'daily-held-fingerprint-v1',
+            'fingerprint': _sources_fingerprint(sources),
+            'snapshot_id': 'snap-cand',
+            'website': {'status': 'held_history_regression', 'snapshot_id': 'snap-old'},
+        },
+    )
+    assert scheduler._published_bundle_needs_rebuild(layout) is False
+
+    # Once published bundle catches up to 11/30 & 11/27 -> False!
+    (state_dir / 'last-held-fingerprint.json').unlink()
+    _write_meta_bundle(
+        outputs_dir,
+        {
+            'snapshot_id': 'snap-new',
+            'bundle_version': WEB_BUNDLE_VERSION,
+            'indicator_version': INDICATOR_VERSION,
+            'hierarchy_version': HIERARCHY_VERSION,
+            'taxonomy_version_TW': TW_TAXONOMY_VERSION,
+            'taxonomy_version_US': US_TAXONOMY_VERSION,
+            'as_of_TW': '2026-11-30',
+            'as_of_US': '2026-11-27',
+        },
+    )
+    assert scheduler._published_bundle_needs_rebuild(layout) is False

@@ -221,3 +221,94 @@ def test_history_guard_distinguishes_bounded_us_delisting_from_truncation_and_tw
     res_tw_mass = publish_website_bundle(make_bundle(tmp_path / 'tw_mass.db', 'tw3', tw_mass_etf_drop, us_base), out_tw, snapshot_id='tw3')
     assert res_tw_mass['status'] == 'held_history_regression'
     assert res_tw_mass['regression_summary']['markets']['TW']['dropped_count'] == 10
+
+
+def test_history_guard_ignores_removed_zero_volume_source_bars_but_protects_traded_close_only_and_benchmarks(tmp_path):
+    import sqlite3
+    from daily_stock_report.daily_update import publish_website_bundle
+
+    sessions = ['2026-11-24', '2026-11-25', '2026-11-27']
+    traded_24 = ['2026-11-24', '100', '101', '99', '100', 500, True, '99', True]
+    traded_25 = ['2026-11-25', '101', '102', '100', '101', 600, True, '100', True]
+    traded_27 = ['2026-11-27', '102', '103', '101', '102', 700, True, '101', True]
+    zero_src_24 = ['2026-11-24', '24.6053', '24.6053', '24.6053', '24.6053', 0, True, '246053/10000', True]
+    ivea_25 = ['2026-11-25', '24.33', '24.6478', '24.25', '24.6478', 294, True, '97/4', True]
+    ivea_27 = ['2026-11-27', '24.98', '25.0091', '24.9501', '24.9501', 209, True, '249501/10000', True]
+    close_only_24 = ['2026-11-24', '50', '50', '50', '50', 0, False, None, False]
+    close_only_25 = ['2026-11-25', '51', '51', '51', '51', 0, False, None, False]
+
+    def write_bundle(path, identity, as_of_us, ivea_bars, close_only_bars, qqq_bars):
+        with sqlite3.connect(path) as con:
+            con.execute('CREATE TABLE meta(key TEXT,value TEXT)')
+            con.executemany('INSERT INTO meta VALUES (?,?)', [
+                ('snapshot_id', identity),
+                ('as_of_TW', '2026-11-27'),
+                ('as_of_US', as_of_us),
+                ('sessions_TW', json.dumps(['2026-11-24', '2026-11-25', '2026-11-27'])),
+                ('sessions_US', json.dumps(sessions if as_of_us == '2026-11-27' else sessions[:2])),
+            ])
+            con.execute('CREATE TABLE stocks(market TEXT,symbol TEXT,kind TEXT)')
+            con.execute('CREATE TABLE candles(market TEXT,symbol TEXT,series_json TEXT)')
+            con.execute('INSERT INTO stocks VALUES (?,?,?)', ('TW', '2330', 'common_stock'))
+            con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', '2330', json.dumps([traded_24, traded_25, traded_27])))
+            con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', 'IX0001', json.dumps([traded_24, traded_25, traded_27])))
+            for sym, kind, bars in [
+                ('IVEA', 'etf', ivea_bars),
+                ('CLOSEONLY', 'etf', close_only_bars),
+                ('QQQ', 'index', qqq_bars),
+            ]:
+                con.execute('INSERT INTO stocks VALUES (?,?,?)', ('US', sym, kind))
+                con.execute('INSERT INTO candles VALUES (?,?,?)', ('US', sym, json.dumps(bars)))
+        return path
+
+    out = tmp_path / 'out'
+    out.mkdir(mode=0o700)
+    v1 = write_bundle(
+        tmp_path / 'v1.db', 'v1', '2026-11-25',
+        [zero_src_24, ivea_25],
+        [close_only_24, close_only_25],
+        [zero_src_24, traded_25],
+    )
+    assert publish_website_bundle(v1, out, snapshot_id='v1')['status'] == 'published_local'
+
+    # Upstream removes IVEA's v=0 pre-launch bar on 2026-11-24 while keeping real traded 2026-11-25 -> allowed!
+    v2_ok = write_bundle(
+        tmp_path / 'v2.db', 'v2', '2026-11-27',
+        [ivea_25, ivea_27],
+        [close_only_24, close_only_25, traded_27],
+        [zero_src_24, traded_25, traded_27],
+    )
+    assert publish_website_bundle(v2_ok, out, snapshot_id='v2')['status'] == 'published_local'
+
+    # Dropping IVEA's real traded 2026-11-25 bar (v=294) -> strictly blocked!
+    v3_drop_traded = write_bundle(
+        tmp_path / 'v3.db', 'v3', '2026-11-27',
+        [ivea_27],
+        [close_only_24, close_only_25, traded_27],
+        [zero_src_24, traded_25, traded_27],
+    )
+    res_traded = publish_website_bundle(v3_drop_traded, out, snapshot_id='v3')
+    assert res_traded['status'] == 'held_history_regression'
+    assert res_traded['regression_summary']['markets']['US']['sample_symbols'] == ['IVEA']
+
+    # Dropping close-only bar (source_volume=False) -> strictly blocked!
+    v4_drop_closeonly = write_bundle(
+        tmp_path / 'v4.db', 'v4', '2026-11-27',
+        [ivea_25, ivea_27],
+        [close_only_25, traded_27],
+        [zero_src_24, traded_25, traded_27],
+    )
+    res_closeonly = publish_website_bundle(v4_drop_closeonly, out, snapshot_id='v4')
+    assert res_closeonly['status'] == 'held_history_regression'
+    assert res_closeonly['regression_summary']['markets']['US']['sample_symbols'] == ['CLOSEONLY']
+
+    # Dropping benchmark QQQ bar even if its volume was 0 -> strictly blocked!
+    v5_drop_bench = write_bundle(
+        tmp_path / 'v5.db', 'v5', '2026-11-27',
+        [ivea_25, ivea_27],
+        [close_only_24, close_only_25, traded_27],
+        [traded_25, traded_27],
+    )
+    res_bench = publish_website_bundle(v5_drop_bench, out, snapshot_id='v5')
+    assert res_bench['status'] == 'held_history_regression'
+    assert res_bench['regression_summary']['markets']['US']['sample_symbols'] == ['QQQ']

@@ -7,7 +7,7 @@
 依本機實盤快取實測：
 - 台股基底快取（`source`＋`prices`＋`supplement`＋`events`＋`extras`）：約 `137 MB`
 - 美股原始快取（`US-<date>`＋`US-ETF`）：約 `519 MB`
-- Web Bundle SQLite（`daily-web-bundle.sqlite3`）：約 `354 MB`（已啟用 `prune_old_run_bundles: true` 與 `prune_old_daily_sources: true`：成功發布後僅保留最新 1 份歷史 `runs/*/daily-web-bundle.sqlite3`、最近 7 份 `runs/*/` `.xlsx` 目錄與每類最近 2 份 `daily-sources/` 目錄，並保護現役來源、`metadata-source.json` 與種子目錄，讓 5 GB Volume 穩定控制在 ~2 GB 內）
+- Web Bundle SQLite（`daily-web-bundle.sqlite3`）：約 `354–371 MB`（已啟用 `prune_old_run_bundles: true` 與 `prune_old_daily_sources: true`：建置前先清光舊 `runs/*/daily-web-bundle.sqlite3` 與殘留 `.tmp`、建置後即便 `held_*` 亦僅保留最新 1 份候選 SQLite，並於成功發布後保留最近 7 份 `runs/*/` `.xlsx` 目錄與每類最近 2 份 `daily-sources/` 目錄，保護現役來源、`metadata-source.json` 與種子目錄，讓 5 GB Volume 穩定控制在 ~2.8–3.1 GB 內）
 - 整體基底資料＋系統空間：**約 1.0–1.1 GB**，建議配置 **2 GB RAM ＋ 5–10 GB 持久磁碟（Persistent Volume）**。
 
 > [!WARNING]

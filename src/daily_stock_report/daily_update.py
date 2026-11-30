@@ -126,6 +126,19 @@ def _bundle_metadata(path):
 
 _SAFE_TICKER_RE = re.compile(r'^[A-Z0-9._-]{1,16}$')
 _BENCHMARK_KEYS = frozenset({('TW', 'IX0001'), ('US', 'QQQ')})
+HISTORY_GUARD_VERSION = 'history-guard-v2'
+
+
+def _is_zero_volume_source_bar(bar: object) -> bool:
+    """Return True when a serialized candle explicitly carries provider-reported zero volume."""
+    return (
+        isinstance(bar, list)
+        and len(bar) >= 9
+        and bar[8] is True
+        and isinstance(bar[5], (int, float))
+        and not isinstance(bar[5], bool)
+        and bar[5] == 0
+    )
 
 
 def _stock_kinds(connection):
@@ -153,16 +166,23 @@ def _history_regression_report(previous, candidate, metadata):
             calendar = calendars.get(market)
             if calendar is None:
                 calendar = calendars[market] = set(json.loads(metadata['sessions_' + market]))
-            required = {bar[0] for bar in json.loads(raw) if bar[0] in calendar}
-            if not required:
+            old_bars = json.loads(raw)
+            if not any(bar[0] in calendar for bar in old_bars):
                 continue
+            is_benchmark = (market, symbol) in _BENCHMARK_KEYS
+            required = {
+                bar[0]
+                for bar in old_bars
+                if bar[0] in calendar and (is_benchmark or not _is_zero_volume_source_bar(bar))
+            }
             row = new.execute('SELECT series_json FROM candles WHERE market=? AND symbol=?', (market, symbol)).fetchone()
             if row is not None:
-                if not required.issubset({bar[0] for bar in json.loads(row[0])}):
+                if required and not required.issubset({bar[0] for bar in json.loads(row[0])}):
                     truncated.setdefault(market, []).append(symbol)
             elif (market, symbol) in new_stocks:
-                truncated.setdefault(market, []).append(symbol)
-            elif (market, symbol) in _BENCHMARK_KEYS or (market, symbol) not in old_stocks:
+                if required:
+                    truncated.setdefault(market, []).append(symbol)
+            elif is_benchmark or (market, symbol) not in old_stocks:
                 missing_benchmarks.setdefault(market, []).append(symbol)
             else:
                 dropped.setdefault(market, []).append((symbol, old_stocks[(market, symbol)]))
@@ -322,20 +342,40 @@ _DAILY_SOURCE_BUCKETS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
-def _prune_old_run_bundles(runs_dir: Path, *, keep: int = 1, keep_run_dirs: int = 7) -> None:
-    """Remove superseded run SQLite bundles and prune run directories beyond ``keep_run_dirs``."""
-    if keep < 1:
-        raise ValueError('keep must be at least 1')
-    if keep_run_dirs < keep:
-        keep_run_dirs = keep
+def _clean_orphan_run_temps(runs_dir: Path) -> None:
+    """Remove leftover temporary files inside run directories after interrupted builds."""
     if not runs_dir.is_dir() or runs_dir.is_symlink():
         return
+    for run_dir in runs_dir.iterdir():
+        if not run_dir.is_dir() or run_dir.is_symlink() or run_dir.stat().st_uid != os.getuid():
+            continue
+        for tmp_file in run_dir.glob('*.tmp'):
+            if tmp_file.is_file() and not tmp_file.is_symlink():
+                tmp_file.unlink(missing_ok=True)
+
+
+def _prune_old_run_bundles(
+    runs_dir: Path,
+    *,
+    keep: int = 1,
+    keep_run_dirs: int = 7,
+    prune_dirs: bool = True,
+) -> None:
+    """Remove superseded run SQLite bundles and optionally prune run directories beyond ``keep_run_dirs``."""
+    if keep < 0:
+        raise ValueError('keep must be non-negative')
+    if keep_run_dirs < max(1, keep):
+        keep_run_dirs = max(1, keep)
+    if not runs_dir.is_dir() or runs_dir.is_symlink():
+        return
+    _clean_orphan_run_temps(runs_dir)
     run_dirs = sorted(p for p in runs_dir.iterdir() if p.is_dir() and not p.is_symlink())
-    for old_run in run_dirs[:-keep]:
+    to_prune = run_dirs if keep == 0 else run_dirs[:-keep]
+    for old_run in to_prune:
         bundle_file = old_run / 'daily-web-bundle.sqlite3'
         if bundle_file.is_file() and not bundle_file.is_symlink():
             bundle_file.unlink()
-    if len(run_dirs) > keep_run_dirs:
+    if prune_dirs and len(run_dirs) > keep_run_dirs:
         for stale_run in run_dirs[:-keep_run_dirs]:
             if stale_run.is_dir() and not stale_run.is_symlink() and stale_run.stat().st_uid == os.getuid():
                 shutil.rmtree(stale_run)
@@ -429,6 +469,7 @@ def _sources_fingerprint(sources: Mapping[str, object]) -> str:
                 'hierarchy_version': HIERARCHY_VERSION,
                 'tw_taxonomy_version': TW_TAXONOMY_VERSION,
                 'us_taxonomy_version': US_TAXONOMY_VERSION,
+                'history_guard_version': HISTORY_GUARD_VERSION,
             },
             sort_keys=True,
         ).encode('utf-8')
@@ -486,6 +527,32 @@ def _try_unchanged_published_bundle(state: Path, root: Path, fingerprint: str) -
         return None
 
 
+def _try_unchanged_held_bundle(state: Path, root: Path, fingerprint: str) -> dict | None:
+    """Return cached held-publication record when active sources & guard version match a prior held run."""
+    record_path = state / 'last-held-fingerprint.json'
+    target = root / 'daily-web-bundle.sqlite3'
+    if not (record_path.is_file() and not record_path.is_symlink() and target.is_file() and not target.is_symlink()):
+        return None
+    try:
+        saved = strict_json(load_private(record_path))
+        website = saved.get('website') if isinstance(saved, dict) else None
+        if (
+            not isinstance(saved, dict)
+            or saved.get('schema') != 'daily-held-fingerprint-v1'
+            or saved.get('fingerprint') != fingerprint
+            or not isinstance(saved.get('snapshot_id'), str)
+            or not isinstance(website, dict)
+            or not isinstance(website.get('snapshot_id'), str)
+        ):
+            return None
+        published = _bundle_metadata(target)
+        if published['snapshot_id'] != website['snapshot_id']:
+            return None
+        return saved
+    except (OSError, ValueError):
+        return None
+
+
 def run_daily_update(config, *, refresh=True, send=True, force_rebuild=False, syncer=None, builder=None,
                      gmail_sender=None, telegram_sender=None, channel_sender=None, now=None):
     """Run one locked daily update; preserve a recoverable status on every stage failure."""
@@ -511,6 +578,7 @@ def run_daily_update(config, *, refresh=True, send=True, force_rebuild=False, sy
         def checkpoint():
             save_private_json(status_path, status, replace=True)
         checkpoint()
+        build_dir: Path | None = None
         try:
             if cloud_inputs:
                 preparation, _ = _prepare_inputs(config, refresh=refresh)
@@ -557,15 +625,55 @@ def run_daily_update(config, *, refresh=True, send=True, force_rebuild=False, sy
                 status['finished_at'] = datetime.now(timezone.utc).isoformat()
                 checkpoint()
                 return status
+            unchanged_held = (
+                _try_unchanged_held_bundle(state, root, source_fp)
+                if can_skip_unchanged
+                else None
+            )
+            if unchanged_held is not None:
+                status['snapshot_id'] = unchanged_held['snapshot_id']
+                if isinstance(unchanged_held.get('markets'), dict):
+                    status['markets'] = unchanged_held['markets']
+                status['website'] = unchanged_held['website']
+                status['channels'] = {
+                    channel: {'status': 'disabled'} for channel in ('gmail', 'telegram', 'line', 'notion')
+                }
+                status['status'] = 'attention_required'
+                status['stage'] = 'finished'
+                status['finished_at'] = datetime.now(timezone.utc).isoformat()
+                checkpoint()
+                return status
             status['stage'] = 'build'; checkpoint()
+            prune_bundles_cfg = config.get('prune_old_run_bundles')
+            keep_bundles = (
+                prune_bundles_cfg
+                if isinstance(prune_bundles_cfg, int) and not isinstance(prune_bundles_cfg, bool)
+                else 1
+            )
+            keep_dirs_raw = config.get('keep_recent_run_dirs', 7)
+            keep_dirs = keep_dirs_raw if isinstance(keep_dirs_raw, int) and not isinstance(keep_dirs_raw, bool) else 7
+            if prune_bundles_cfg:
+                # Reclaim superseded ~370 MB run bundles before writing a new candidate on bounded volumes.
+                _prune_old_run_bundles(root / 'runs', keep=max(0, keep_bundles - 1), prune_dirs=False)
             directory = root / 'runs' / now.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+            build_dir = directory
             result = (builder or run_daily_verification)(**sources, output_dir=directory, send_gmail=False)
             status['snapshot_id'] = result['snapshot_id']
             status['markets'] = result['markets']
             status['stage'] = 'website'; checkpoint()
             status['website'] = publish_website_bundle(result['web_bundle_path'], root,
                                                        snapshot_id=result['snapshot_id'])
-            if status['website']['status'] == 'published_local':
+            build_dir = None
+            published_ok = status['website']['status'] == 'published_local'
+            if prune_bundles_cfg:
+                _prune_old_run_bundles(
+                    root / 'runs',
+                    keep=keep_bundles,
+                    keep_run_dirs=keep_dirs,
+                    prune_dirs=published_ok,
+                )
+            if published_ok:
+                (state / 'last-held-fingerprint.json').unlink(missing_ok=True)
                 save_private_json(
                     state / 'last-published-fingerprint.json',
                     {
@@ -576,12 +684,7 @@ def run_daily_update(config, *, refresh=True, send=True, force_rebuild=False, sy
                     },
                     replace=True,
                 )
-                if config.get('prune_old_run_bundles'):
-                    keep = config['prune_old_run_bundles'] if isinstance(config['prune_old_run_bundles'], int) and not isinstance(config['prune_old_run_bundles'], bool) else 1
-                    keep_dirs_raw = config.get('keep_recent_run_dirs', 7)
-                    keep_dirs = keep_dirs_raw if isinstance(keep_dirs_raw, int) and not isinstance(keep_dirs_raw, bool) else 7
-                    _prune_old_run_bundles(root / 'runs', keep=keep, keep_run_dirs=keep_dirs)
-                prune_sources_cfg = config.get('prune_old_daily_sources', config.get('prune_old_run_bundles'))
+                prune_sources_cfg = config.get('prune_old_daily_sources', prune_bundles_cfg)
                 if prune_sources_cfg and config.get('sync_root'):
                     keep_sources = (
                         prune_sources_cfg
@@ -589,6 +692,19 @@ def run_daily_update(config, *, refresh=True, send=True, force_rebuild=False, sy
                         else 2
                     )
                     prune_old_daily_sources(config['sync_root'], active_sources=sources, keep=keep_sources)
+            else:
+                save_private_json(
+                    state / 'last-held-fingerprint.json',
+                    {
+                        'schema': 'daily-held-fingerprint-v1',
+                        'fingerprint': source_fp,
+                        'snapshot_id': result['snapshot_id'],
+                        'markets': result['markets'],
+                        'website': status['website'],
+                        'held_at': datetime.now(timezone.utc).isoformat(),
+                    },
+                    replace=True,
+                )
             status['stage'] = 'notifications'; checkpoint()
             if effective_send:
                 status['channels']['gmail'] = _gmail_delivery(config, result, state, gmail_sender or send_gmail_report)
@@ -622,6 +738,11 @@ def run_daily_update(config, *, refresh=True, send=True, force_rebuild=False, sy
             checkpoint()
             return status
         except Exception as exc:
+            if build_dir is not None and build_dir.is_dir() and not build_dir.is_symlink():
+                partial_bundle = build_dir / 'daily-web-bundle.sqlite3'
+                if partial_bundle.is_file() and not partial_bundle.is_symlink():
+                    partial_bundle.unlink(missing_ok=True)
+            _clean_orphan_run_temps(root / 'runs')
             status['status'] = 'failed'
             status['error_code'] = status['stage'] + '_failed'
             status.update(_safe_failure_reason(exc))
