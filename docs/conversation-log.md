@@ -5,27 +5,31 @@
 
 ---
 
-## 2026-11-30T19:57+08:00｜Antigravity｜每日資料更新異常排查（IVEA 零量棒回退攔截與雲端 Volume 滿載連鎖故障）
+## 2026-11-30T20:28+08:00｜Antigravity｜每日資料更新異常排查與完整修復上線（IVEA 零量棒回退防線、暫存空間自動回收與正式站補發）
 
-- **使用者原文**：「請檢查每日資料更新是否正常」
-- **檢查結論摘要**：**目前「不正常」**。網站服務本身仍存活（`/healthz/` 回 `200`、匿名 `/screener/` 回 `302` 導向登入、SQLite `PRAGMA integrity_check = ok`），且最新原始行情檔（`TW 2026-11-30`、`US 2026-11-27`）其實**已成功抓齊並同步至本機**；但因 `11/28` 起發生兩階段連鎖卡關，**線上正式站與本機正式發布的看盤資料庫皆凍結在 `TW 2026-11-27 / US 2026-11-25`**（快照 `daily-tw-2026-11-27-us-2026-11-25-2fb1c7f91c3c64532e89`，落後應到交易日 1 天），且 Railway `/data` Volume 已被未清理的暫存建置塞至 **97.5%（`4,877.49 / 5,000 MB`）**。
-- **雲端與本機實測證據與連鎖根因**：
-  1. **第一階段主因（`11/28 09:30` 起）：新掛牌美股 ETF `IVEA` 的 `v=0` 預掛棒被上游撤除，觸發零容忍 `held_history_regression`**
-     - 解碼比對本機 `daily-sources/US-2026-11-24`、`US-2026-11-25` 與 `US-2026-11-27` 之 `day-*.json`：新上市 ETF `IVEA`（*Dan IVES Wedbush AI Autocallable Income ETF*，NYSE Arca）於 `11/24` 與 `11/25` 抓到的 `day-2026-11-24.json` 中含有一筆**成交量為 `0`** 的預掛紀錄（`v=0, o=h=l=c=24.6053`），`11/25` 才有首筆真實成交（`v=294, n=16`）。
-     - `11/28 09:30+08:00` 雲端抓取週五美股 `US-2026-11-27`（`11/26` 感恩節休市）時，因當日市場有拆股事件觸發還原歷史重抓（`adjusted_history_refreshed: true`），Massive 重吐之 `day-2026-11-24.json`（`retrieved_at=2026-11-28T01:33:19Z`）已移除 `IVEA` 該筆 `v=0` 棒。
-     - [daily_update.py](../src/daily_stock_report/daily_update.py) `_history_regression_report` 比對新舊 SQLite 時，全市場 14,991 檔（TW 2,723＋US 12,268）僅 `IVEA` 1 檔缺少 `2026-11-24`，但因 `truncated` 為零容忍（`truncated_count: 1`），雲端與本機同步後皆回傳 `status: "attention_required"`、`website.status: "held_history_regression"`，拒絕替換 `daily-web-bundle.sqlite3`。
-  2. **第二階段次生災害（`11/29 17:30` 起）：未發布時跳過 `runs/` 清理，灌爆 Railway 5 GB Volume 轉為 `build_failed`**
-     - [daily_update.py](../src/daily_stock_report/daily_update.py) 第 568–591 行將更新 `last-published-fingerprint.json`、`_prune_old_run_bundles` 與 `prune_old_daily_sources` 全數包在 `if status['website']['status'] == 'published_local':` 內。
-     - 因此 `11/28`（09:30／15:30／17:30）與 `11/29`（09:30／15:30）連續 **5 個週末排程時段**在來源未變下仍重複建置每顆約 `371 MB` 的 `outputs/runs/<ts>/daily-web-bundle.sqlite3` 且完全不清理，累計新增約 `1.85 GB`，使 Railway `stock-data` Volume（`/data`）由 `3,020 MB` 暴漲至 **`4,877.49 MB / 5,000 MB`**（僅剩約 `122.5 MB` 可用）。
-     - 自 `11/29 17:30` 起，包括今日 `11/30 09:30` 與 `11/30 17:30`，雲端在 `build` 階段寫入 `~371 MB` SQLite 時皆因磁碟空間不足直接拋錯（`stage: "build"`, `error_code: "build_failed"`）。不過因 `TW-2026-11-30` 原始檔僅 `8.9 MB`，今日 `17:30` 雲端 `acquisition` 階段仍成功抓完並更新 `current-sources.json`；本機 Mac `18:00` `railway_sync` 亦順利下載 12 個增量檔並在本機完成建置（`runs/20261130T100018916306Z`，快照 `daily-tw-2026-11-30-us-2026-11-27-24766c3ef3f3ca9b9297`），最後同樣停在 `IVEA` 的 `held_history_regression`。
-     - **風險警示**：正式站會員認證與自選清單 SQLite（`/data/local/web/db.sqlite3`）共用同一顆 `/data` Volume，剩餘 `122.5 MB` 若再被後續幾日 `daily-sources` 吃光，將影響線上登入與自選清單寫入。
-  3. **其他例行排程與指標觀察**：
-     - 台股交易日（`11/25`、`11/26`、`11/27`、`11/30`）的 `15:30` 排程皆發生 `acquisition_failed`（Fugle `IX0001` 已出當日收盤，但證交所／櫃買／興櫃三表尚未全數就緒），由 `17:30` 排程補齊。
-     - 本機 Mac `launchd`（`local.daily-stock-report.sync`）於 `11/25`、`11/26`、`11/28` 的 `10:00` 時段仍因雲端 `09:30` 美股更新尚未跑完而回報 `remote_update_running` 跳過，於 `16:00` 補同步；所有臨時 SSH 金鑰均確認 `temporary_key_revoked: true`。
-     - 候選快照（`TW 11/30 / US 11/27`）兩市正式 PR 仍為 `blocked_incomplete`，樣本 PR 涵蓋率為 TW `2,047 / 2,723`（純個股 `1,582`）、US `9,263 / 12,268`（純個股 `4,708`）。另 Antigravity 內建 `railway_mcp` OAuth 授權已過期（`invalid_grant`），本輪改用本機已登入之 `~/.railway/bin/railway` CLI 完成唯讀查核。
-- **操作、驗證與待決事項**：
-  - 本輪嚴守唯讀檢查，零外部行情 API 請求、未刪除或改動雲端／本機任何資料檔與程式碼；僅更新交接與對話紀錄並執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 後提交於本機 `main`。
-  - 向使用者回報完整診斷結果並詢問是否授權立即修復（清理雲端與本機未發布 `runs/` 釋放空間、修正 `runs/` 清理與重複建置防線、排除舊版 `v=0` 預掛棒被移除時的假性歷史回退，並以現有磁碟快取零 API 成本直接發布 `TW 11/30 / US 11/27`）。
+- **使用者原文**：
+  1. 「請檢查每日資料更新是否正常」（`19:48+08:00`）
+  2. 「好的請修復」（`20:00+08:00`）
+- **第一階段：唯讀診斷結論與兩階段連鎖根因（提交 `7ee5ba8`）**：
+  1. **主因（`11/28 09:30` 起）：新掛牌美股 ETF `IVEA` 的 `v=0` 預掛棒被上游撤除，觸發零容忍 `held_history_regression`**
+     - 解碼比對 `daily-sources/US-2026-11-24`、`US-2026-11-25` 與 `US-2026-11-27` 之 `day-*.json`：`IVEA`（*Dan IVES Wedbush AI Autocallable Income ETF*，NYSE Arca）於前兩版 `day-2026-11-24.json` 含一筆 `v=0, o=h=l=c=24.6053` 預掛棒，`11/25` 才有首筆真實成交（`v=294, n=16`）；`11/28` 重抓還原歷史時 Massive 移除該筆 `v=0` 棒。
+     - 全市場 14,991 檔僅 `IVEA` 1 檔缺少 `2026-11-24`，但 `_history_regression_report` 對 `truncated` 採零容忍，導致雲端與本機皆停留在 `daily-tw-2026-11-27-us-2026-11-25-2fb1c7f91c3c64532e89`（`TW 2026-11-27 / US 2026-11-25`）。
+  2. **次生災害（`11/29 17:30` 起）：未發布時跳過 `runs/` 清理，灌爆 Railway 5 GB Volume 轉為 `build_failed`**
+     - 原 `daily_update.py` 將更新指紋與 `_prune_old_run_bundles` 全數包在 `published_local` 內，使週末連續 5 次 `held_history_regression` 重複建置每顆約 `371 MB` 的候選 SQLite 且不清理，Railway `/data` Volume 升至 `4,877.49 / 5,000 MB`（剩約 `122.5 MB`），後續排程（含 `11/30 09:30`、`17:30`）在寫入 `TW-2026-11-30`（`8.9 MB`）後皆於 `build` 階段空間不足失敗。
+  3. **其他例行排程與指標觀察**：平日 `15:30` 排程因證交所／櫃買／興櫃三表未齊記 `acquisition_failed` 並由 `17:30` 補齊；本機 `10:00` 排程遇雲端 `09:30` 美股更新中回 `remote_update_running` 並於 `16:00` 補同步；兩市正式 PR 維持 `blocked_incomplete`（樣本 PR：TW `2,047 / 2,723`、US `9,263 / 12,268`）。
+- **第二階段：修復設計、規格與 TDD 實作（提交並部署 `ca6bc47`）**：
+  1. **防線精準修正**（[daily_update.py](../src/daily_stock_report/daily_update.py) `HISTORY_GUARD_VERSION = 'history-guard-v2'`）：`_history_regression_report` 新增 `_is_zero_volume_source_bar`，對基準指數（`IX0001`、`QQQ`）、真實成交棒（`volume > 0`）與純收盤棒（`source_volume=False`）維持 100% 零容忍，僅忽略非基準標的 `source_volume=True` 且 `volume == 0` 之預掛棒被上游移除；全檔消失仍計入有界 `dropped` 保護。
+  2. **建置前後暫存回收與未變 `held_*` 短路**（[daily_update.py](../src/daily_stock_report/daily_update.py)）：
+     - 建置新候選 SQLite 前先以 `_prune_old_run_bundles(..., keep=max(0, keep - 1), prune_dirs=False)` 釋放既有舊 `runs/*/daily-web-bundle.sqlite3` 與 `.tmp` 殘留檔（在 5 GB 受限 Volume 上騰出 `~1.85 GB` 餘裕），建置異常時亦於 `except` 自動清除半成品 SQLite。
+     - 建置後即便為 `held_*` 亦清理超額舊 `runs/*/daily-web-bundle.sqlite3`（僅留最新 1 份供排障，同時完整保留舊 `.xlsx` 報表目錄與 `daily-sources/` 原始證據直至 `published_local` 才清理過期來源）。
+     - 新增 `last-held-fingerprint.json` 與 `_try_unchanged_held_bundle`（納入 `HISTORY_GUARD_VERSION` 指紋），當相同來源已判定 `held_*` 時，後續排程時段直接短路回報 `attention_required` 免重複建置 `371 MB` SQLite；防線升版或 `--force-rebuild` 自動失效重跑。
+  3. **雲端啟動自動補編已就緒新來源**（[cloud_entrypoint.py](../scripts/cloud_entrypoint.py)）：`_published_bundle_needs_rebuild` 除檢查 schema／分類版本外，當 `current-sources.json` 之台美 `as_of` 日期超前已發布 `daily-web-bundle.sqlite3`（且未命中同版 `last-held-fingerprint`）時，開機即自動於背景執行 `startup_rebuild`（`--no-refresh --no-send`，零外部 API 呼叫）。
+  4. **規格、文件與測試**：同步更新 [026 規格](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md)、[cloud-deployment.md](integrations/cloud-deployment.md)；依 TDD 先於 [test_market_history_readiness.py](../tests/test_market_history_readiness.py)、[test_daily_update.py](../tests/test_daily_update.py)、[test_cloud_scheduler.py](../tests/test_cloud_scheduler.py) 撰寫 3 組紅燈測試驗證失敗後再實作轉綠。
+- **驗證、部署與雲地同步實測**：
+  - 全套測試通過：`pytest` **1,133 passed in 9.28s**、`check_frontend.sh` **31 passed**、Django `check` 與 `makemigrations --check --dry-run` 通過、`check_web_http.sh` loopback HTTP 冒煙 `"status": "passed"`、`git diff --check` 0 錯誤。
+  - 本機先行以既有候選檔完成驗證發布並清理過期 `runs/` SQLite 與 `TW-2026-11-26`、`US-2026-11-24`、`US-ETF-2026-11-24`（`PRAGMA integrity_check = ok`）。
+  - 推送 `ca6bc47` 至 `origin/main` 後，GitHub Actions CI 與 Railway 正式站部署（`9ffd2511`）達 `SUCCESS`；雲端 `startup_rebuild` 於 `20:17:02+08:00` 自動啟動、回收舊暫存並於 `20:24:29+08:00` 完成 `"status": "complete", "website_status": "published_local", "market_dates": {"TW": "2026-11-30", "US": "2026-11-27"}`，`/healthz/` 回 `200`。
+  - 本機執行 `railway_sync` 實測回傳 `"status": "already_synced"`，雲端與本機皆對齊同一快照 `daily-tw-2026-11-30-us-2026-11-27-24766c3ef3f3ca9b9297`，臨時 SSH 金鑰確認撤銷（`No SSH keys registered with Railway`）。最後更新交接與對話紀錄提交於本機 `main`。
 
 ---
 
