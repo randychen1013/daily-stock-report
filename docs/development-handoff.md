@@ -1,12 +1,26 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-11-30T19:57+08:00`
+- **Last Agent** `Antigravity`
+- **Branch / Commit** `main`（查核基準 `2147816`，本機 `origin/main` 仍為 `080a622`，依規範未推送遠端；本次另提交本交接與對話紀錄）。
+- **Completed scope** 完成雲端（Railway `production`）與本機（Mac `launchd`＋`data/local/`）每日資料更新唯讀健檢（`11/25–11/30`），定位兩階段連鎖卡關根因並記錄於 [conversation-log.md](conversation-log.md)：
+  1. **發布攔截（自 `11/28 09:30` 起）**：新掛牌美股 ETF `IVEA` 在 `US-2026-11-24`／`11-25` 含一根 `2026-11-24` `v=0` 預掛棒，`11/28` 重抓還原日線時上游移除該筆 `v=0` 棒，觸發 `daily_update.py` `_history_regression_report` 零容忍攔截（`held_history_regression`，`truncated_count: 1`），使雲端與本機已發布 `daily-web-bundle.sqlite3` 皆停留在 `daily-tw-2026-11-27-us-2026-11-25-2fb1c7f91c3c64532e89`（`TW 2026-11-27 / US 2026-11-25`）。
+  2. **雲端硬碟滿載（自 `11/29 17:30` 起）**：`daily_update.py` 僅於 `published_local` 時清理 `outputs/runs/` 與更新指紋，`11/28–11/29` 連續 5 次 `held_history_regression` 累積約 `1.85 GB` 候選 SQLite，使 Railway `/data` Volume 升至 `4,877.49 / 5,000 MB`（剩餘約 `122.5 MB` < 單顆 bundle `~371 MB`），後續排程（含 `11/30 09:30`、`17:30`）雖仍成功抓下 `TW-2026-11-30`，但在 `build` 階段因空間不足失敗（`error_code: "build_failed"`）。另有既有平日 `15:30` `acquisition_failed` 與本機 `10:00` `remote_update_running` 現象。本輪純唯讀診斷，未修改程式碼或線上環境。
+- **Untracked `data/local/` state** 完整保留未異動（零外部行情 API 請求、零重建或刪除）。本機已發布 `daily-web-bundle.sqlite3` 為 `TW 11/27 / US 11/25`（`PRAGMA integrity_check = ok`）；本機 `daily-sources/` 已於 `11/30 18:00` 從雲端同步最新 `TW-2026-11-30` 與 `US-2026-11-27`（**請勿重抓 API 或誤刪**），且 `outputs/runs/20261130T100018916306Z/` 已建有完整候選快照 `daily-tw-2026-11-30-us-2026-11-27-24766c3ef3f3ca9b9297`（`PRAGMA integrity_check = ok`）。
+- **Verification** 唯讀執行正式站 `curl /healthz/`（`200`）與 `/screener/`（`302` 至 `/login/`）、Railway CLI `status`／`logs --since 132h`／`api` Volume 查詢、本機 `launchctl print` 與雙 SQLite `PRAGMA integrity_check`。最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異；未跑應用程式測試套件或變動部署。
+- **Next / Constraints** 待使用者確認後：(1) 修正 `v=0` 預掛棒移除造成之假性 `held_history_regression`；(2) 將 `runs/` 暫存清理移出 `published_local` 限制並避免同 `source_fp` 重複建置，同步清理 Railway `/data/local/outputs/runs/` 釋放空間（防堵共用 `/data` 之會員 DB 寫滿），即可用既有快取零 API 請求直接發布 `TW 11/30 / US 11/27`；既有 `15:30` 取資料錯誤分類、Mac 同步碰鎖重試與公開作品集待辦保留。嚴禁併發編輯同一工作樹或併發執行 Fugle／Massive 抓價程序；待審重構 `chore/maintainability-refactor`（`48ac4ec`）維持事前核准邊界。
+
+---
+
+## Previous handoff · 2026-11-26T04:48+08:00
+
 - **Updated at** `2026-11-26T04:48+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（起始基準 `38a5f48`，本機 `origin/main` 仍為 `080a622`，依規範未推送遠端；本次另提交本交接與對話紀錄）。
+- **Branch / Commit** `main`（起始基準 `38a5f48`，本機 `origin/main` 仍為 `080a622`，依規範未推送遠端；另提交 `2147816`）。
 - **Completed scope** 完成專案搭配 **Hermes Agent**（`NousResearch/hermes-agent`）之唯讀架構評估與五大建議方向整理（唯讀本地 MCP＋Telegram 自然語言選股沙盒、零 Token `No-Agent` 巡檢＋異常喚醒診斷、跨日細粒度族群輪動與自選異動簡報 Skill、YouTube 逐字稿實盤數據事實查核、跨對話交易復盤記憶庫），詳見 [conversation-log.md](conversation-log.md)。本輪屬建議討論，無新拍板產品規格或程式碼修改。
 - **Untracked `data/local/` state** 完全保留上輪已同步快照 `daily-tw-2026-11-25-us-2026-11-24-896bad8574798d93cdd7`、會員 DB、報表與快取；零外部行情 API 請求、零資料重建或部署。
 - **Verification** 本輪僅更新文件，最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異；未重跑應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
-- **Next / Constraints** 若使用者選定任一 Hermes 整合方向（如 MVP 唯讀本地 MCP Server），先依規範同步更新需求／規格與測試再實作；既有維運待辦（`15:30` 取資料錯誤分類、交易日延遲告警、PR 缺口與台股股本事件、Mac 同步碰鎖重試）及公開作品集上傳仍保留。嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價程序；待審重構 `chore/maintainability-refactor`（`48ac4ec`）維持事前核准邊界。
+- **Next / Constraints** 若使用者選定任一 Hermes 整合方向（如 MVP 唯讀本地 MCP Server），先依規範同步更新需求／規格與測試再實作；既有維運待辦及公開作品集上傳仍保留。嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價程序；待審重構維持事前核准邊界。
 
 ---
 

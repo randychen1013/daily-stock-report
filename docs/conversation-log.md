@@ -5,6 +5,30 @@
 
 ---
 
+## 2026-11-30T19:57+08:00｜Antigravity｜每日資料更新異常排查（IVEA 零量棒回退攔截與雲端 Volume 滿載連鎖故障）
+
+- **使用者原文**：「請檢查每日資料更新是否正常」
+- **檢查結論摘要**：**目前「不正常」**。網站服務本身仍存活（`/healthz/` 回 `200`、匿名 `/screener/` 回 `302` 導向登入、SQLite `PRAGMA integrity_check = ok`），且最新原始行情檔（`TW 2026-11-30`、`US 2026-11-27`）其實**已成功抓齊並同步至本機**；但因 `11/28` 起發生兩階段連鎖卡關，**線上正式站與本機正式發布的看盤資料庫皆凍結在 `TW 2026-11-27 / US 2026-11-25`**（快照 `daily-tw-2026-11-27-us-2026-11-25-2fb1c7f91c3c64532e89`，落後應到交易日 1 天），且 Railway `/data` Volume 已被未清理的暫存建置塞至 **97.5%（`4,877.49 / 5,000 MB`）**。
+- **雲端與本機實測證據與連鎖根因**：
+  1. **第一階段主因（`11/28 09:30` 起）：新掛牌美股 ETF `IVEA` 的 `v=0` 預掛棒被上游撤除，觸發零容忍 `held_history_regression`**
+     - 解碼比對本機 `daily-sources/US-2026-11-24`、`US-2026-11-25` 與 `US-2026-11-27` 之 `day-*.json`：新上市 ETF `IVEA`（*Dan IVES Wedbush AI Autocallable Income ETF*，NYSE Arca）於 `11/24` 與 `11/25` 抓到的 `day-2026-11-24.json` 中含有一筆**成交量為 `0`** 的預掛紀錄（`v=0, o=h=l=c=24.6053`），`11/25` 才有首筆真實成交（`v=294, n=16`）。
+     - `11/28 09:30+08:00` 雲端抓取週五美股 `US-2026-11-27`（`11/26` 感恩節休市）時，因當日市場有拆股事件觸發還原歷史重抓（`adjusted_history_refreshed: true`），Massive 重吐之 `day-2026-11-24.json`（`retrieved_at=2026-11-28T01:33:19Z`）已移除 `IVEA` 該筆 `v=0` 棒。
+     - [daily_update.py](../src/daily_stock_report/daily_update.py) `_history_regression_report` 比對新舊 SQLite 時，全市場 14,991 檔（TW 2,723＋US 12,268）僅 `IVEA` 1 檔缺少 `2026-11-24`，但因 `truncated` 為零容忍（`truncated_count: 1`），雲端與本機同步後皆回傳 `status: "attention_required"`、`website.status: "held_history_regression"`，拒絕替換 `daily-web-bundle.sqlite3`。
+  2. **第二階段次生災害（`11/29 17:30` 起）：未發布時跳過 `runs/` 清理，灌爆 Railway 5 GB Volume 轉為 `build_failed`**
+     - [daily_update.py](../src/daily_stock_report/daily_update.py) 第 568–591 行將更新 `last-published-fingerprint.json`、`_prune_old_run_bundles` 與 `prune_old_daily_sources` 全數包在 `if status['website']['status'] == 'published_local':` 內。
+     - 因此 `11/28`（09:30／15:30／17:30）與 `11/29`（09:30／15:30）連續 **5 個週末排程時段**在來源未變下仍重複建置每顆約 `371 MB` 的 `outputs/runs/<ts>/daily-web-bundle.sqlite3` 且完全不清理，累計新增約 `1.85 GB`，使 Railway `stock-data` Volume（`/data`）由 `3,020 MB` 暴漲至 **`4,877.49 MB / 5,000 MB`**（僅剩約 `122.5 MB` 可用）。
+     - 自 `11/29 17:30` 起，包括今日 `11/30 09:30` 與 `11/30 17:30`，雲端在 `build` 階段寫入 `~371 MB` SQLite 時皆因磁碟空間不足直接拋錯（`stage: "build"`, `error_code: "build_failed"`）。不過因 `TW-2026-11-30` 原始檔僅 `8.9 MB`，今日 `17:30` 雲端 `acquisition` 階段仍成功抓完並更新 `current-sources.json`；本機 Mac `18:00` `railway_sync` 亦順利下載 12 個增量檔並在本機完成建置（`runs/20261130T100018916306Z`，快照 `daily-tw-2026-11-30-us-2026-11-27-24766c3ef3f3ca9b9297`），最後同樣停在 `IVEA` 的 `held_history_regression`。
+     - **風險警示**：正式站會員認證與自選清單 SQLite（`/data/local/web/db.sqlite3`）共用同一顆 `/data` Volume，剩餘 `122.5 MB` 若再被後續幾日 `daily-sources` 吃光，將影響線上登入與自選清單寫入。
+  3. **其他例行排程與指標觀察**：
+     - 台股交易日（`11/25`、`11/26`、`11/27`、`11/30`）的 `15:30` 排程皆發生 `acquisition_failed`（Fugle `IX0001` 已出當日收盤，但證交所／櫃買／興櫃三表尚未全數就緒），由 `17:30` 排程補齊。
+     - 本機 Mac `launchd`（`local.daily-stock-report.sync`）於 `11/25`、`11/26`、`11/28` 的 `10:00` 時段仍因雲端 `09:30` 美股更新尚未跑完而回報 `remote_update_running` 跳過，於 `16:00` 補同步；所有臨時 SSH 金鑰均確認 `temporary_key_revoked: true`。
+     - 候選快照（`TW 11/30 / US 11/27`）兩市正式 PR 仍為 `blocked_incomplete`，樣本 PR 涵蓋率為 TW `2,047 / 2,723`（純個股 `1,582`）、US `9,263 / 12,268`（純個股 `4,708`）。另 Antigravity 內建 `railway_mcp` OAuth 授權已過期（`invalid_grant`），本輪改用本機已登入之 `~/.railway/bin/railway` CLI 完成唯讀查核。
+- **操作、驗證與待決事項**：
+  - 本輪嚴守唯讀檢查，零外部行情 API 請求、未刪除或改動雲端／本機任何資料檔與程式碼；僅更新交接與對話紀錄並執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 後提交於本機 `main`。
+  - 向使用者回報完整診斷結果並詢問是否授權立即修復（清理雲端與本機未發布 `runs/` 釋放空間、修正 `runs/` 清理與重複建置防線、排除舊版 `v=0` 預掛棒被移除時的假性歷史回退，並以現有磁碟快取零 API 成本直接發布 `TW 11/30 / US 11/27`）。
+
+---
+
 ## 2026-11-26T04:48+08:00｜Antigravity｜評估搭配 Hermes Agent 之架構方向與應用場景
 
 - **使用者原文**：「這個專案搭配hermes 能有什麼建議的方向」
