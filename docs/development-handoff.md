@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-01T12:52+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`（查核基準 `016a417`，正式站上次已確認部署 `ca6bc47`）。本輪另提交交接及對話紀錄。
+- **Completed scope** 回答「族群統計有低軌衛星嗎」。台、美股大中小類皆無獨立「低軌衛星」分類。台股「小類・細粒度」可找「航太軍工與無人機衛星」及「光通訊與網通設備」，昇達科（3491）、啟碁（6285）和明泰（3380）皆同時出現在這兩類。查核 [sector_taxonomy.py](../src/daily_stock_report/market_data/sector_taxonomy.py)、[screener_views.py](../src/daily_stock_report/webapp/screener_views.py) 及本機已發布快照。詳見 [conversation-log.md](conversation-log.md)。
+- **Untracked `data/local/` state** 唯讀查核快照 `daily-tw-2026-11-30-us-2026-11-27-24766c3ef3f3ca9b9297`（台股 11/30、美股 11/27）。未異動本機資料與快取，未重建或呼叫外部行情 API。保留現役快取及最近 7 份報表。
+- **Verification** 使用 `sqlite3 -readonly -header -column data/local/outputs/daily-web-bundle.sqlite3` 查詢 `sectors` 及 `stocks` 的類名與個股成分。使用 `env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python -` 呼叫 `load_screener_overview`，核對台股 113 列及美股 230 列的三層分類。最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。未執行應用程式測試套件，也未重測正式站或瀏覽器。
+- **Next / Constraints** 本輪無已確認新增分類需求。前次交接的排程重試、PR 缺口、台股股本事件對帳與公開作品集待辦仍在。禁止同時編輯同一工作樹，禁止併發執行 Fugle／Massive 抓價。待審重構 `chore/maintainability-refactor`（`48ac4ec`）須事前核准。
+
+---
+
+## Previous handoff · 2026-11-30T20:28+08:00
+
 - **Updated at** `2026-11-30T20:28+08:00`
 - **Last Agent** `Antigravity`
 - **Branch / Commit** `main` 功能提交並已部署 `ca6bc47`（`fix: ignore zero-volume source bar removal and reclaim held run bundles`，`origin/main` = `ca6bc47`）＋本交接與對話紀錄提交（文件提交依規範不重推遠端避免無謂重部署）。
