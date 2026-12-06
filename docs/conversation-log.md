@@ -118,7 +118,17 @@
 - **產出正式規格書供審閱（依 A4 指示，零應用程式碼異動）**：
   - 建立 [specs/027-readonly-mcp-server/spec.md](../specs/027-readonly-mcp-server/spec.md)、[plan.md](../specs/027-readonly-mcp-server/plan.md)、[tasks.md](../specs/027-readonly-mcp-server/tasks.md)，並更新 [docs/requirements-summary.md](requirements-summary.md) 第 6 節。
   - 明訂方案甲完整邊界：正式機 `POST /mcp` 與 `POST /mcp/` 採預設關閉＋`STOCK_REPORT_MCP_TOKEN` 常數時間驗證、暴露 8 個 100% 純唯讀工具（0 寫入工具，移除原 `hermes-themes.json` 寫入設計，改由雲端 Hermes 於自身 `/opt/data/` 增量維護題材並以 `resolve_stocks` 校驗母體代碼、以 `symbols`＋`label` 傳入 `screen_stocks` 與 `/screener/` 無狀態深連結），涵蓋 6 組 BDD Given/When/Then 驗收情境與 TDD 任務拆分。
-- **驗證與 Git**：純文件變更，執行 `git diff --check` 通過後提交於本機 `main`，等待使用者審閱規格書並授權開工。
+- **驗證與 Git**：純文件變更，執行 `git diff --check` 通過後提交於本機 `main`（`52c029e`），等待使用者審閱規格書並授權開工。
+- **使用者要求深度紅隊審查（`23:58+08:00`）**：「我不放心，你再認真看一下你的 spec 和任務跟計畫到底有沒有問題，有沒有潛在的風險，有沒有改完之後會讓我整個專案毀掉的風險。」
+- **逐檔對照 CI、Docker、Caddy、Gunicorn 與前端模組抓出的 6 個真實潛在風險與規格強化（已補入 `027` 規格組）**：
+  1. **風險 1（CI 與 Railway Docker 鎖檔炸裂風險）**：原 `plan.md` 擬在 `pyproject.toml` 新增 `stock-report-mcp` 指令，但 `scripts/check.sh`（`uv sync --locked`）與 `Dockerfile`（`uv sync --frozen`）只要 `pyproject.toml` 與 `uv.lock` 雜湊不符即會導致建置與部署 100% 失敗。**修正**：改以 `python -m daily_stock_report.mcp_server --demo` 啟動 CLI，**完全不修改 `pyproject.toml` 與 `uv.lock`**。
+  2. **風險 2（手機／瀏覽器看盤頁白屏快取地雷）**：核對 `screener.mjs`、`chart-renderer.mjs`、`chart.mjs`、`watchlists.mjs` 發現內部寫死 `from './chart-model.mjs?v=20261121'`；若新增匯出函式卻未同步升版 `?v=`，舊快取會引發 `SyntaxError: does not provide an export named ...` 使整個看盤頁白屏。**修正**：明訂強制同步升版所有 `.mjs` 內部匯入 `?v=` 並加入測試檢查。
+  3. **風險 3（Agent 迴圈失控搶佔 Gunicorn 看盤資源風險）**：`cloud_entrypoint.py` 之 Gunicorn 為 `2 workers × 4 threads`；原 `get_stock_candles` 150 檔上限與全市場 1.2 萬檔美股 `compare_relative_strength` 若遭高頻連打會拖慢本人看盤。**修正**：`get_stock_candles` 收緊至 `<= 50 檔`、`compare_relative_strength` 指定 `symbols` 時只讀指定代碼日 K 免掃全市場，並於 `/mcp/` 加上滑動視窗限流（一般 60 次/分、全市場 RS 10 次/分，超額回 `429`）。
+  4. **風險 4（`STOCK_REPORT_OUTPUT_DIR = None` 引發 `500` 例外風險）**：核對 `chart_source.py` 發現 `demo` 或預設 `settings.production` 模式下 `STOCK_REPORT_OUTPUT_DIR` 為 `None`，若直接傳入 `resolve_bundle_path` 會噴 `TypeError (500)`。**修正**：強制先經 `bundle_mode_enabled()` 判斷，安全回傳合成資料或結構化錯誤。
+  5. **風險 5（前端改動爆炸半徑過大風險）**：`screener.mjs` 達 2,189 行。**修正**：明訂**不修改 `screener.html` 版面結構**，僅將網址參數轉譯為既有 `applyConfig()` 輸入並嚴格隔離於「網址含外部參數」分支（無參數時執行路徑與現行 100% 一致）。
+  6. **風險 6（Railway 內網 `ALLOWED_HOSTS`/`301` 撞牆風險）**：`settings/production.py` 強制 `SECURE_SSL_REDIRECT = True` 與白名單 `ALLOWED_HOSTS`，文件明訂雲端 Hermes 一律走公開 HTTPS 網址。
+  - **終極回退保障**：因 0 Migration、0 套件鎖檔異動、0 資料庫寫入，萬一有任何不滿意皆可單一 `git revert` 100% 無損回到原狀。
+- **驗證與 Git**：維持零應用程式碼修改，更新 `specs/027-readonly-mcp-server/*`、`docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check` 通過後提交於本機 `main`。
 
 ---
 

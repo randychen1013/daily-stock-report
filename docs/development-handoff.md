@@ -1,14 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-12-06T23:42+08:00`
+- **Updated at** `2026-12-07T00:02+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（前次紀錄 `a119530`，正式站已部署功能基準仍為 `ca6bc47`；本輪提交已拍板之 `027` 純文件規格組與交接更新，**零應用程式碼異動**）。
-- **Completed scope** 使用者正式拍板採用 **「方案甲（股票正式機 MCP 100% 絕對純唯讀、0 寫入工具；動態題材表存放於雲端 Hermes 自身 `/opt/data/`）」**，並依使用者要求「先只寫好規格書給我看過，暫時先不要寫程式碼」完成正式規格建立：
-  1. 新增 [027 規格](../specs/027-readonly-mcp-server/spec.md)、[plan.md](../specs/027-readonly-mcp-server/plan.md) 與 [tasks.md](../specs/027-readonly-mcp-server/tasks.md)，並同步對齊 [requirements-summary.md](requirements-summary.md) 第 6 節（明確標示「規格待審閱後實作、尚未寫入程式碼」）。
-  2. 規格定案重點：`POST /mcp` 與 `POST /mcp/`（Stateless Streamable HTTP JSON-RPC 2.0，另支援 CLI `stdio`／`--demo`），未設 `STOCK_REPORT_MCP_TOKEN`（`>= 32` 字元）回 `404`、嚴格 `hmac.compare_digest` Bearer 驗證（拒絕 Cookie-only 防 CSRF）；暴露 8 個純唯讀工具（`get_pipeline_status`、`describe_screener_schema`、`get_top_sectors`、`resolve_stocks`、`get_stock_detail`、`screen_stocks`、`compare_relative_strength`、`get_stock_candles`），底層強制 `file:...?mode=ro` 且與 `web/db.sqlite3` 物理分離；`/screener/` 新增無狀態 `symbols`、`label`、`mode`、`min_pr`、`sort`、`filters`、`rs_*` 深連結解析（`skipDraftSave: true` 不覆蓋原草稿）。詳見 [conversation-log.md](conversation-log.md)。
+- **Branch / Commit** `main`（前次規格提交 `52c029e`，正式站已部署功能基準仍為 `ca6bc47`；本輪提交 `027` 紅隊風險審查強化版規格與交接更新，**零應用程式碼異動**）。
+- **Completed scope** 依使用者要求對 `027` 規格、計畫與任務執行全面紅隊風險審查（核對 `Dockerfile`、`checks.yml`、`check.sh`、`smoke_web.py`、`chart_source.py`、`cloud_entrypoint.py` 與全部 `.mjs` 匯入鏈），抓出並修補 **6 項真實生產風險**至 [027 規格](../specs/027-readonly-mcp-server/spec.md)、[plan.md](../specs/027-readonly-mcp-server/plan.md) 與 [tasks.md](../specs/027-readonly-mcp-server/tasks.md)：
+  1. **零鎖檔異動**：取消修改 `pyproject.toml`，改用 `python -m daily_stock_report.mcp_server --demo`，消除 `uv sync --locked/--frozen` 建置失敗風險。
+  2. **防看盤頁白屏**：強制同步升版全部 `.mjs` 內部 `chart-model.mjs?v=...` 查詢字串並納入測試。
+  3. **保護 Gunicorn 看盤效能**：`get_stock_candles` 收斂至 `<= 50` 檔、`compare_relative_strength` 帶 `symbols` 時只查指定代碼日 K，並於 `/mcp/` 內建滑動視窗限流（`429`）。
+  4. **防 `demo` 模式 `500`**：強制經 `bundle_mode_enabled()` 檢查，避免 `STOCK_REPORT_OUTPUT_DIR = None` 引發例外。
+  5. **最小前端爆炸半徑**：不改 `screener.html`，複用既有 `applyConfig()` 與 `#preset-status`，無新增網址參數時執行路徑 100% 不變；雲端連線明訂走公開 HTTPS 網址。詳見 [conversation-log.md](conversation-log.md)。
 - **Untracked `data/local/` state** 完全未讀取或異動本機快取、SQLite、報表與會員資料；保留根目錄未追蹤檔 `mcp_feature_task.md` 原狀；零外部行情 API 請求。
-- **Verification** 本輪純文件／規格新增，檢閱所有新增與修改之 Markdown 檔案並執行 `git diff --check` 通過；依憲章原則 II 明示未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
-- **Next / Constraints** **嚴格等待使用者審閱 [027 規格](../specs/027-readonly-mcp-server/spec.md) 並明確指示開工後**，再依 `tasks.md` `T002–T006` 進行 TDD 實作與全套回歸測試（未獲授權前絕不動程式碼、絕不推送 `origin`）。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
+- **Verification** 本輪純規格文件強化，執行 `git diff --check` 通過並檢閱全部差異；未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
+- **Next / Constraints** **等待使用者確認強化後之 `027` 規格並明確授權開工**後，再依 `tasks.md` `T002–T006` 進行 TDD 實作與全套回歸測試（未獲授權前絕不動程式碼、絕不推送 `origin`）。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
 
 ---
 

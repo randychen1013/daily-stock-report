@@ -1,17 +1,18 @@
-# 實作技術計畫（027 雲端純唯讀 MCP Server）
+# 實作技術計畫（027 雲端純唯讀 MCP Server — 風險強化版）
 
-在不改動既有計算邏輯、不新增第三方套件、不產生任何 Django Migration 的前提下，以高內聚、低耦合的純增量模組擴充系統：
+在不改動既有計算邏輯、**不修改 `pyproject.toml`／`uv.lock`／`Dockerfile`／`screener.html`**、不新增第三方套件、且不產生任何 Django Migration 的前提下，將爆炸半徑壓到最小：
 
-- **零外部依賴 MCP 核心（`src/daily_stock_report/mcp_server.py`）**：
+- **零外部依賴、零鎖檔異動之 MCP 核心（`src/daily_stock_report/mcp_server.py`）**：
   - 使用 Python 標準庫實作 JSON-RPC 2.0 協議分派（`initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`）與嚴格輸入驗證。
-  - 直接複用既有 `web_bundle.py`（`resolve_bundle_path`、`load_screener_version`、`load_screener_overview`、`load_bundle_rs_comparison`、`_connect_readonly`）與 Python 版通用條件過濾器（100% 對齊 `chart-model.mjs` 之 `matchesScreenerCondition` 與 `sortScreenerStocks` 語意），確保 MCP 與網站篩選結果分毫不差。
-  - 內建 `stdio` 迴圈與 `--demo` 合成快照啟動支援（註冊於 `pyproject.toml` `[project.scripts]` 之 `stock-report-mcp`）。
+  - 複用既有 `web_bundle.py`（`resolve_bundle_path`、`load_screener_version`、`load_screener_overview`、`load_bundle_rs_comparison`、`_connect_readonly`）；當 `compare_relative_strength` 帶有 `symbols` 白名單時僅查詢指定代碼之日 K（免掃全市場 1.2 萬檔），`get_stock_candles` 嚴格限制單次 `<= 50` 檔 × `<= 120` 根以保障低記憶體與毫秒級回應。
+  - CLI／面試離線模式直接以 `python -m daily_stock_report.mcp_server --demo` 啟動，**完全不觸碰 `pyproject.toml` 與 `uv.lock`**，杜絕 `uv sync --locked`／`--frozen` 部署失敗風險。
 - **Django 無狀態 Streamable HTTP 端點（`src/daily_stock_report/webapp/mcp_views.py` ＋ `urls.py` 單行路由）**：
   - 掛載 `re_path(r"^mcp/?$", mcp_views.mcp_endpoint, name="mcp-endpoint")`。
-  - 標註 `@login_not_required` 與 `@csrf_exempt`，強制只認環境變數 `STOCK_REPORT_MCP_TOKEN`（長度 `>= 32`，`hmac.compare_digest` 常數時間驗證），未設定回 `404`、驗證失敗回 `401`、非 `POST` 回 `405`、JSON-RPC notification 回 `202`，並套用 `private, no-store` 與 `64 KB` 請求上限。
-- **看盤前端無狀態 URL 深連結（`chart-model.mjs` ＋ `screener.mjs` ＋ `screener.html` 輕量提示列）**：
-  - 於 `chart-model.mjs` 純新增純函式 `parseScreenerUrlOverrides(searchStr)` 與 `buildScreenerDeepLink(...)`（方便雙端共用與 Node 單元測試），擴充 `filterScreenerStocks` 支援選填 `symbolSet`。
-  - 於 `screener.mjs` 初始化時檢查 `urlOverrides`：有外部參數時以 `skipDraftSave: true` 單次套用並顯示外部清單提示列與「清除外部清單」按鈕；無外部參數時 100% 維持既有草稿／預設 Preset 流程。
-- **測試與資源評估（遵循憲章原則 II 與 VII）**：
-  - 精確平台剩餘配額不可直接讀取，採保守分階段交付：全部工作拆為 5 個可獨立驗證的小增量（後端核心 TDD → HTTP 端點 TDD → 前端深連結 TDD → Hermes `SKILL.md` 與文件 → 全套回歸驗證），預估總開發與驗證工時約 3–4 小時，保留充足測試與收尾餘裕。
-  - 執行完整 `pytest`、`sh scripts/check_frontend.sh`、`stock-report-web check`、`makemigrations --check --dry-run` 與 `sh scripts/check_web_http.sh` 驗證通過後，先停留在本地分支／`main` 向使用者回報，待使用者明確指示後才推送 `origin` 部署 Railway。
+  - 標註 `@login_not_required` 與 `@csrf_exempt`，強制只認環境變數 `STOCK_REPORT_MCP_TOKEN`（長度 `>= 32`，`hmac.compare_digest` 常數時間驗證），未設定回 `404`、驗證失敗或僅帶 Cookie 回 `401`、非 `POST` 回 `405`、JSON-RPC notification 回 `202`、超頻回 `429`（保護 `2 workers × 4 threads` Gunicorn 看盤資源），並安全處理 `STOCK_REPORT_SOURCE == "demo"` 或未就緒狀態（絕不因 `STOCK_REPORT_OUTPUT_DIR = None` 拋出 `500`）。
+- **看盤前端極小化無狀態 URL 深連結（`chart-model.mjs` ＋ `screener.mjs`，零 HTML 結構修改）**：
+  - **不修改 `screener.html`**；於 `chart-model.mjs` 純新增 `parseScreenerUrlOverrides(searchStr)` 與 `filterScreenerStocks` 之選填 `symbols` 過濾。
+  - 於 `screener.mjs` 僅在 `location.search` 帶有新增深連結參數時，以 `skipDraftSave: true` 呼叫既有 `applyConfig()` 並於既有 `#preset-status` 顯示提示；無新增參數時執行路徑與現行版本 100% 一致。
+  - **強制同步升版所有 `.mjs` 內部匯入版號（`?v=20261206`）**，防止瀏覽器快取舊版 `chart-model.mjs` 造成匯入語法錯誤白屏。
+- **回滾保證與完整驗證閘門（遵循憲章原則 II、VI、VII）**：
+  - 因零資料庫 Migration、零快取格式變更、零套件鎖檔變更，任何時刻皆可單一 `git revert` 無損回退。
+  - 精確平台剩餘配額不可直接讀取，採小步可驗證交付：通過全套 `pytest`、`sh scripts/check_frontend.sh`、`.mjs` 匯入版號一致性檢查、`stock-report-web check`、`makemigrations --check --dry-run` 與真實 loopback HTTP 冒煙測試後先向使用者回報，待確認後才推送 `origin`。
