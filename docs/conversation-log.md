@@ -61,7 +61,20 @@
      - 分兩層防禦：(a) **計算層**：缺棒視窗指標直接轉 `None`，不造假均線；(b) **發布防線層（Shadow Build + History Guard）**：每日更新先在暫存區建候選 SQLite，發布前由 `_history_regression_report` 逐檔比對「舊版曾出現的有效歷史交易日集合是否完整包含於新版（`required.issubset`）」；一旦發現現役股票少棒，立即回傳 `held_history_regression` 攔截發布、線上無縫保留舊版健康快照並輸出 `regression_summary`（並可順帶舉 11/30 真實發生的美股新掛牌 ETF `IVEA` 零量預掛棒撤除案例，展現區分真缺棒與 `v=0` 預掛棒的演進細節），通過檢查才以 `fsync + os.replace` 原子切換。
   3. **怎麼防止 Agent 被 Prompt Injection 誘導改資料庫或打爆 API（[web_bundle.py](../src/daily_stock_report/web_bundle.py#L845-L852)）**：
      - 使用者直覺完全正確，面試時升級為**三層縱深防禦（Defense in Depth）**：(a) **介面層白名單**：MCP 僅暴露固定商業語意參數化函式，不提供 Raw SQL 或 Shell 工具，Agent 無從送出 `UPDATE`/`DROP` 或呼叫 Fugle/Massive API；(b) **引擎層唯讀鎖死**：`_connect_readonly` 拒絕 Symlink 並強制以 SQLite URI `file:...?mode=ro` 開啟，就算程式內部誤寫寫入語句也會被 SQLite C 引擎直接拋錯擋下；(c) **資料層實體分離**：MCP 僅能接觸公開行情計算出的 `daily-web-bundle.sqlite3`，與存放帳密及私有清單的 `web/db.sqlite3` 徹底隔離。
-- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`（保留另一分頁模擬面試紀錄不衝突），執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`（保留另一分頁模擬面試紀錄不衝突），執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`（`ac8ea0b`）。
+- **追問（`22:33+08:00`）**：「而且現在這個應用有個問題，它的族群都是官方的，像低軌衛星、光通似乎都沒有動態更新，族群好像也沒有每天更新，都是很固定的。」
+- **核實程式碼現況與「為什麼這反而是導入 Hermes Agent 最強大的核心理由」**：
+  1. **程式碼真實狀況核實（使用者觀察完全精準）**：
+     - 查核 [daily_sync.py](../src/daily_stock_report/market_data/daily_sync.py) 與 [sector_taxonomy.py](../src/daily_stock_report/market_data/sector_taxonomy.py)：每日排程僅更新股價、成交量、股本與重算各族群的「強勢股比例／平均 PR 排名」，但**「個股 ↔ 族群歸屬表」本身確實是靜態固定的**（台股依快取之 `ic.tpex.org.tw` 產業鏈頁面＋證交所大類寫死 `TW_FINE_RULES` 正規規則，美股依 SIC＋描述規則）。
+     - 「光通訊」雖有 `tw_optical_comm`（`光通訊與網通設備`），但將 **148 檔**傳統網通／路由器與當紅 **CPO／矽光子**混為一談；「低軌衛星」則無獨立分類（混在 17 檔 `航太軍工與無人機衛星`），且完全無法捕捉「本業屬 PCB（如華通 `2313`、燿華 `2367`）或電池（如順達 `3211` 切入 BBU）但跨界切入新題材供應鏈」的動態變化。
+  2. **產品與面試敘事的關鍵升維（完美回答面試官必問『有傳統篩選 UI 為何還需要 AI Agent？』）**：
+     - 如果 Agent 只負責把自然語言轉成既有下拉選單條件，面試官容易質疑「這只是 Text-to-Filter，為何需要 Agent？」。
+     - 使用者點出的「**官方財報分類靜態滯後 vs 市場動態題材快速演進**」正是傳統寫死規則做不到、必須靠 **Hermes Agent（聯網查證動態概念股） × 確定性引擎（唯讀驗收 PR／均線／RS 淘汰蹭熱度弱勢股）** 協作才能解決的真實痛點！
+  3. **不破壞唯讀資安、不超時的乾淨解法（僅需在 5h 基底多加約 45–60 分鐘，共約 5.5–6h）**：
+     - **主資料庫維持 100% `?mode=ro` 唯讀不動**：官方 340+ 類繼續當穩固基本盤。
+     - **新增輕量獨立 `themes_overlay.json`（受控動態題材層）**：暴露 `manage_theme` 工具，強制校驗寫入之股票代碼必須存在於 `daily-web-bundle.sqlite3` 母體中，並記錄題材別名（如 `CPO`/`矽光子`）、來源 URL 與更新時間（原子寫入獨立 JSON，絕不碰主 SQLite 與會員 DB）。
+     - **搭配前端 `/screener/?market=TW&symbols=3491,2313,6285&label=低軌衛星` 無狀態 Deep Link**：不需寫入後端 Watchlist，點擊連結即可在網站直接檢視該動態題材篩出的強勢股雙視窗 K 線！
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
 
 ---
 
