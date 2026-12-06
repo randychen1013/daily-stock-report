@@ -52,7 +52,16 @@
 - **「5 小時能否讓面試官覺得超猛」之誠實評估與時數建議**：
   - **5 小時完全可能達到「超猛」效果（約解鎖 85–90% 面試震撼力）**，原因在於並非從零開始，而是用 5 小時打造「最後一哩路控制台」，把既有百小時等級的底層實力（1.5 萬檔複權引擎、1,133 項測試、真實歷史回退防線與雙視窗 K 線網站）一次解放出來。
   - **最佳投資報酬率時數建議為「5 小時核心開發 ＋ 2～3 小時打磨壓測（共 7～8 小時）」**：多出的 2–3 小時不拿去寫脆弱爬蟲，而是補上「自動偵測基準近期波段高低點候選日期（免背日期）」＋「10 題邊界壓測與 90 秒一鏡到底離線/實機保底 Demo 錄影」，把現場翻車率降到 0；至於 20–40 小時的 KOL 轉錄與動態題材庫留給個人日常研究演進即可，面試無須硬塞。
-- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`（`e44362c`）。
+- **追問（`22:32+08:00`）**：針對前輪舉例的三個面試官深度追問請求教學與核對自身理解：(1) 未滿 200 天均線怎麼算（猜測直接不算給 `NaN`）；(2) 上游掉了一根 K 棒怎麼辦（不清楚現有實作）；(3) 怎麼防止 Agent 被誘導改資料庫（猜測因只接唯讀 MCP 故外部 Agent 動不到程式）。
+- **對照專案真實原始碼之拆解與面試滿分答法**：
+  1. **未滿 200 天（或中途缺值）之 `SMA200`（[technical_indicators.py](../src/daily_stock_report/technical_indicators.py#L26-L103)、[api_common.py](../src/daily_stock_report/webapp/api_common.py#L94-L96)）**：
+     - 使用者直覺對了 8 成（「不算、不硬湊」），但有兩個關鍵升級點：(a) 系統給的是 **`None`（JSON `null`）而非 `NaN`**，因 `NaN` 違反嚴格 JSON 規範且會搞壞前端比較（後端甚至明確攔截 `NaN`/`Infinity`）；(b) 採 **三值邏輯（`True / False / None`）＋零填補原則**：不僅未滿 200 天給 `None`，只要視窗內任一交易日停牌／缺值（不前值填補 Forward-fill）亦回 `None`，且連帶使 `price_above_sma200` 與多頭排列 `aligned` 維持 `None`（資料不足），絕不誤判為 `False`（空頭／未達標）。
+  2. **上游掉了一根 K 棒怎麼辦（[daily_update.py](../src/daily_stock_report/daily_update.py#L151-L277)）**：
+     - 分兩層防禦：(a) **計算層**：缺棒視窗指標直接轉 `None`，不造假均線；(b) **發布防線層（Shadow Build + History Guard）**：每日更新先在暫存區建候選 SQLite，發布前由 `_history_regression_report` 逐檔比對「舊版曾出現的有效歷史交易日集合是否完整包含於新版（`required.issubset`）」；一旦發現現役股票少棒，立即回傳 `held_history_regression` 攔截發布、線上無縫保留舊版健康快照並輸出 `regression_summary`（並可順帶舉 11/30 真實發生的美股新掛牌 ETF `IVEA` 零量預掛棒撤除案例，展現區分真缺棒與 `v=0` 預掛棒的演進細節），通過檢查才以 `fsync + os.replace` 原子切換。
+  3. **怎麼防止 Agent 被 Prompt Injection 誘導改資料庫或打爆 API（[web_bundle.py](../src/daily_stock_report/web_bundle.py#L845-L852)）**：
+     - 使用者直覺完全正確，面試時升級為**三層縱深防禦（Defense in Depth）**：(a) **介面層白名單**：MCP 僅暴露固定商業語意參數化函式，不提供 Raw SQL 或 Shell 工具，Agent 無從送出 `UPDATE`/`DROP` 或呼叫 Fugle/Massive API；(b) **引擎層唯讀鎖死**：`_connect_readonly` 拒絕 Symlink 並強制以 SQLite URI `file:...?mode=ro` 開啟，就算程式內部誤寫寫入語句也會被 SQLite C 引擎直接拋錯擋下；(c) **資料層實體分離**：MCP 僅能接觸公開行情計算出的 `daily-web-bundle.sqlite3`，與存放帳密及私有清單的 `web/db.sqlite3` 徹底隔離。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`（保留另一分頁模擬面試紀錄不衝突），執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
 
 ---
 
