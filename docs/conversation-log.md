@@ -20,6 +20,13 @@
   3. **語氣落差**：`docs/egm/screener-filter-catalog.md` 頂部表格標示 F01–F16 皆已實作，但中段（`## Confirmed scope and behavior to design`）仍留有「尚未宣稱完成交付、公式與來源待實作」的早期草稿句。
   4. **小缺漏**：`specs/026-daily-screener-website/tasks.md` 停在 `T018`，尚未補記 11/30 的 IVEA 零量棒防線與暫存回收任務；根目錄另有一份未追蹤的空白檔 `mcp_feature_task.md`。
 - **驗證與 Git**：依使用者要求嚴格零程式碼異動、僅更新 `docs/conversation-log.md`（連 `docs/development-handoff.md` 亦未更動）；執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。未執行應用程式測試或存取 `data/local/`。
+- **追問（`19:35+08:00`）**：「那在开发的时候，它什么时候会看这些文件？因为它又不是 skill，它怎么知道要看这些文件？」
+- **說明**：非 Skill 的 Markdown 透過四種機制在開發時被讀到：
+  1. **自動載入入口 `AGENTS.md`**：每次新對話自動注入系統提示，硬性規定開工必讀 `development-handoff.md` 與 `conversation-log.md`，遇需求／範圍變更必對照 `requirements-summary.md`、`specs/<feature>/spec.md` 與 `constitution.md`。
+  2. **文件內鏈結跳轉**：從 `development-handoff.md`、`README.md`、`requirements-summary.md` 裡的連結順藤摸瓜讀到 `026 spec.md`、`screener-filter-catalog.md`、`cloud-deployment.md` 等。
+  3. **按需檢索**：當使用者提出特定任務（如改篩選、查部署、做自然語言選股）時，Agent 主動搜尋 `docs/` 與 `specs/` 讀相關主題文件；平時不會一次讀完 47 份。
+  4. **Spec Kit Skill 驅動**：執行 `.agents/skills/speckit-*` 時，Skill 指令會明確要求讀取 `.specify/memory/constitution.md`、`.specify/templates/*.md` 與 `specs/` 下對應檔案。
+  - 同時說明風險：若 Agent 按需檢索剛好讀到尚未同步清理的舊檔（例如 `constitution.md` 的舊權限描述或 `025` 舊進度）而未核對最新版 `requirements-summary.md`／`026 spec.md`，就可能產生誤判。本輪依舊嚴格僅更新並提交 `docs/conversation-log.md`。
 
 ---
 
