@@ -1,14 +1,14 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-12-06T22:11+08:00`
+- **Updated at** `2026-12-06T22:25+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（前次紀錄 `11e2261`，正式站已部署功能基準仍為 `ca6bc47`；本輪僅提交交接與對話紀錄更新）。
-- **Completed scope** 續完成使用者對照先前其他 AI 討論內容之 **「5 小時最佳面試＋長期可維護成果」核實評估** 與 **5 / 10 / 20 / 40 / 80 小時人機協作階梯藍圖**（依舊嚴格零程式碼異動）：
-  1. **核實其他 AI 方案優缺點**：肯定其「5h 聚焦唯讀 MCP＋測試＋`daily-update-status.json` 異常診斷＋Telegram＋無狀態 URL 交接（砍掉 KOL 爬蟲與重複裝 OpenClaw）」的收斂方向；但查核原始碼抓出 **3 個實作地雷**：(a) [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs#L2160-L2162) 目前僅解析 `?sector=` 與 `?symbol=`，並未支援其宣稱的 `?min_pr=90&mode=minervini`（需補約 25 行 JS 接上既有 `applyConfig()` 才不會現場穿幫）；(b) [pyproject.toml](../pyproject.toml) 為 Python 3.14 極簡鎖版，改用純標準庫實作零依賴 JSON-RPC 2.0 `stdio` MCP Server 比硬裝 `FastMCP` 更乾淨安全；(c) 應順手納入既有 `load_bundle_rs_comparison` 支援雙日期 RS 強弱比較。
-  2. **規劃 5 / 10 / 20 / 40 / 80 小時演進路線**：從 L1（5h 零依賴唯讀 MCP＋真 Deep Link＋RCA＋Telegram）、L2（10h 波段高低點錨點＋零 Token 排程哨兵＋族群輪動日報）、L3（20h 結構化動態題材 Overlay＋Scoped API Token 專屬清單同步）、L4（40h YT/Podcast `mlx-whisper` 雙軌 KOL 擷取＋同音字對齊＋實盤事實查核）到 L5（80h Point-in-Time 勝率回測＋Eval 評測集＋網站審核與可觀測看板）。詳見 [conversation-log.md](conversation-log.md)。
+- **Branch / Commit** `main`（前次紀錄 `6e182da`，正式站已部署功能基準仍為 `ca6bc47`；本輪僅提交交接與對話紀錄更新）。
+- **Completed scope** 續完成使用者詢問之 **「5 小時 L1 成品可展示系統威力的 10 個 Hermes 提問劇本」** 與 **「5 小時能否讓面試官覺得超猛 vs 是否需增加開發時數」之誠實策略評估**（嚴格零程式碼異動）：
+  1. 設計涵蓋四大面試維度（主流族群與複合選股＋Stateless Deep Link、任意基準如 `QQQ`/`2330` 雙日期 RS 對決、11/30 真實事故 RCA 診斷、短歷史 `None` 三值邏輯防幻覺＋`?mode=ro` 紅隊攔截＋模糊語意收斂）的 10 個實戰提問。
+  2. 評估時數策略：因底層已有 1.5 萬檔複權計算、1,133 項測試與真實生產防線，5 小時補上最後一哩路唯讀 MCP＋真 Deep Link 即可解鎖 85–90% 面試震撼力；最推薦甜蜜點為 **7–8 小時（5h 核心開發 ＋ 2–3h 補波段高低點日期自動偵測、10 題壓測與 90 秒保底實機錄影）**，無須為面試硬塞 20–40h 爬蟲。前輪核實之 3 個技術地雷修正與 5–80h 藍圖詳見 [conversation-log.md](conversation-log.md)。
 - **Untracked `data/local/` state** 完全未讀取或異動本機快取、SQLite、報表與會員資料；保留根目錄未追蹤檔 `mcp_feature_task.md` 原狀；零外部行情 API 請求。
-- **Verification** 唯讀檢閱 `screener.mjs`、`screener.html`、`daily_update.py`、`pyproject.toml`，最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異。未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
-- **Next / Constraints** 待使用者拍板要啟動哪一個時數檔位（如先做 5 小時 L1 產品級基底）後，再依規範更新規格／測試並開始實作。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
+- **Verification** 最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異。未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
+- **Next / Constraints** 待使用者確認啟動開發時數與範圍（5h L1 或 7–8h 含高低點自動尋點＋Demo 打磨）後，依規範同步規格／測試並實作。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
 
 ---
 
