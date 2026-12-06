@@ -113,7 +113,12 @@
   1. **直接回應 A3（抓出核心矛盾並提供 100% 純唯讀解法）**：使用者質疑完全正確——只要股票正式機開了 `manage_theme` 寫入 `hermes-themes.json`，正式機 MCP 就不再是 100% 純唯讀（變成 99% 唯讀＋1 個可改題材檔的洞）。若要**徹底消除外部程式透過 MCP 改動股票正式機任何資料的風險**，最乾淨的做法是 **「方案甲：把動態題材表改存在 Hermes 自己的雲端資料夾（`/opt/data/`）裡，股票正式機 `/mcp/` 維持 100% 絕對純唯讀（0 寫入工具）！」** 選股時由 Hermes 讀自己的題材表，把代碼陣列 `symbols=['3491','2313',...]` 傳給正式機唯讀篩選，再回傳 `/screener/?market=TW&symbols=3491,2313,...&label=低軌衛星` 無狀態網址進網站看盤並混用右方全部篩選器。
   2. **白話解釋 A1（可見範圍）**：若選「方案甲（題材存 Hermes 那邊、網站不存）」，網站完全沒寫入任何東西，其他登入網站的帳號什麼都不會看到，此問題直接消失；唯有選「方案乙（題材存進網站）」時，才需要決定別的網站登入帳號在左上角選單看不看得到「低軌衛星」。
   3. **白話解釋 A2（少了兩檔會不會刪掉）**：「增量合併（Merge）」的意思就是**不會自動刪掉**（例如原本有 5 檔，今天節目只講到其中 3 檔＋1 檔新股，會變成 6 檔，沒講到的 2 檔保留，因為主持人不可能每集把所有概念股唸一遍；只有明確下指令移除某檔或整組重設才會刪）。
-- **驗證與 Git**：嚴格遵守「暫時先不要寫程式碼、先釐清再寫規格書」，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：嚴格遵守「暫時先不要寫程式碼、先釐清再寫規格書」，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`（`a119530`）。
+- **使用者拍板（`23:38+08:00`）**：「方案甲」
+- **產出正式規格書供審閱（依 A4 指示，零應用程式碼異動）**：
+  - 建立 [specs/027-readonly-mcp-server/spec.md](../specs/027-readonly-mcp-server/spec.md)、[plan.md](../specs/027-readonly-mcp-server/plan.md)、[tasks.md](../specs/027-readonly-mcp-server/tasks.md)，並更新 [docs/requirements-summary.md](requirements-summary.md) 第 6 節。
+  - 明訂方案甲完整邊界：正式機 `POST /mcp` 與 `POST /mcp/` 採預設關閉＋`STOCK_REPORT_MCP_TOKEN` 常數時間驗證、暴露 8 個 100% 純唯讀工具（0 寫入工具，移除原 `hermes-themes.json` 寫入設計，改由雲端 Hermes 於自身 `/opt/data/` 增量維護題材並以 `resolve_stocks` 校驗母體代碼、以 `symbols`＋`label` 傳入 `screen_stocks` 與 `/screener/` 無狀態深連結），涵蓋 6 組 BDD Given/When/Then 驗收情境與 TDD 任務拆分。
+- **驗證與 Git**：純文件變更，執行 `git diff --check` 通過後提交於本機 `main`，等待使用者審閱規格書並授權開工。
 
 ---
 

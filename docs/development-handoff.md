@@ -1,16 +1,14 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-12-06T23:19+08:00`
+- **Updated at** `2026-12-06T23:42+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（前次紀錄 `79923f9`，正式站已部署功能基準仍為 `ca6bc47`；本輪僅提交交接與對話紀錄更新）。
-- **Completed scope** 與使用者收斂 **雲端正式機「只增不減」遠端 MCP Server 最終 MVP 規格**（嚴格零程式碼異動，待使用者點頭即寫入正式規格與 TDD 實作）：
-  1. **免依賴 Mac、解耦 Hermes**：於正式機新增預設關閉（未設 `STOCK_REPORT_MCP_TOKEN` 回 `404`）之無狀態 `POST /mcp/`（MCP Streamable HTTP JSON-RPC 2.0，另支援本機 `stdio`／`--demo`），唯讀連接雲端 `/data/local/outputs/` 快照；Hermes 外部連線並負責爬影片／搜尋（正式機 0 爬蟲）。
-  2. **零資料庫風險（只增不減）**：0 Django Migration、不碰 `web/db.sqlite3`、`daily-web-bundle.sqlite3` 維持 `?mode=ro` 唯讀；動態題材存獨立 `/data/local/outputs/hermes-themes.json`（含母體代碼校驗、容量上限與原子寫入）。
-  3. **動態題材與既有網站篩選 100% 融合**：讀取層自動將 `hermes-themes.json` 依多標籤機制掛入網站族群樹「動態市場題材（Hermes） → `theme_<market>_<slug>`」（保留原官方分類不動），使 `/screener/` 族群選單、`/sectors/` 排行、全部篩選器與 Deep Link 完全共用同一套系統。
-  4. **複雜條件與全新指標（如波動率收縮 VCP）免改 Code 三層彈性**：`screen_stocks` 與網頁無狀態 Deep Link 直接支援通用 `filters: [{key, op, value}, ...]`（30+ 既有指標任意組合）＋多族群／代碼集合＋有界批次 `get_stock_candles`（支援初篩 50–150 檔候選股後拉近 60–120 根還原日 K 供 Hermes Python 沙盒精算未內建新指標如波動率收縮，再以 `?symbols=...&label=...` 帶回網站看盤；僅全市場萬檔無初篩硬掃或永久做成網頁按鈕才需改 `technical_indicators.py`）。詳見 [conversation-log.md](conversation-log.md)。
+- **Branch / Commit** `main`（前次紀錄 `a119530`，正式站已部署功能基準仍為 `ca6bc47`；本輪提交已拍板之 `027` 純文件規格組與交接更新，**零應用程式碼異動**）。
+- **Completed scope** 使用者正式拍板採用 **「方案甲（股票正式機 MCP 100% 絕對純唯讀、0 寫入工具；動態題材表存放於雲端 Hermes 自身 `/opt/data/`）」**，並依使用者要求「先只寫好規格書給我看過，暫時先不要寫程式碼」完成正式規格建立：
+  1. 新增 [027 規格](../specs/027-readonly-mcp-server/spec.md)、[plan.md](../specs/027-readonly-mcp-server/plan.md) 與 [tasks.md](../specs/027-readonly-mcp-server/tasks.md)，並同步對齊 [requirements-summary.md](requirements-summary.md) 第 6 節（明確標示「規格待審閱後實作、尚未寫入程式碼」）。
+  2. 規格定案重點：`POST /mcp` 與 `POST /mcp/`（Stateless Streamable HTTP JSON-RPC 2.0，另支援 CLI `stdio`／`--demo`），未設 `STOCK_REPORT_MCP_TOKEN`（`>= 32` 字元）回 `404`、嚴格 `hmac.compare_digest` Bearer 驗證（拒絕 Cookie-only 防 CSRF）；暴露 8 個純唯讀工具（`get_pipeline_status`、`describe_screener_schema`、`get_top_sectors`、`resolve_stocks`、`get_stock_detail`、`screen_stocks`、`compare_relative_strength`、`get_stock_candles`），底層強制 `file:...?mode=ro` 且與 `web/db.sqlite3` 物理分離；`/screener/` 新增無狀態 `symbols`、`label`、`mode`、`min_pr`、`sort`、`filters`、`rs_*` 深連結解析（`skipDraftSave: true` 不覆蓋原草稿）。詳見 [conversation-log.md](conversation-log.md)。
 - **Untracked `data/local/` state** 完全未讀取或異動本機快取、SQLite、報表與會員資料；保留根目錄未追蹤檔 `mcp_feature_task.md` 原狀；零外部行情 API 請求。
-- **Verification** 唯讀檢閱 `Dockerfile`、`deploy/Caddyfile`、`cloud_entrypoint.py`、`cloud_runtime.py`、`sector_hierarchy.py`、`screener_presets.py`、`chart-model.mjs`，最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異。未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
-- **Next / Constraints** 待使用者確認本頁最終 MVP 規格後，先更新 `docs/requirements-summary.md` 與 `specs/` 規格檔，再以 TDD 實作並跑完本機全套回歸測試（未獲指示前不推送 `origin` 觸發 Railway 部署）。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
+- **Verification** 本輪純文件／規格新增，檢閱所有新增與修改之 Markdown 檔案並執行 `git diff --check` 通過；依憲章原則 II 明示未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
+- **Next / Constraints** **嚴格等待使用者審閱 [027 規格](../specs/027-readonly-mcp-server/spec.md) 並明確指示開工後**，再依 `tasks.md` `T002–T006` 進行 TDD 實作與全套回歸測試（未獲授權前絕不動程式碼、絕不推送 `origin`）。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
 
 ---
 
