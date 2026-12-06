@@ -1,14 +1,16 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-12-06T22:25+08:00`
+- **Updated at** `2026-12-06T23:19+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（前次紀錄 `6e182da`，正式站已部署功能基準仍為 `ca6bc47`；本輪僅提交交接與對話紀錄更新）。
-- **Completed scope** 續完成使用者詢問之 **「5 小時 L1 成品可展示系統威力的 10 個 Hermes 提問劇本」** 與 **「5 小時能否讓面試官覺得超猛 vs 是否需增加開發時數」之誠實策略評估**（嚴格零程式碼異動）：
-  1. 設計涵蓋四大面試維度（主流族群與複合選股＋Stateless Deep Link、任意基準如 `QQQ`/`2330` 雙日期 RS 對決、11/30 真實事故 RCA 診斷、短歷史 `None` 三值邏輯防幻覺＋`?mode=ro` 紅隊攔截＋模糊語意收斂）的 10 個實戰提問。
-  2. 評估時數策略：因底層已有 1.5 萬檔複權計算、1,133 項測試與真實生產防線，5 小時補上最後一哩路唯讀 MCP＋真 Deep Link 即可解鎖 85–90% 面試震撼力；最推薦甜蜜點為 **7–8 小時（5h 核心開發 ＋ 2–3h 補波段高低點日期自動偵測、10 題壓測與 90 秒保底實機錄影）**，無須為面試硬塞 20–40h 爬蟲。前輪核實之 3 個技術地雷修正與 5–80h 藍圖詳見 [conversation-log.md](conversation-log.md)。
+- **Branch / Commit** `main`（前次紀錄 `79923f9`，正式站已部署功能基準仍為 `ca6bc47`；本輪僅提交交接與對話紀錄更新）。
+- **Completed scope** 與使用者收斂 **雲端正式機「只增不減」遠端 MCP Server 最終 MVP 規格**（嚴格零程式碼異動，待使用者點頭即寫入正式規格與 TDD 實作）：
+  1. **免依賴 Mac、解耦 Hermes**：於正式機新增預設關閉（未設 `STOCK_REPORT_MCP_TOKEN` 回 `404`）之無狀態 `POST /mcp/`（MCP Streamable HTTP JSON-RPC 2.0，另支援本機 `stdio`／`--demo`），唯讀連接雲端 `/data/local/outputs/` 快照；Hermes 外部連線並負責爬影片／搜尋（正式機 0 爬蟲）。
+  2. **零資料庫風險（只增不減）**：0 Django Migration、不碰 `web/db.sqlite3`、`daily-web-bundle.sqlite3` 維持 `?mode=ro` 唯讀；動態題材存獨立 `/data/local/outputs/hermes-themes.json`（含母體代碼校驗、容量上限與原子寫入）。
+  3. **動態題材與既有網站篩選 100% 融合**：讀取層自動將 `hermes-themes.json` 依多標籤機制掛入網站族群樹「動態市場題材（Hermes） → `theme_<market>_<slug>`」（保留原官方分類不動），使 `/screener/` 族群選單、`/sectors/` 排行、全部篩選器與 Deep Link 完全共用同一套系統。
+  4. **複雜條件與全新指標（如波動率收縮 VCP）免改 Code 三層彈性**：`screen_stocks` 與網頁無狀態 Deep Link 直接支援通用 `filters: [{key, op, value}, ...]`（30+ 既有指標任意組合）＋多族群／代碼集合＋有界批次 `get_stock_candles`（支援初篩 50–150 檔候選股後拉近 60–120 根還原日 K 供 Hermes Python 沙盒精算未內建新指標如波動率收縮，再以 `?symbols=...&label=...` 帶回網站看盤；僅全市場萬檔無初篩硬掃或永久做成網頁按鈕才需改 `technical_indicators.py`）。詳見 [conversation-log.md](conversation-log.md)。
 - **Untracked `data/local/` state** 完全未讀取或異動本機快取、SQLite、報表與會員資料；保留根目錄未追蹤檔 `mcp_feature_task.md` 原狀；零外部行情 API 請求。
-- **Verification** 最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異。未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
-- **Next / Constraints** 待使用者確認啟動開發時數與範圍（5h L1 或 7–8h 含高低點自動尋點＋Demo 打磨）後，依規範同步規格／測試並實作。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
+- **Verification** 唯讀檢閱 `Dockerfile`、`deploy/Caddyfile`、`cloud_entrypoint.py`、`cloud_runtime.py`、`sector_hierarchy.py`、`screener_presets.py`、`chart-model.mjs`，最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異。未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
+- **Next / Constraints** 待使用者確認本頁最終 MVP 規格後，先更新 `docs/requirements-summary.md` 與 `specs/` 規格檔，再以 TDD 實作並跑完本機全套回歸測試（未獲指示前不推送 `origin` 觸發 Railway 部署）。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
 
 ---
 

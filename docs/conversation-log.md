@@ -74,7 +74,28 @@
      - **主資料庫維持 100% `?mode=ro` 唯讀不動**：官方 340+ 類繼續當穩固基本盤。
      - **新增輕量獨立 `themes_overlay.json`（受控動態題材層）**：暴露 `manage_theme` 工具，強制校驗寫入之股票代碼必須存在於 `daily-web-bundle.sqlite3` 母體中，並記錄題材別名（如 `CPO`/`矽光子`）、來源 URL 與更新時間（原子寫入獨立 JSON，絕不碰主 SQLite 與會員 DB）。
      - **搭配前端 `/screener/?market=TW&symbols=3491,2313,6285&label=低軌衛星` 無狀態 Deep Link**：不需寫入後端 Watchlist，點擊連結即可在網站直接檢視該動態題材篩出的強勢股雙視窗 K 線！
-- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`（`79923f9`）。
+- **進入規格討論（`23:14–23:16+08:00` 連續三則確認）**：
+  1. 「好 開始討論規格 那我 hermes 要在這邊部署嗎 還是先不用管 我這邊先做 mcp 就好？然後我想要不依賴本機 mac 所以 mcp 要做在正式機上 然後改動可以只增不減嗎？因為擔心資料庫或是什麼資料跑壞掉 那我們這個最終 mvp 具體是要做什麼 基本上爬影片這個叫 hermes 做就好吧？」
+  2. 「還有就是我以後篩選條件變複雜怎麼辦 是不是要去專案動程式碼改程式碼」
+  3. 「而且我的篩選 族群清單 hermes 篩選條件 跟我本來專案的篩選要怎麼混合 感覺搭不在一起 因為網頁族群似乎是一個篩選條件 但 hermes 自己有自己的分類 你懂我的意思嗎 不懂就問」
+- **最終 MVP 核心規格設計（徹底解決五大顧慮，嚴格「只增不減」且零資料庫風險）**：
+  1. **部署解耦（不依賴 Mac、不在正式機塞 Hermes）**：本專案僅在正式機（Railway）新增受 `STOCK_REPORT_MCP_TOKEN`（Bearer 常數時間比對，未設則 `404` 預設關閉）保護的無狀態遠端 MCP 端點 `POST /mcp/`（標準 MCP Streamable HTTP JSON-RPC 2.0，另保留 `stdio` 供本機／合成資料測試），直接唯讀讀取雲端 `/data/local/outputs/` 每日自動更新的快照；Hermes 作為外部 Client 跑在任意環境皆可連線，且爬影片／搜尋全由 Hermes 端負責（正式機 0 爬蟲程式碼，避免機房 IP 被擋）。
+  2. **嚴格「只增不減」與資料庫零風險保證**：
+     - **0 Django Migration**、完全不碰 `web/db.sqlite3` 會員庫。
+     - 行情庫 `daily-web-bundle.sqlite3` 100% 走 `_connect_readonly`（`?mode=ro`）物理唯讀。
+     - 動態題材僅讀寫獨立檔案 `/data/local/outputs/hermes-themes.json`（強制母體代碼存在校驗、容量上限保護、`tempfile + os.replace` 原子寫入；檔案不存在時系統 100% 維持原狀）。
+  3. **打通「Hermes 動態分類 × 網站原有族群與篩選器」零割裂融合**：
+     - 利用 [sector_hierarchy.py](../src/daily_stock_report/sector_hierarchy.py) 既有的「單股多標籤（Multi-label）」架構，在讀取層（`load_screener_overview`，將 `hermes-themes.json` 的 `mtime_ns` 納入快取鍵，不改 SQLite 檔案）將動態題材自動掛載為網站大類 **「動態市場題材（Hermes）」** 下的小類 `theme_<market>_<slug>`（例如華通 `2313` 保留原官方 `PCB` 分類，同時多掛一個 `theme_tw_leo_satellite` 低軌衛星標籤）。
+     - 如此一來，網站 `/screener/` 左上角族群選單與搜尋框、`/sectors/` 強勢族群排行榜、右側所有篩選器與 `ScreenerPreset`、以及 `/screener/?market=TW&sector=theme_tw_leo_satellite` 深連結 **100% 共用同一套引擎無縫混合**！
+  4. **未來篩選條件變複雜「免改程式碼」的三層彈性設計**：
+     - **第一層（通用 `filters` DSL）**：MCP `screen_stocks` 不寫死少數參數，直接支援與 [screener_presets.py](../src/daily_stock_report/webapp/screener_presets.py#L119-L140)／[chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs#L162-L217) 同構的通用 `filters: [{key, op, value}, ...]` 陣列（涵蓋全部 30+ 個預計算指標：PR、純個股 PR、均線乖離/斜率/交叉、RSI14、MACD、ATR%、多週期漲幅與突破、量比、成交值、市值、雙日期 RS 與波段高低點），並透過 `describe_screener_schema` 讓 Hermes 自省可用欄位，網頁 Deep Link 亦同步解析同一組條件（單次無狀態套用，`skipDraftSave: true` 不蓋掉原草稿）。
+     - **第二層（多族群／代碼集合運算）**：支援多 `sector_ids`（聯集／交集）與指定／排除 `symbols`。
+     - **第三層（自訂新公式逃生門 `get_stock_candles`——以使用者追問「波動率收縮 VCP」為例，`23:19+08:00`）**：
+       - 使用者追問：「比如說我新增了一個篩選條件叫做『波動率收縮』，原本篩選條件沒有這一項，跟 Hermes 說我要這個條件，MCP 是不是抓不到？那該怎麼辦？」
+       - **誠實邊界與「兩階段漏斗＋免改碼試算」解法**：確實，`stock_details` 沒預先算過 `vcp` 欄位，單靠 `screen_stocks` 抓不到；但透過 **`screen_stocks` 初篩漏斗（如先篩 `PR >= 75`＋均線多頭或指定族群，將 2,700 檔縮至 50–150 檔候選股）→ `get_stock_candles` 批次拉取這批候選股近 60–120 根還原 OHLCV 日 K（約百餘 KB，支援單次最多 150 檔 × 120 根）→ Hermes 在自身 Python 工具沙盒精算「近 5 日振幅 vs 20 日振幅收縮＋量縮」並可存成 Hermes Skill → 回傳 `/screener/?market=TW&symbols=...&label=波動率收縮` 直接進網站看 K 線**，即可在 **0 修改正式站程式碼** 下立即支援 95% 新指標研發！唯有當需要「無初篩硬掃美股全市場 1.2 萬檔」或「永久變成網站篩選抽屜按鈕」時，才需回 `technical_indicators.py` 補十餘行程式轉正。
+- **待使用者最後點頭開工**：確認此最終 MVP 規格後，即先寫入規格檔與 TDD 測試並開始實作（本地全套測試通過後再確認是否推送部署 Railway）。
+- **驗證與 Git**：維持零應用程式碼修改，更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`。
 
 ---
 
