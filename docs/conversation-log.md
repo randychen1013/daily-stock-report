@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-12-06T18:42+08:00｜Antigravity｜盤點專案 Markdown 分類（Skill vs 規格）與規格一致性健檢
+
+- **使用者原文**：「我的专案里面不是有一大堆 markdown 吗？那些算是 skill 吗？就是有文件还有 EGM 还有 spec kit，这些里面有一大堆 markdown，它们算是 skill 吗？我印象它们是我专案的规格，但这些规格有清理过了吗？就是有没有前后矛盾的状况？你千万不要改任何程式，我只是想要问问题而已。除了我们的对话记录以外，就是我们有个对话记录的 markdown 可以改，其他的都不要改。」
+- **分類盤點結論（Git 追蹤共 47 份 `.md`，另 1 份未追蹤空檔 `mcp_feature_task.md`）**：
+  1. **真正算是 Skill 的只有 9 份**：位於 `.agents/skills/speckit-*/SKILL.md`，屬於 Spec Kit 的工作流程技能（教 Agent 怎麼寫規格、拆任務與實作）。
+  2. **規則與範本（7 份，非 Skill）**：`AGENTS.md`（協作規範）、`.specify/memory/constitution.md`（專案憲章）、`.specify/templates/*.md`（5 份 Spec Kit 範本）。
+  3. **專案規格書（14 份，非 Skill）**：`docs/requirements-summary.md`、`docs/egm/screener-filter-catalog.md`（`docs/egm/` 目前僅剩這 1 份篩選條件目錄）、`specs/025-full-market-verification/`（9 份）與 `specs/026-daily-screener-website/`（3 份）。
+  4. **操作指引、紀錄與稽核報告（17 份，非 Skill）**：`README.md`、`docs/development-handoff.md`、`docs/conversation-log.md`、`docs/antigravity-collaboration.md`、`docs/integrations/*.md`（9 份）以及 4 份研究／品質／資安報告與自然語言範例。
+- **清理狀況**：已於 **2026-11-19**（提交 `d857035` 與 `bd63473`）做過一次大規模清理，刪除了舊版 `specs/001`–`024`、`docs/egm/reviews/` 與舊假設文件，並精簡了 `docs/requirements-summary.md`、`specs/026`、`README.md` 與 `docs/development-handoff.md`。
+- **仍存在的前後矛盾／殘留落差（唯讀檢核，未修改任何規格或程式）**：
+  1. **權限模型矛盾**：`.specify/memory/constitution.md` 原則 I（2026-11-12）寫「系統使用者可查看其他人的篩選設定與股票清單，但不能修改或刪除」，與現行 `docs/requirements-summary.md` 及 `specs/026-daily-screener-website/spec.md`（`ScreenerPreset` 與 `Watchlist` 嚴格隔離至 `owner` 本人讀寫、他人不可讀）相矛盾；同檔「交付與運作要求」亦保留早期「手機語音開發 → 手機 App 測試版」敘述（現行交付為響應式網頁）。
+  2. **純網站模式 vs 通知導向殘留**：現行預設為 `delivery_mode: "web_only"`，但 `docs/integrations/daily-automation-mac.md` 第 2 節仍寫「先依需求設定至少一個最方便的通知通道」；`specs/025-full-market-verification/spec.md` 與 `tasks.md` 仍留有早期「Gmail 寄送附件／每日 100 檔規則／T006–T007 未勾選（含舊母體數字 5,672 美股、1,986 台股與待補 Gmail OAuth 寄送）」等歷史殘留。
+  3. **語氣落差**：`docs/egm/screener-filter-catalog.md` 頂部表格標示 F01–F16 皆已實作，但中段（`## Confirmed scope and behavior to design`）仍留有「尚未宣稱完成交付、公式與來源待實作」的早期草稿句。
+  4. **小缺漏**：`specs/026-daily-screener-website/tasks.md` 停在 `T018`，尚未補記 11/30 的 IVEA 零量棒防線與暫存回收任務；根目錄另有一份未追蹤的空白檔 `mcp_feature_task.md`。
+- **驗證與 Git**：依使用者要求嚴格零程式碼異動、僅更新 `docs/conversation-log.md`（連 `docs/development-handoff.md` 亦未更動）；執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。未執行應用程式測試或存取 `data/local/`。
+
+---
+
 ## 2026-12-06T13:50+08:00｜Codex｜自然語言選股串 Hermes／Telegram 的優先度
 
 - **使用者原文**「自然語言選股不建議嗎串 hermes telegram」。沿用五小時限制，重新比較直接延伸現有產品與另做 RTL／EDA 範例。精確共享額度不可得。本輪是評估，現行 [自然語言沙盒長期需求](requirements-summary.md#6-後續長期方向未納入目前實作) 尚未改動。
