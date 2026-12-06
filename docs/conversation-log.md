@@ -22,7 +22,21 @@
      - **相對強弱高低點需兩階段查錨點**：使用者口語無精確交易日，MCP 需先暴露 `find_swings` 查基準／個股近期高低點日期，再帶入既有 `load_bundle_rs_comparison`／`load_bundle_swing_comparison`。
   5. **五小時「現有專案零修改」Sidecar MVP 切分**：獨立 `mcp_server/` 暴露 5 個工具（`screen_stocks`、`find_swings_and_rs_compare`、`resolve_and_inspect_stocks`、`manage_theme_mapping`、`publish_watchlist_to_web`）＋YouTube 字幕擷取＋1 份 Hermes `Skill` 與 `Cron`（0.5h 環境、1.5h 唯讀選股與題材表、1h Watchlist CSRF 同步、1h YT＋Skill/Cron、1h 端到端驗收）。
 - **待使用者拍板事項**：(1) Hermes＋MCP 跑在本機 Mac 並回寫正式站 Watchlist 或全雲端？(2) 以自動寫入網站 Watchlist（含備註理由）作為零改動進站看結果方案是否符合預期？(3) 五小時 MVP 先鎖定 YouTube 字幕＋網頁搜尋、Podcast 音檔轉錄留 V2 是否同意？(4) 純個人實戰自用或需兼顧面試公開 Demo 合成資料邊界？
-- **驗證與 Git**：嚴格遵守「先不動程式碼」，未修改任何應用程式碼、規格檔、未追蹤檔 `mcp_feature_task.md` 或 `data/local/`；僅更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：嚴格遵守「先不動程式碼」，未修改任何應用程式碼、規格檔、未追蹤檔 `mcp_feature_task.md` 或 `data/local/`；僅更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`（`11e2261`）。
+- **追問（`22:07+08:00`）**：貼出先前與其他 AI 討論的「5 小時面試作品混合方案（唯讀 FastMCP 4 工具＋`/screener/` Deep Link＋`daily-update-status.json` 簡化 RCA＋`test_mcp_server.py`＋Hermes/Telegram 串接，砍掉 OpenClaw 與寫入工具）」及 STAR 故事，要求重新評估：**5 小時能做出的最好成果（面試能講、長期實用可維護、非急就章）**，並評估若有 **5 / 10 / 20 / 40 / 80 小時（人機協作不含睡覺）** 各能做到什麼程度。
+- **深度對照評估結論（抓出前方案 4 大優點與 3 個沒看原始碼的地雷）**：
+  1. **前方案值得採納的 4 個正確決策**：(a) 5 小時內砍掉不穩定的 KOL 爬蟲與無監管寫入，聚焦「唯讀 MCP＋測試＋異常診斷＋Telegram 查股」最不急就章；(b) 以「無狀態 URL Deep Link」取代讓 Agent 帶帳密寫 DB，完全符合半導體／大廠最看重的最小權限原則；(c) 直接暴露 [daily_update.py](../src/daily_stock_report/daily_update.py) 既有的 `daily-update-status.json`（含 `held_history_regression` 與 `regression_summary`）做工程級 RCA；(d) 砍掉重複安裝 OpenClaw，只守 MCP＋`SKILL.md` 開放標準。
+  2. **前方案未核對原始碼的 3 個致命地雷與修正**：
+     - **地雷 A（Deep Link 幻覺）**：核對 [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs#L2160-L2162) 確認目前前端**只讀 `?sector=` 與 `?symbol=`**，根本不支援前方案宣稱的 `?min_pr=90&mode=minervini`（點開會失效甚至被 `localStorage` 草稿覆蓋，面試現場必穿幫）。修正：花 20–25 分鐘利用既有 `applyConfig()` 補約 25 行乾淨 JS＋Node 測試，讓 `/screener/` 真正支援無狀態條件參數（不覆蓋使用者草稿），或維持 0 修改僅傳真支援的 `market`／`sector`／`symbol`。
+     - **地雷 B（Python 3.14 與鎖版容器污染）**：[pyproject.toml](../pyproject.toml) 鎖定 `>=3.14,<3.15` 且正式環境僅 3 個極簡套件；直接裝 `FastMCP` 會拉入 20+ 相依套件並擴大雲端映像攻擊面。修正：以純 Python 標準庫實作乾淨的 JSON-RPC 2.0 `stdio` MCP Server（`src/daily_stock_report/mcp_server.py`，零外部依賴、離線 CI 秒過），在資安與可維護性上反而大加分。
+     - **地雷 C（漏掉專案獨門武器）**：應順手納入既有 `load_bundle_rs_comparison` 作為第 5 個唯讀工具 `compare_relative_strength`，支援查詢區間相對強弱表現。
+  3. **5 / 10 / 20 / 40 / 80 小時階梯式演進藍圖**：
+     - **5h（L1 產品級唯讀基準）**：零依賴唯讀 MCP（健檢 RCA、強勢族群、多條件選股、單股明細、雙日期 RS 比較）＋真實可用 Stateless Deep Link＋`pytest`/Node 測試＋`SKILL.md`＋Hermes CLI/Telegram 實測與面試合成 Demo。
+     - **10h（L2 波段高低點互動＋零成本排程哨兵）**：補齊 Swing Low／基準轉折點候選錨點兩階段篩選、Hermes 零 Token 巡檢＋異常喚醒推播、跨日細分族群強勢分跳升日報與公開作品集倉庫就緒。
+     - **20h（L3 有護欄動態題材庫＋Scoped API Token）**：獨立 SQLite 動態題材 Overlay（含母體校驗、來源 URL、過期狀態）與網站「動態題材」選單整合；後端正式新增雜湊 Scoped Bearer Token（僅限讀寫 `agent_managed` 專屬清單）取代模擬登入。
+     - **40h（L4 雙軌 KOL 情報管線＋實盤事實查核）**：YouTube 字幕＋Podcast `mlx-whisper` 本機轉錄快取管線、台股同音字／口語暱稱實體對齊辭典、每日自動產出「KOL 點名真強勢 vs 技術面弱勢避雷」報告並寫入待審題材與網站清單。
+     - **80h（L5 企業級多代理研究與勝率回測平台）**：Point-in-Time 題材與 KOL 提及後 +5/+20/+60 日超額報酬審計（無未來函數）、多代理分工＋Golden Dataset 抽取評測套件（Eval Suite）、以及網站內建 Human-in-the-loop 題材審核與 Agent 可觀測性看板。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後以規範身分提交於本機 `main`。
 
 ---
 
