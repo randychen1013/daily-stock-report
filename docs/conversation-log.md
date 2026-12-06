@@ -136,7 +136,13 @@
      - **`get_stock_candles` 上限 50 檔偏小 → 建議調回 `200 檔`**：台股多頭行情下 `PR >= 80` 且均線多頭常有 120–200 檔，卡死 50 檔會迫使 Hermes 分 3–4 批呼叫變慢或漏掉第 51 名後的股票；SQLite 主鍵撈 200 檔 × 60 根實測仍 `< 25ms`、記憶體 `< 2 MB`，放寬至 200 檔完全安全且算 VCP 一次到位。
      - **全市場 RS 比較每分鐘 10 次偏緊 → 建議改為「記憶體 LRU 快取＋30 次/分鐘」**：Hermes 具平行呼叫能力，當使用者一次要求跨多時段（1週/1月/3月/半年）台美股對比時易撞到 10 次上限；加上近期 16 組結果快取（同參數 0ms 回應）並放寬至 30 次/分，既防死迴圈又不打斷多步分析。
      - **完全不加 HTML 提示列會導致手機看不見狀態 → 建議於左側清單頂部加一條預設 `hidden` 的輕量提示條**：因 `#preset-status` 藏在預設折疊的 `#filter-controls-panel` 抽屜內，從 Telegram 點 Deep Link 進站時手機畫面根本看不到目前正在看「低軌衛星」也缺乏明顯的返回鈕；在清單區頂部加一個預設 `hidden` 的 `<div id="external-filter-banner" hidden>`（含「✕ 返回全部」按鈕），平時不點連結時完全隱藏 0 影響，點連結進來時一眼看懂、單手一鍵退出，體驗大幅提升且零風險。
-- **驗證與 Git**：維持零應用程式碼與規格異動（待使用者確認上述 3 項放寬建議後再一併反映至規格與實作），僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：維持零應用程式碼與規格異動（待使用者確認上述 3 項放寬建議後再一併反映至規格與實作），僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`（`d0a8a94`）。
+- **追問（`00:10+08:00`）**：「你建議是你自己寫還是交給 codex 寫？你現在是 carbon high」
+- **客觀分工評估與最佳雙 Agent 協作建議**：
+  1. **直接由目前對話（Antigravity · Gemini 4 Carbon High）實作的優勢**：已完成全專案 15+ 個核心檔案（含後端快照、安全中介層、前端 `.mjs` 與 CI 腳本）完整上下文熱機，且橫跨「Python JSON-RPC ＋ Django 認證限流 ＋ 前端 DOM/狀態機 UX ＋ 中文 `SKILL.md`」的全端一致性極高，免去換手重讀檔案的時間與額度成本。
+  2. **Codex 的強項定位**：極度適合做「獨立第三方無情挑刺審查（Adversarial Code Review & Edge-case Audit）」。
+  3. **首選建議（「我主寫實作 ＋ Codex 獨立驗收審查」）**：若目前這邊額度允許，由我趁熱先把剛才 3 項 UX 放寬同步進 `027` 規格並一氣呵成完成 TDD 實作與全套本地測試；寫完後使用者可再切開 Codex 對提交紀錄做唯讀嚴格審查，達到最高品質雙保險（若想省這邊額度改由 Codex 主寫，亦可先由我補齊規格最後 3 點微調並寫妥交接單再換手）。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
 
 ---
 
