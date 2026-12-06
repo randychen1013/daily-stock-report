@@ -1,8 +1,9 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-12-06T13:29+08:00`
+- **Updated at** `2026-12-06T13:50+08:00`
 - **Last Agent** `Codex`
-- **Branch / Commit** `main`，面試作品探索見 `1f0c563`，半導體 IT 問答見 `3d1c833`。另提交本次 IC 設計 Agent 導入評估。
+- **Branch / Commit** `main`，面試作品探索見 `1f0c563`，半導體 IT 問答見 `3d1c833`，IC 設計 Agent 評估見 `6281bb8`。另提交本次 Hermes／Telegram 選股方向問答。
+- **Hermes／Telegram screener** 五小時若要從現有專案做通用 Agent 導入作品，優先考慮用 Telegram 私訊啟動 Hermes，經一個唯讀 MCP 工具在合成 SQLite 快照篩選。首版只示範 `close_above_sma50` 與 `return_1` 排序，附回資料日期、快照版本和採用條件，驗收清楚、模糊、零筆／缺資料與未授權情境。職缺明寫 RTL／EDA Flow 時則以前輪 EDA 案例優先。已核對 `web_bundle.py`、`docs/natural-language-examples.md` 及官方 Telegram 和 MCP 文件。文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。未設定 Bot、呼叫模型、執行應用程式測試或異動 `data/local/`。本輪是建議，尚未確認新規格。
 - **IC design Agent adoption** 五小時建議獨立做 RTL 回歸失敗分流，使用公開自製 FIFO、正常及故意引入缺陷的兩個版本，經模擬器產生紀錄。Python 對比 baseline 和 candidate，Agent 透過白名單唯讀工具查新失敗與原始 log，並指出可核對的重現與排查步驟。若目標職缺明確偏 APR／EDA Flow，改以同設定的 OpenROAD 指標差異為首選。本機 `PATH` 未找到 `iverilog`、`vvp` 或 `verilator`，真實模擬待驗證。當前只完成建議，沒有 RTL、Agent 或需求實作。詳見 [conversation-log.md](conversation-log.md)。
 - **Completed scope** 評估五小時內以 OpenClaw／Nous Hermes Agent 延伸面試作品。首選「資料發布異常調查助理」，以合成 SQLite 重播既有發布防線，呈現正常更新、阻擋遺失歷史日 K 棒的候選版、保留舊版及修正後發布。建議共用單一唯讀 stdio MCP 工具，Hermes 優先做完整實測，OpenClaw 視環境進度做同題驗證。三類職缺的展示切入點、備選方向、時間配置與驗收見 [conversation-log.md](conversation-log.md)。作品範圍仍為提案。
 - **Untracked `data/local/` state** 本機快取、SQLite、報表與會員資料皆未讀取或異動。只在系統暫存目錄產生合成 SQLite 並於檢查後自動清理。無外部行情請求，保留既有快取及報表。

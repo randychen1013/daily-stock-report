@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-06T13:50+08:00｜Codex｜自然語言選股串 Hermes／Telegram 的優先度
+
+- **使用者原文**「自然語言選股不建議嗎串 hermes telegram」。沿用五小時限制，重新比較直接延伸現有產品與另做 RTL／EDA 範例。精確共享額度不可得。本輪是評估，現行 [自然語言沙盒長期需求](requirements-summary.md#6-後續長期方向未納入目前實作) 尚未改動。
+- **建議** 如果目標是通用 AI 應用／Agent 導入，優先做 Hermes＋Telegram 的自然語言選股，因為現有快照與指標可沿用，也能讓面試官從手機重現完整流程。職缺指定 RTL 或 APR／EDA Flow 時，領域示範仍優先。流程為 Telegram 私訊、Hermes 解析成受限參數、Python 唯讀 MCP 篩選合成 SQLite、Telegram 回覆匹配及其日期與版本。只允許 Demo 帳號，Telegram 專用設定關閉其他可寫入或執行指令的工具。 [Hermes Telegram](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/telegram) [Hermes MCP](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)
+- **五小時驗收範圍** 首題使用合成台股，篩選收盤高於 SMA50 並依當日漲幅列前五檔。回覆解析條件、命中總數、行情日期、快照 ID 與結果。使用既有未經顯示四捨五入的均線判定 `close_above_sma50`，從 `indicators.return_1` 取排序數值。模糊指令請使用者選所指的指標，零筆與資料不足各有清楚狀態。原有 QQQ swing low 情境留作後續，因為仍需要日期錨點及選取規則。先用 30 分鐘確認 Bot 私訊及模型可用，接著完成唯讀工具、對話驗收與錄影。困難集中在 Bot 或模型設定時保留本機 Hermes 工具驗收，Telegram 端到端須另行實測。 [快照讀取](../src/daily_stock_report/web_bundle.py#L955) [原自然語言使用例](natural-language-examples.md)
+- **驗證與 Git** 基準 `main`／`6281bb8`，唯讀比對現有程式、需求與官方文件。最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。無測試、模型呼叫、Bot 設定或私訊發送，未存取本機行情。只提交交接與對話紀錄。
+
+---
+
 ## 2026-12-06T13:29+08:00｜Codex｜IC 設計公司 Agent 導入作品方向
 
 - **使用者原文**「如果是投ic設計 agent 導入呢」。沿用五小時約束，將「Agent 導入」理解為服務 IC 設計與驗證團隊的內部工程自動化職務。範圍為評估兩個場景、工具可用性及驗收，未確認新產品需求。精確共享額度不可得。
