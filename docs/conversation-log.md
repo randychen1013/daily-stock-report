@@ -128,7 +128,15 @@
   5. **風險 5（前端改動爆炸半徑過大風險）**：`screener.mjs` 達 2,189 行。**修正**：明訂**不修改 `screener.html` 版面結構**，僅將網址參數轉譯為既有 `applyConfig()` 輸入並嚴格隔離於「網址含外部參數」分支（無參數時執行路徑與現行 100% 一致）。
   6. **風險 6（Railway 內網 `ALLOWED_HOSTS`/`301` 撞牆風險）**：`settings/production.py` 強制 `SECURE_SSL_REDIRECT = True` 與白名單 `ALLOWED_HOSTS`，文件明訂雲端 Hermes 一律走公開 HTTPS 網址。
   - **終極回退保障**：因 0 Migration、0 套件鎖檔異動、0 資料庫寫入，萬一有任何不滿意皆可單一 `git revert` 100% 無損回到原狀。
-- **驗證與 Git**：維持零應用程式碼修改，更新 `specs/027-readonly-mcp-server/*`、`docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check` 通過後提交於本機 `main`。
+- **驗證與 Git**：維持零應用程式碼修改，更新 `specs/027-readonly-mcp-server/*`、`docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check` 通過後提交於本機 `main`（`e508504`）。
+- **追問（`00:05+08:00`）**：「這幾個改動確定不會影響使用上的體驗嗎？會不會加了太多限制？幫我評估看看。」
+- **誠實檢視使用體驗（UX）——抓出 3 項「對使用者完全無感的純安全防呆」與 3 項「剛才確實限制過頭、應適度放寬才不卡手」的調整建議**：
+  1. **保留不動的 3 項純安全底線（對操作體驗 0 影響）**：不改 `pyproject.toml`/`uv.lock`（改用 `python -m`）、同步升版 `.mjs` `?v=` 防白屏、檢查 `bundle_mode_enabled()` 防 `500` 與雲端走公開 HTTPS。
+  2. **坦承剛才「保護過頭」會影響體驗、建議放寬的 3 個點**：
+     - **`get_stock_candles` 上限 50 檔偏小 → 建議調回 `200 檔`**：台股多頭行情下 `PR >= 80` 且均線多頭常有 120–200 檔，卡死 50 檔會迫使 Hermes 分 3–4 批呼叫變慢或漏掉第 51 名後的股票；SQLite 主鍵撈 200 檔 × 60 根實測仍 `< 25ms`、記憶體 `< 2 MB`，放寬至 200 檔完全安全且算 VCP 一次到位。
+     - **全市場 RS 比較每分鐘 10 次偏緊 → 建議改為「記憶體 LRU 快取＋30 次/分鐘」**：Hermes 具平行呼叫能力，當使用者一次要求跨多時段（1週/1月/3月/半年）台美股對比時易撞到 10 次上限；加上近期 16 組結果快取（同參數 0ms 回應）並放寬至 30 次/分，既防死迴圈又不打斷多步分析。
+     - **完全不加 HTML 提示列會導致手機看不見狀態 → 建議於左側清單頂部加一條預設 `hidden` 的輕量提示條**：因 `#preset-status` 藏在預設折疊的 `#filter-controls-panel` 抽屜內，從 Telegram 點 Deep Link 進站時手機畫面根本看不到目前正在看「低軌衛星」也缺乏明顯的返回鈕；在清單區頂部加一個預設 `hidden` 的 `<div id="external-filter-banner" hidden>`（含「✕ 返回全部」按鈕），平時不點連結時完全隱藏 0 影響，點連結進來時一眼看懂、單手一鍵退出，體驗大幅提升且零風險。
+- **驗證與 Git**：維持零應用程式碼與規格異動（待使用者確認上述 3 項放寬建議後再一併反映至規格與實作），僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
 
 ---
 
