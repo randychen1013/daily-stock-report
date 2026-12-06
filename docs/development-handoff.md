@@ -1,14 +1,16 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-12-06T13:17+08:00`
+- **Updated at** `2026-12-06T13:29+08:00`
 - **Last Agent** `Codex`
-- **Branch / Commit** `main`，評估已記於 `1f0c563`，測試目的問答記於 `653721c`。另提交本次用詞修正與半導體 IT 問答。
+- **Branch / Commit** `main`，面試作品探索見 `1f0c563`，半導體 IT 問答見 `3d1c833`。另提交本次 IC 設計 Agent 導入評估。
+- **IC design Agent adoption** 五小時建議獨立做 RTL 回歸失敗分流，使用公開自製 FIFO、正常及故意引入缺陷的兩個版本，經模擬器產生紀錄。Python 對比 baseline 和 candidate，Agent 透過白名單唯讀工具查新失敗與原始 log，並指出可核對的重現與排查步驟。若目標職缺明確偏 APR／EDA Flow，改以同設定的 OpenROAD 指標差異為首選。本機 `PATH` 未找到 `iverilog`、`vvp` 或 `verilator`，真實模擬待驗證。當前只完成建議，沒有 RTL、Agent 或需求實作。詳見 [conversation-log.md](conversation-log.md)。
 - **Completed scope** 評估五小時內以 OpenClaw／Nous Hermes Agent 延伸面試作品。首選「資料發布異常調查助理」，以合成 SQLite 重播既有發布防線，呈現正常更新、阻擋遺失歷史日 K 棒的候選版、保留舊版及修正後發布。建議共用單一唯讀 stdio MCP 工具，Hermes 優先做完整實測，OpenClaw 視環境進度做同題驗證。三類職缺的展示切入點、備選方向、時間配置與驗收見 [conversation-log.md](conversation-log.md)。作品範圍仍為提案。
 - **Untracked `data/local/` state** 本機快取、SQLite、報表與會員資料皆未讀取或異動。只在系統暫存目錄產生合成 SQLite 並於檢查後自動清理。無外部行情請求，保留既有快取及報表。
 - **Verification** 在暫存目錄執行 `env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python -`，呼叫 `_write_synthetic_smoke_bundle`、`load_screener_version` 與 `load_screener_shell_summary`，兩市場均回 `synthetic-demo-v1`、`is_demo=True`、各 4 檔。最後文件編輯後執行 `env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_market_history_readiness.py tests/test_daily_update.py tests/test_ci_smoke_setup.py`（32 項通過）和 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。Agent 工具端到端、正式站、瀏覽器、部署及全套回歸未驗證。
 - **Next / Constraints** 若進入製作，先將面試 Demo 的驗收寫進作品集需求，再以暫存環境重播發布情境與實作唯讀介面。公開輸出沿用獨立倉庫與合成資料邊界。既有維運事項與待審重構維持原交接，禁止同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
 - **Follow-up** 說明前輪測試的目的，並更正 Demo 的資料用詞。外部行情來源提供每日價格及彙總成交量，發布防線比較新舊快照的日 K 日期。專案是行情分析及發布系統，沒有交易功能。本次檢閱程式與既有測試和修正文件，未重跑應用程式測試或異動 `data/local/`。最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。
 - **Semiconductor IT** 五小時仍以同一個合成 Demo 為首選。製造 IT／MES／CIM 強調批次完整性、追溯、攔截與影響範圍，基礎設施／維運強調服務存活與資料新鮮度的差異、復原及交班。只有一個 Agent 走通時，以可重播的發布與診斷為先。模擬晶圓批次僅作為設計類比，見對話紀錄。
+- **Current verification and constraints** 檢閱職缺、Icarus Verilog 與 OpenROAD 文件，並執行 `command -v verilator`、`command -v iverilog`、`command -v vvp` 檢查 PATH。最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。未安裝工具、執行模擬／應用程式測試或異動 `data/local/`。若進入製作，先確認目標職務是數位驗證還是 APR、工具環境與可公開輸入範圍。既有同工作樹和抓價並行限制繼續適用。
 
 ---
 

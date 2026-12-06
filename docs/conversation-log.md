@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-06T13:29+08:00｜Codex｜IC 設計公司 Agent 導入作品方向
+
+- **使用者原文**「如果是投ic設計 agent 導入呢」。沿用五小時約束，將「Agent 導入」理解為服務 IC 設計與驗證團隊的內部工程自動化職務。範圍為評估兩個場景、工具可用性及驗收，未確認新產品需求。精確共享額度不可得。
+- **一般數位驗證／Agent 導入首選** 獨立的 RTL 回歸失敗分流 Demo。用自製小 FIFO，對同一個 testbench 重播 baseline 與候選版本，候選版讓 FIFO 在已滿且無讀取時誤接受寫入。模擬器產生 pass／fail，Python 讀取並對比 run、revision、測試名、期望與實際及 log 行號。Agent 依序用兩個唯讀工具查差異及有限的 log 片段，指出新失敗、證據及下一步。缺 log 明確顯示證據不足。驗收包含對照組通過、候選失敗、修正重跑通過。模型不接觸真實 RTL／PDK 或商用結果，Demo 使用自製公開資料。沿用 Daily Stock Report 的確定性判定、輸出可追溯與 MCP 邊界設計，以 EDA 實例獨立展示。 [聯發科 Agentic AI Engineer](https://careers.mediatek.com/en/jobs/MTK120260407012) [Cadence 驗證及除錯](https://community.cadence.com/cadence_blogs_8/b/artificial-intelligence/posts/agentic-ai-for-design-verification-and-debug)
+- **APR／EDA Flow 替代首選** 讀取兩份同設計、同階段及同分析條件的 OpenROAD metrics，回報 WNS、TNS、面積等差異並引用報表。只需先支援一種報表格式。聯發科 Agentic AI Engineer 職缺亦列出 Physical Design 與 EDA Flow 背景。 [OpenROAD Flow Metrics](https://openroad-flow-scripts.readthedocs.io/en/latest/contrib/Metrics.html)
+- **五小時安排與查核** `0:00–0:30` 確認 Icarus Verilog 或 Verilator 與一個 Agent 的環境，`0:30–1:45` 產生對照及失敗案例，`1:45–3:00` 差異解析、唯讀 MCP 與情境檢查，`3:00–4:00` 實測單一 Agent，`4:00–5:00` 補一鍵重播、README 與影片。`command -v verilator`、`command -v iverilog`、`command -v vvp` 未找到可執行檔。若環境未能準時就緒，先以標明為合成的 log 確認介面，真實 RTL 模擬仍是獨立驗收項目。第二個 Agent 為加分。公開版的素材只使用自製 RTL、testbench 與 log。 [Icarus Verilog 模擬文件](https://steveicarus.github.io/iverilog/usage/getting_started.html)
+- **驗證與 Git** 基準 `main`／`3d1c833`。本次只更新兩份紀錄。最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。未安裝工具、執行模擬或應用程式測試、存取本機行情或推送遠端。
+
+---
+
 ## 2026-12-06T13:17+08:00｜Codex｜更正日 K 用詞及半導體 IT 面試切入點
 
 - **使用者原文**「這個專案沒有交易功能 哪來的成交紀錄」
