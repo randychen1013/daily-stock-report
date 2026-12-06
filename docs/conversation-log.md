@@ -95,7 +95,15 @@
        - 使用者追問：「比如說我新增了一個篩選條件叫做『波動率收縮』，原本篩選條件沒有這一項，跟 Hermes 說我要這個條件，MCP 是不是抓不到？那該怎麼辦？」
        - **誠實邊界與「兩階段漏斗＋免改碼試算」解法**：確實，`stock_details` 沒預先算過 `vcp` 欄位，單靠 `screen_stocks` 抓不到；但透過 **`screen_stocks` 初篩漏斗（如先篩 `PR >= 75`＋均線多頭或指定族群，將 2,700 檔縮至 50–150 檔候選股）→ `get_stock_candles` 批次拉取這批候選股近 60–120 根還原 OHLCV 日 K（約百餘 KB，支援單次最多 150 檔 × 120 根）→ Hermes 在自身 Python 工具沙盒精算「近 5 日振幅 vs 20 日振幅收縮＋量縮」並可存成 Hermes Skill → 回傳 `/screener/?market=TW&symbols=...&label=波動率收縮` 直接進網站看 K 線**，即可在 **0 修改正式站程式碼** 下立即支援 95% 新指標研發！唯有當需要「無初篩硬掃美股全市場 1.2 萬檔」或「永久變成網站篩選抽屜按鈕」時，才需回 `technical_indicators.py` 補十餘行程式轉正。
 - **待使用者最後點頭開工**：確認此最終 MVP 規格後，即先寫入規格檔與 TDD 測試並開始實作（本地全套測試通過後再確認是否推送部署 Railway）。
-- **驗證與 Git**：維持零應用程式碼修改，更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：維持零應用程式碼修改，更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`（`4accd1c`）。
+- **追問（`23:23+08:00`）**：「我的 Hermes 我不想部署在 Mac，我到時候也是部署在雲端，你覺得可以嗎？」
+- **評估結論與三個雲端部署關鍵提醒**：
+  1. **完全可行且與剛才定案的 `POST /mcp/`（Streamable HTTP + Bearer Token）100% 契合**：Nous Research 官方原生提供 `nousresearch/hermes-agent:latest` Docker 映像，把 Hermes 放上雲端才能真正做到 Mac 關機也能 24 小時收 Telegram 與跑每日排程。
+  2. **三個務必遵守的雲端工程眉角**：
+     - **必須拆成「獨立的第二個容器／Service」**：切勿塞進現有股票網站容器（避免爭搶記憶體或擠爆現有 `/data` 5GB Volume）；可在同一個 Railway Project 旁開第二個獨立 `hermes` Service（掛獨立小 Volume 至 `/opt/data` 保存記憶、`skills/` 與設定，甚至可走 Railway 內網或 HTTPS 秒連 `/mcp/`），或放在便宜獨立 VPS。
+     - **雲端機房 IP 抓 YouTube 字幕會被擋的預警與替代方案**：家用 Mac IP 跑 `youtube-transcript-api` 通常順暢，但雲端資料中心 IP（Railway / AWS / VPS）直接抓 YouTube 字幕極易撞上反爬蟲封鎖；雲端 Hermes 建議優先用「YouTube 公開頻道 RSS（不擋 IP）＋Hermes 內建搜尋 API（Tavily/Brave/Firecrawl 查當集重點整理）」或接輕量第三方字幕 API（如 TranscriptAPI/Supadata 免費額度），完全不影響股票正式機 `/mcp/` 規格。
+     - **持久化掛載 `/opt/data`**：確保容器重部署時不會洗掉 Hermes 累積的記憶與自訂 Skill。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
 
 ---
 
