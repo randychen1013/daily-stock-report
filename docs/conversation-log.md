@@ -5,10 +5,20 @@
 
 ---
 
+## 2026-12-06T13:17+08:00｜Codex｜更正日 K 用詞及半導體 IT 面試切入點
+
+- **使用者原文**「這個專案沒有交易功能 哪來的成交紀錄」
+- **更正** 先前將「市場歷史日 K 棒」說成「成交紀錄」，容易使人聯想到逐筆成交或帳戶交易。日 K 的價格及當日彙總成交量來自行情來源。發布防線比較前一版與候選版 `candles` 的日期。Demo 注入的是舊版某個交易日的日 K 在候選版消失，例中的成交量數值由測試合成。專案沒有下單或成交功能。
+- **使用者追問**「如果是半導體it相關 也是建議一樣方向嗎」
+- **建議** 保留同一套合成行情重播，定位為批次資料品質與值班異常調查。對製造 IT／MES／CIM 說明缺資料攔截、版本與影響範圍，並用晶圓檢測批次缺件作為設計類比。對基礎設施／維運說明服務存活、資料更新是否成功、保留上一版與修復後重跑，舊資料要清楚標明版本和日期。五小時仍以一個 Agent 的完整證據鏈與可重播情境優先，OpenClaw 和 Hermes 共用唯讀工具。JASM 官方職缺中的可靠性問題排查，以及台積電先進封裝的追溯案例，提供職務對照。 [JASM 智慧製造職缺](https://ro.careers.tsmc.com/job/Kumamoto-JASM-MFG-Intelligent-manufacturing-AMHS-Software-Engineer-%285382%29-43/948644910/) [台積電先進封裝自動化](https://www.tsmc.com/english/dedicatedFoundry/services/apm_intelligent_packaging_fab/intelligentFab_automation) [台積電 IT 基礎設施職缺](https://ro.careers.tsmc.com/job/Camas-IT-Infrastructure-Engineer-WA-98607/1370569666/)
+- **驗證與 Git** 檢閱 [歷史資料防線](../src/daily_stock_report/daily_update.py#L151) 和[合成行情測試](../tests/test_market_history_readiness.py#L226)，並於最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。本次只修正文件，未執行應用程式測試或異動本機行情。基準 `main`／`653721c`。
+
+---
+
 ## 2026-12-06T13:15+08:00｜Codex｜說明面試作品探索的測試目的
 
 - **使用者原文**「上一步為什麼要跑測試？」
-- **回答與證據** 前輪主動執行 32 項既有測試，是為了確認五小時構想可沿用現有的發布防線與合成資料準備。像是有成交的 K 棒缺漏會攔截候選版並保留舊版，特定零量預掛棒的移除可以放行。這是可選的成本查核，方案評估也可只檢閱程式與既有測試。MCP 和 Agent 串接是另外的驗證範圍，前輪尚未實作。
+- **回答與證據** 前輪主動執行 32 項既有測試，是為了確認五小時構想可沿用現有的發布防線與合成資料準備。像是候選版遺失原有的歷史日 K 棒時，發布防線會攔下候選版並保留舊版，特定零量預掛棒的移除可以放行。這是可選的成本查核，方案評估也可只檢閱程式與既有測試。MCP 和 Agent 串接是另外的驗證範圍，前輪尚未實作。
 - **驗證與 Git** 本次只做問答紀錄，無應用程式或 `data/local/` 異動，未執行應用程式測試。最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。基準 `main`／`1f0c563`。
 
 ---
@@ -16,7 +26,7 @@
 ## 2026-12-06T13:11+08:00｜Codex｜五小時 OpenClaw／Hermes Agent 面試作品探索
 
 - **使用者原文**「探索這個如果要跟 openclaw hermes 串接去當半導體廠或是大軟體公司 新創 面試作品 建議延伸方向 要5小時內完成」。接續 11/26 的 Hermes 評估及 11/22 的公開作品集規劃。本輪交付方向與五小時安排，未更動產品需求或應用程式。三個唯讀子代理並行查核專案、框架及職缺敘事，保留時間做合成驗證、文件與提交。精確共享額度不可得。
-- **首選**「資料發布異常調查助理」。重用 [publish_website_bundle](../src/daily_stock_report/daily_update.py#L234) 及[發布防線測試](../tests/test_market_history_readiness.py#L226)，以全合成 SQLite 展示正常發布、候選版遺失有效成交紀錄而被攔截、前一版仍可讀、修正後發布。移除來源明示為零量的非基準標的預掛紀錄可獨立作為對照。半導體製造 IT 用資料品質攔截、批次追溯及異常交班說明可轉用的設計。大型軟體公司強調發布一致性、測試及權限。新創強調一次提問產出可採用的交班摘要。備選為半導體族群盤後摘要及自然語言篩選，由既有計算提供數值並揭露樣本口徑。
+- **首選**「資料發布異常調查助理」。重用 [publish_website_bundle](../src/daily_stock_report/daily_update.py#L234) 及[發布防線測試](../tests/test_market_history_readiness.py#L226)，以全合成 SQLite 展示正常發布、候選版遺失原有日 K 棒而被攔截、前一版仍可讀、修正後發布。移除來源明示為零量的非基準標的預掛日 K 棒可獨立作為對照。半導體製造 IT 用資料品質攔截、批次追溯及異常交班說明可轉用的設計。大型軟體公司強調發布一致性、測試及權限。新創強調一次提問產出可採用的交班摘要。備選為半導體族群盤後摘要及自然語言篩選，由既有計算提供數值並揭露樣本口徑。
 - **串接與驗收提案** 本機 Python stdio MCP 暴露唯一 `inspect_daily_run(market)` 查詢，`market` 限 `TW`／`US`，以固定暫存來源讀取合成事件及已發布資料。回傳發布判定、候選 ID、實際可讀的已發布 ID、資料日期、影響樣本及數量，缺證據有可辨識狀態。候選及已發布 ID 分開取證。重播程式執行發布規則，Agent 只查詢與解說，結論可核對至工具輸出，根因超出證據時回報未知。測試正常、攔截後舊版仍可讀、修復、缺資料及超出白名單的參數，不授予 SQL、任意路徑或發布操作。公開 Demo 使用合成資料，沿用獨立 GitHub 的公開白名單。
 - **五小時安排** `0:00–0:30` 確認工具及模型能使用並定義驗收，`0:30–1:35` 重播與發布測試，`1:35–2:40` MCP 封裝、合約及離線檢查，`2:40–3:30` Hermes 走完示範，`3:30–4:00` OpenClaw 用同一工具驗證，`4:00–5:00` README、一鍵重播、短影片與驗收。找到 Hermes 啟動器，但目前沙箱無法寫入其家目錄鎖，未確認模型或實際呼叫。OpenClaw 未在 `PATH`，專案工具目錄有 Node。兩者的 stdio 支援已由官方文件確認。以一個入口完整實測為五小時目標，第二入口須實際呼叫才列為已驗證。若模型環境受阻，保留離線工具呼叫及重播作為可核對成果。 [Hermes MCP](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp) [OpenClaw MCP](https://docs.openclaw.ai/tools/mcp)
 - **驗證與 Git** 基準 `main`／`31912ea`。暫存合成 bundle 兩市場各 4 檔，能回讀 ID、日期及合成標記。`env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_market_history_readiness.py tests/test_daily_update.py tests/test_ci_smoke_setup.py` 通過 32 項現有測試，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。未安裝或設定 Agent、變更 `data/local/`、執行行情請求、驗證正式站或推送遠端。本輪只提交交接和對話紀錄。
