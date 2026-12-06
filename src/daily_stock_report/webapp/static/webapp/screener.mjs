@@ -12,17 +12,46 @@ import {
   formatPctChange,
   formatPrice,
   formatVolume,
+  parseScreenerUrlOverrides,
   sanitizeScreenerDraft,
   screenerValue,
   sortScreenerStocks,
   tradingViewUrl,
-} from './chart-model.mjs?v=20261121';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261121';
+} from './chart-model.mjs?v=20261207';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261207';
 
 const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);
 
-export function resolveScreenerHydrationPlan({ explicitSector = '', draft = null, defaultPreset = null } = {}) {
+export function resolveScreenerHydrationPlan({
+  explicitSector = '',
+  draft = null,
+  defaultPreset = null,
+  urlOverrides = null,
+} = {}) {
+  if (urlOverrides?.hasExternalOverrides && urlOverrides.config) {
+    const visualBase = draft?.config || defaultPreset?.config || {};
+    const mergedConfig = {
+      ...urlOverrides.config,
+      dual: typeof visualBase.dual === 'boolean' ? visualBase.dual : urlOverrides.config.dual,
+      lock_lower: typeof visualBase.lock_lower === 'boolean' ? visualBase.lock_lower : urlOverrides.config.lock_lower,
+      scale_mode: visualBase.scale_mode || urlOverrides.config.scale_mode,
+      show_volume: typeof visualBase.show_volume === 'boolean' ? visualBase.show_volume : urlOverrides.config.show_volume,
+      bars: Number.isInteger(visualBase.bars) ? visualBase.bars : urlOverrides.config.bars,
+      sub_mode: visualBase.sub_mode || urlOverrides.config.sub_mode,
+    };
+    return {
+      source: 'url_overrides',
+      presetId: '',
+      config: mergedConfig,
+      applySector: true,
+      applyFilters: true,
+      runRemote: true,
+      statusText: urlOverrides.label
+        ? `已套用外部連結篩選「${urlOverrides.label}」（單次檢視，不覆蓋原草稿）。`
+        : '已套用外部連結篩選條件（單次檢視，不覆蓋原草稿）。',
+    };
+  }
   const hasExplicitSector = Boolean(explicitSector);
   if (draft?.config) {
     return {
@@ -63,13 +92,14 @@ export async function hydrateInitialScreenerView({
   explicitSector = '',
   draft = null,
   defaultPreset = null,
+  urlOverrides = null,
   setActivePresetId,
   renderPresetSelect,
   setPresetStatus,
   applyConfig,
   renderFallback,
 }) {
-  const plan = resolveScreenerHydrationPlan({ explicitSector, draft, defaultPreset });
+  const plan = resolveScreenerHydrationPlan({ explicitSector, draft, defaultPreset, urlOverrides });
   let outcome = { applied: false, listUpdated: false };
   if (plan.config) {
     setActivePresetId(plan.presetId);
@@ -362,6 +392,9 @@ async function initialize() {
     activePresetId: '',
     watchlistId: '',
     watchlistOnly: false,
+    externalUrlActive: false,
+    externalSymbols: null,
+    externalLabel: '',
     swing: null,
     rsCompare: null,
     rsCompareDraft: null,
@@ -447,7 +480,7 @@ async function initialize() {
   }
 
   function saveLocalDraft() {
-    if (!hydrated) return;
+    if (!hydrated || state.externalUrlActive) return;
     try {
       let prevOverrides = {};
       try {
@@ -1339,6 +1372,16 @@ async function initialize() {
     $('list-more-wrap').hidden = state.limit >= state.filtered.length;
   }
 
+  function renderExternalBanner() {
+    const banner = $('external-filter-banner');
+    if (!banner) return;
+    banner.hidden = !state.externalUrlActive;
+    if (!state.externalUrlActive) return;
+    const tag = state.externalLabel ? `「${state.externalLabel}」` : '外部篩選連結';
+    const scopeNote = state.externalSymbols ? `指定 ${state.externalSymbols.length} 檔 · ` : '';
+    $('external-filter-text').textContent = `📌 正在檢視：${tag}（${scopeNote}目前符合 ${state.filtered.length.toLocaleString()} 檔，不覆蓋原草稿）`;
+  }
+
   function updateList({ skipDraftSave = false } = {}) {
     syncKindButtons();
     let pool = filterScreenerStocks(stocks, {
@@ -1347,6 +1390,7 @@ async function initialize() {
       sectorId: state.sectorId,
       query: state.query,
       filters: state.filters,
+      symbols: state.externalSymbols,
     });
     if (state.watchlistOnly) {
       const wlSet = activeWatchlistSymbols();
@@ -1365,6 +1409,7 @@ async function initialize() {
     const count = state.filters.length + (state.rsCompare ? 1 : 0) + (state.swing ? 1 : 0);
     $('filter-count').textContent = count;
     syncFilterGroupBadges();
+    renderExternalBanner();
     $('filter-summary').textContent = count
       ? `已啟用 ${count} 個條件，符合 ${state.filtered.length.toLocaleString()} 檔。條件缺少資料時不列為符合。`
       : '尚未啟用進階條件。';
@@ -2160,12 +2205,19 @@ async function initialize() {
   const urlParams = new URLSearchParams(location.search);
   const explicitSector = urlParams.get('sector');
   const explicitSymbol = urlParams.get('symbol');
+  const urlOverrides = parseScreenerUrlOverrides(location.search);
+  if (urlOverrides?.hasExternalOverrides) {
+    state.externalUrlActive = true;
+    state.externalSymbols = urlOverrides.symbols;
+    state.externalLabel = urlOverrides.label || '';
+  }
   const draft = loadLocalDraft();
   const defaultPreset = presets.find(p => p.is_default && p.market === market) || presets.find(p => p.is_default);
   await hydrateInitialScreenerView({
     explicitSector,
     draft,
     defaultPreset,
+    urlOverrides,
     setActivePresetId: id => { state.activePresetId = id; },
     renderPresetSelect,
     setPresetStatus: msg => { $('preset-status').textContent = msg; },
@@ -2174,6 +2226,39 @@ async function initialize() {
       renderMeta();
       updateList({ skipDraftSave: true });
     },
+  });
+  $('clear-external-filter')?.addEventListener('click', async () => {
+    state.externalUrlActive = false;
+    state.externalSymbols = null;
+    state.externalLabel = '';
+    try {
+      const cleanUrl = new URL(location.href);
+      cleanUrl.search = '';
+      cleanUrl.searchParams.set('market', market);
+      history.replaceState(null, '', cleanUrl.toString());
+    } catch {}
+    const restoredDraft = loadLocalDraft();
+    const fallbackPreset = presets.find(p => p.is_default && p.market === market) || presets.find(p => p.is_default);
+    await hydrateInitialScreenerView({
+      explicitSector: '',
+      draft: restoredDraft,
+      defaultPreset: fallbackPreset,
+      urlOverrides: null,
+      setActivePresetId: id => { state.activePresetId = id; },
+      renderPresetSelect,
+      setPresetStatus: msg => { $('preset-status').textContent = msg; },
+      applyConfig,
+      renderFallback: () => {
+        state.sectorId = '';
+        state.mode = 'all';
+        state.kind = '';
+        state.sortBy = 'strong_pr';
+        state.filters = [];
+        state.rsCompare = null;
+        renderHierarchy();
+        updateList({ skipDraftSave: true });
+      },
+    });
   });
   if (explicitSymbol && isValidInstrument(explicitSymbol) && state.upper !== explicitSymbol) {
     selectSymbol(explicitSymbol, 'upper');

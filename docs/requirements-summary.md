@@ -33,11 +33,11 @@
 - **預設純網站模式（`delivery_mode: "web_only"`）**：每日盤後增量同步、原子切換 `daily-web-bundle.sqlite3` 並產出 `.xlsx` 即完成；Telegram／Gmail／LINE／Notion 推播退居可選通道，單一失敗不阻擋網站與其他通道。
 - **雲端免 Mac 部署與本機每日同步**：單一容器（`Dockerfile` 鎖定 `uv.lock` + `Caddy` 啟用 `encode zstd gzip` 與 `/static/*` `Cache-Control: no-cache` + PID 1 `SIGTERM/SIGINT` 優雅停機 + 台北時間 `09:30`／`15:30`／`17:30` 排程，全年涵蓋美股冬／夏令 `20:15 America/New_York` EOD 門檻）運行於 Railway（Singapore + `/data` Volume）或亞洲 VPS，作為單一外部行情抓取來源以避免免費 API 金鑰併發衝突；支援輕量版本輪詢 `/screener/version/` 與 HTML 殼層快查、非阻斷延後、美股拆股按追蹤母體過濾、美股跨日個股明細按需刷新（`metadata-overrides.json`）、台股連續 `fugle_404` 下市股減量與品質落後警示、建置前後自動清理過期暫存 `outputs/runs/*/daily-web-bundle.sqlite3` 與失敗殘留檔（即便 `held_*` 未發布亦不累積暫存 SQLite，同時保護舊 `.xlsx` 與 `daily-sources/` 直至 `published_local` 才清理過期來源並預設留 2 份）、來源未變時跳過無謂重建（已發布回 `unchanged_retained`、未發布 `held_*` 亦依指紋短路免重複建置）、開機偵測版本或已就緒 `current-sources.json` 日期超前時自動背景離線 `startup_rebuild`、以及歷史回退發布防線（`held_history_regression` ＋安全 `regression_summary`，對真實成交／收盤序列與基準指數維持零容忍，排除非基準標的 `source_volume=True` 且 `volume=0` 之預掛棒被上游撤除的假性回退，並區分現役缺 K 與台／美股有界自然下市）。本機 Mac 透過 `launchd` 定時執行 `railway_sync`（台北時間 `10:00`／`16:00`／`18:00`／`20:30`，以短效可撤銷並驗證 GraphQL 刪除結果之 SSH 金鑰增量同步原始快取、離線重建成功後才標記已同步並清理舊快取），確保本機與 Railway 資料每日更新且完全同步，絕不覆蓋會員資料庫或憑證。
 
-## 6. 已草擬待審閱實作與後續方向
+## 6. AI Agent 純唯讀 MCP 擴充與後續方向
 
-- **雲端純唯讀 MCP Server 與無狀態看盤深連結（已確認採用方案甲、規格待本人最終審閱後實作，尚未寫入程式碼）**：詳見 [027 規格](../specs/027-readonly-mcp-server/spec.md)——於正式機提供預設關閉、Bearer 金鑰保護之 100% 純唯讀 `POST /mcp/` 端點（8 個唯讀工具、0 寫入工具、`?mode=ro` 物理隔離與 `web/db.sqlite3` 完全分離）及 `/screener/` 無狀態深連結參數（`symbols`、`label`、通用 `filters` 與 `rs_compare`，不覆蓋既有草稿），動態題材表由雲端 Hermes 端自行維護並以代碼陣列傳入篩選。
-- 自然語言條件沙盒早期語意使用例（[natural-language-examples.md](natural-language-examples.md)）。
-- 第二版 YouTube KOL 逐字稿重點整理（由雲端 Hermes 端結合公開 RSS／搜尋擷取後呼叫唯讀 MCP 查核）。
+- **雲端純唯讀 MCP Server 與無狀態看盤深連結（[027 規格](../specs/027-readonly-mcp-server/spec.md)、[串接指南](integrations/hermes-mcp-setup.md)）**：於正式機提供預設關閉（未設 `STOCK_REPORT_MCP_TOKEN` 回 `404`）、常數時間 Bearer 金鑰保護與滑動視窗限流之 100% 純唯讀 `POST /mcp` 與 `/mcp/` 端點（8 個唯讀工具、0 寫入工具、`?mode=ro` 物理隔離與 `web/db.sqlite3` 完全分離；另支援 `python -m daily_stock_report.mcp_server --demo` 離線合成資料模式）及 `/screener/` 無狀態深連結（`symbols`、`label`、通用 `filters`、`rs_*` 與頂部預設隱藏之一鍵返回提示條，不覆蓋既有草稿），動態題材表由雲端 Hermes 端維護並以代碼陣列傳入篩選。
+- 自然語言條件沙盒早期 Swing Low 語意使用例（[natural-language-examples.md](natural-language-examples.md)）。
+- 第二版 YouTube／Podcast KOL 逐字稿自動化管線（目前由雲端 Hermes 端結合公開 RSS／搜尋擷取並呼叫唯讀 MCP 查核）。
 
 ## 7. 開發協作規範
 

@@ -131,6 +131,9 @@ body:has(.market-workspace) footer{background:#0b141e;color:#7d95a8;border-top:1
 .rs-compare-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
 .mini-badge.rs-gain-pos{color:#86dcaf;background:#204538}
 .mini-badge.rs-gain-neg{color:#edb58d;background:#4a342b}
+.external-filter-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;margin:0 0 10px;border:1px solid #356c5b;border-radius:7px;background:#16332c;color:#c7f2e0;font-size:12px}
+.external-filter-banner[hidden]{display:none}
+.external-filter-banner button{flex-shrink:0}
 .mobile-quick-nav{display:none}
 @media(max-width:800px){
   .mobile-quick-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px 8px calc(8px + env(safe-area-inset-bottom));background:#0f1d2a;border-top:1px solid #2e485d;border-radius:12px 12px 0 0;box-shadow:0 -6px 20px rgba(0,0,0,.45)}

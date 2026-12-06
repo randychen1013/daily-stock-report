@@ -142,7 +142,14 @@
   1. **直接由目前對話（Antigravity · Gemini 4 Carbon High）實作的優勢**：已完成全專案 15+ 個核心檔案（含後端快照、安全中介層、前端 `.mjs` 與 CI 腳本）完整上下文熱機，且橫跨「Python JSON-RPC ＋ Django 認證限流 ＋ 前端 DOM/狀態機 UX ＋ 中文 `SKILL.md`」的全端一致性極高，免去換手重讀檔案的時間與額度成本。
   2. **Codex 的強項定位**：極度適合做「獨立第三方無情挑刺審查（Adversarial Code Review & Edge-case Audit）」。
   3. **首選建議（「我主寫實作 ＋ Codex 獨立驗收審查」）**：若目前這邊額度允許，由我趁熱先把剛才 3 項 UX 放寬同步進 `027` 規格並一氣呵成完成 TDD 實作與全套本地測試；寫完後使用者可再切開 Codex 對提交紀錄做唯讀嚴格審查，達到最高品質雙保險（若想省這邊額度改由 Codex 主寫，亦可先由我補齊規格最後 3 點微調並寫妥交接單再換手）。
-- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`。
+- **驗證與 Git**：維持零應用程式碼修改，僅更新 `docs/conversation-log.md`，執行 `git diff --check -- docs/conversation-log.md` 通過後提交於本機 `main`（`b952f0e`）。
+- **使用者授權開工（`00:13+08:00`）**：「很棒，開始寫吧。我要睡覺了，我睡醒前一切都會完成嗎？」
+- **完整 TDD 實作與全套回歸驗證結果（`00:14–00:33+08:00` 一氣呵成完成）**：
+  1. **同步 3 項 UX 微調至 `027` 規格**：`get_stock_candles` 單次上限 `200` 檔、全市場 RS 比較 16 組記憶體 LRU 快取＋`30` 次/分限流、以及看盤頁頂部預設 `hidden` 的 `#external-filter-banner` 一鍵返回提示條。
+  2. **後端純唯讀 MCP 核心與 HTTP 端點**：新增 [mcp_server.py](../src/daily_stock_report/mcp_server.py)（零新套件、8 個純唯讀工具、`?mode=ro` 唯讀鎖死、三值 `None` 保留、`--demo` 合成快照 CLI）與 [mcp_views.py](../src/daily_stock_report/webapp/mcp_views.py)／[urls.py](../src/daily_stock_report/webapp/urls.py)（`/mcp` 與 `/mcp/` 雙路由、未設 `STOCK_REPORT_MCP_TOKEN` 回 `404`、常數時間 Bearer 驗證拒絕 Cookie-only 防 CSRF、非 POST `405`、Notification `202`、滑動視窗限流 `429`）。
+  3. **前端無狀態深連結與快取版號防白屏**：擴充 `chart-model.mjs`（`parseScreenerUrlOverrides` 與 `symbols` 白名單交集）、`screener.mjs`（單次套用保護既有 `localStorage` 草稿＋返回按鈕還原原草稿）、`screener.html` 與 `app.css`（`.external-filter-banner[hidden]{display:none}`），並將全部 `.mjs` 內部匯入版號統一升為 `?v=20261207`。
+  4. **配套文件**：新增 [hermes-mcp-setup.md](integrations/hermes-mcp-setup.md) 與 [SKILL.md](integrations/hermes-skill-daily-stock/SKILL.md)，更新 `requirements-summary.md` 與 `027/tasks.md`。
+  5. **驗證證據**：`pytest` **`1143 passed in 14.49s`**、`check_frontend.sh` **`32 passed`**、Django `check`（`0 issues`）與 `makemigrations --check --dry-run`（`No changes detected`）、本機真實快照唯讀冒煙測試通過、`git diff --check` 0 錯誤；依規範停留在本地 `main` 不自動推送 `origin`，待使用者醒來審閱確認。
 
 ---
 

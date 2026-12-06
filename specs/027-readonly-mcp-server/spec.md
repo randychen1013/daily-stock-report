@@ -1,7 +1,7 @@
 # 雲端純唯讀 MCP Server 與無狀態看盤深連結規格（方案甲）
 
-- **日期**：2026-12-06（Asia/Taipei）
-- **狀態**：規格草擬完成，待使用者審閱確認後進入實作（**目前尚未修改任何應用程式碼**）
+- **日期**：2026-12-07（Asia/Taipei）
+- **狀態**：已實作並通過本機全套回歸驗證（待使用者醒來確認後再決定是否推送部署 Railway）
 - **前置基線**：依賴 [025 規格](../025-full-market-verification/spec.md) 與 [026 規格](../026-daily-screener-website/spec.md) 已上線之每日 SQLite 快照（`daily-web-bundle.sqlite3`）、排程狀態檔（`daily-update-status.json`）與響應式看盤網站（`/screener/`）。
 
 ---
@@ -27,7 +27,7 @@
    - 啟用時僅接受 HTTP Header `Authorization: Bearer <token>`，以 `hmac.compare_digest` 執行常數時間比對；缺漏或錯誤一律回傳 `401 Unauthorized`（附 `WWW-Authenticate: Bearer`），**嚴禁退回使用瀏覽器 Session Cookie 驗證**（徹底消除 `@csrf_exempt` 下之跨站請求偽造風險）。
    - 非 `POST` 方法（如 `GET`、`PUT`、`DELETE`）依 MCP Stateless Streamable HTTP 規範一律回傳 `405 Method Not Allowed`（附 `Allow: POST`）。
    - 請求大小嚴格限制 `<= 65,536` bytes，強制檢查 `application/json` UTF-8 編碼、禁止重複 JSON key 與 `NaN`/`Infinity` 常數。
-   - **防拖慢看盤之速率限制（Rate Limiting）**：因正式機 Gunicorn 採精簡 `2 workers × 4 threads` 與看盤網站共用資源，`/mcp/` 內建滑動視窗限流（一般查詢每分鐘上限 `60` 次、全市場 `compare_relative_strength` 每分鐘上限 `10` 次），超額立即回傳 `429 Too Many Requests`（附 `Retry-After`），防止外部 Agent 迴圈失控搶佔看盤 CPU／記憶體。
+   - **防拖慢看盤之速率限制（Rate Limiting）與快取**：因正式機 Gunicorn 採精簡 `2 workers × 4 threads` 與看盤網站共用資源，全市場 `compare_relative_strength` 內建有界記憶體 LRU 快取（上限 16 組，相同快照與參數 0ms 回應），且 `/mcp/` 內建滑動視窗限流（一般查詢每分鐘上限 `60` 次、未命中快取之全市場 RS 比較每分鐘上限 `30` 次），超額立即回傳 `429 Too Many Requests`（附 `Retry-After`），兼顧多步平行分析流暢度與看盤服務保護。
 2. **三層物理唯讀防禦（Defense in Depth）**：
    - **介面層**：僅暴露 8 個固定商業語意之唯讀查詢工具，不提供任何檔案寫入、資料表變更、Raw SQL 查詢、Shell 執行或觸發外部行情 API（Fugle／Massive）抓價之工具。
    - **引擎層**：所有對 `daily-web-bundle.sqlite3` 的存取一律複用 `_connect_readonly`（拒絕 Symlink 並強制以 `file:...?mode=ro` URI 唯讀開啟）。
@@ -52,7 +52,7 @@
 | 5 | `get_stock_detail` | `market`、`symbols`（上限 30 檔） | 回傳指定個股完整確定性指標（收盤價、多週期報酬、混排 PR 與純個股 PR、50/150/200 MA 數值／乖離／斜率、Minervini 各子項、RSI、MACD、ATR%、量比、成交值、市值、三層族群路徑）與單股看盤深連結。 |
 | 6 | `screen_stocks` | `market`、`kind`、`mode`、`sector_id`、`symbols`（選填代碼白名單，上限 300 檔，供傳入動態題材成分股）、`exclude_symbols`、`filters`（通用 `[{key, op, value}]` 陣列，上限 80 條）、`sort_by`、`label`（選填顯示名稱，如 `低軌衛星`）、`limit`（1–100） | 以與網站前端完全一致的確定性規則過濾並排序，回傳命中總數、前 `limit` 檔指標摘要，以及**可直接點開看盤的無狀態 `/screener/` Deep Link URL**（環境變數 `STOCK_REPORT_PUBLIC_BASE_URL` 設定網域，未設時預設 `http://127.0.0.1:8000`）。 |
 | 7 | `compare_relative_strength` | `market`、`benchmark`（預設 `IX0001`/`QQQ`，可填任意同市場代碼如 `2330`/`NVDA`）、`first_date`、`second_date`、`lookback_days`（預設 60）、`min_gain_pct`、`require_non_decline`、`symbols`、`sector_id`、`filters`、`limit` | 若未提供起訖日期，回傳基準近 `lookback_days` 內之近期波段高低點交易日供確認；若已提供有效交易日且指定 `symbols`（上限 300 檔），**僅讀取該批代碼之日 K 計算 RS 增幅**（避免無謂掃描全市場 1.2 萬檔消耗 CPU），未指定 `symbols` 時複用 `load_bundle_rs_comparison`，附帶 `/screener/` RS 比較深連結。 |
-| 8 | `get_stock_candles` | `market`、`symbols`（**上限 50 檔**）、`bars`（10–120，預設 60） | 批次唯讀取出候選股最近 `bars` 根交易日之原始 OHLCV 與還原收盤價序列（單次嚴格限 50 檔以內確保 `< 20ms` 低記憶體回應），供 Hermes 於「初篩漏斗後」在自身 Python 沙盒精算未預先內建的新指標（如**波動率收縮 VCP**、布林通道壓縮、特殊 K 線型態），免修改正式站程式碼即可研發新策略。 |
+| 8 | `get_stock_candles` | `market`、`symbols`（**上限 200 檔**）、`bars`（10–120，預設 60） | 批次唯讀取出候選股最近 `bars` 根交易日之原始 OHLCV 與還原收盤價序列（單次支援最高 200 檔，涵蓋多頭行情下完整初篩強勢股池且維持毫秒級低記憶體回應），供 Hermes 於「初篩漏斗後」在自身 Python 沙盒精算未預先內建的新指標（如**波動率收縮 VCP**、布林通道壓縮、特殊 K 線型態），免修改正式站程式碼即可研發新策略。 |
 
 ---
 
@@ -70,7 +70,7 @@
 2. **不污染既有草稿鐵律（`skipDraftSave`）**：
    - 當網址包含任何上述新增外部篩選參數時，該次頁面載入**僅作單次無狀態檢視**，優先於瀏覽器 `localStorage` 草稿與帳號預設 `ScreenerPreset` 套用，且**絕不自動覆寫使用者原本儲存的 `localStorage` 草稿或後端 `ScreenerPreset`**。
    - 當網址未帶任何新增外部篩選參數時，100% 走既有初始化流程，行為分毫不變。
-   - **最小前端改動與 ES Module 快取一致性防線**：**不修改 `screener.html` 版面結構**（直接複用既有 `#preset-status` 狀態列與 `#clear-filters` 清除機制），將網址參數轉為既有 `applyConfig()` 標準設定物件套用；凡更新 `chart-model.mjs` 匯出介面時，**必須同步升版所有內部 `.mjs` 之 `?v=` 查詢字串（`screener.mjs`、`chart-renderer.mjs`、`chart.mjs`、`watchlists.mjs`）**，杜絕瀏覽器讀取舊快取子模組引發 `SyntaxError` 白屏。
+   - **醒目手機提示列與 ES Module 快取一致性防線**：於左側股票清單上方新增一條**預設 `hidden` 隱藏**之輕量提示列（`#external-filter-banner`，顯示如 `外部清單：低軌衛星` 與「✕ 返回全部」一鍵清除按鈕；無外部參數時完全隱藏不影響既有版面），並將網址條件轉為既有 `applyConfig()` 標準設定物件套用；凡更新 `chart-model.mjs` 匯出介面時，**必須同步升版所有內部 `.mjs` 之 `?v=` 查詢字串（`screener.mjs`、`chart-renderer.mjs`、`chart.mjs`、`watchlists.mjs`）**，杜絕瀏覽器讀取舊快取子模組引發 `SyntaxError` 白屏。
    - 若使用者點擊連結時剛好超過 1 小時登入時效，經 `/login/?next=...` 重新登入後，既有 `next` 隱藏欄位會將完整深連結參數原封不動導回看盤頁。
 
 ---
@@ -99,7 +99,7 @@
 3. **情境 3 — 複合選股、動態題材代碼過濾與三值邏輯保留**
    - **Given** 合成或測試快照中含多頭強勢股與歷史未滿 200 日之新股；**When** 呼叫 `screen_stocks`（含 `symbols` 白名單、`filters` 陣列與 `label="低軌衛星"`）及 `get_stock_detail`；**Then** 篩選結果與前端 `filterScreenerStocks` 完全一致，新股之 `sma200` 與 `price_above_sma200` 嚴格回傳 `null`（不為 `0` 或 `false`），且回傳正確編碼的 `/screener/` Deep Link。
 4. **情境 4 — 任意基準相對強弱、批次日 K 邊界與速率限制保護**
-   - **Given** 快照含基準與多檔個股日 K；**When** 呼叫 `compare_relative_strength`（含指定 `symbols` 快速路徑與全市場路徑）與 `get_stock_candles`；**Then** 計算結果精確一致，當 `symbols` 超過 50 檔或 `bars` 超出 `10–120` 範圍時回傳明確參數錯誤，且當請求頻率超過上限時回傳 `429` 不拖垮看盤服務。
+   - **Given** 快照含基準與多檔個股日 K；**When** 呼叫 `compare_relative_strength`（含指定 `symbols` 快速路徑、全市場路徑與快取命中）與 `get_stock_candles`；**Then** 計算結果精確一致，當 `symbols` 超過 200 檔或 `bars` 超出 `10–120` 範圍時回傳明確參數錯誤，且當請求頻率超過上限時回傳 `429` 不拖垮看盤服務。
 5. **情境 5 — 管線異常根因診斷（RCA）與機密不外洩**
    - **Given** `daily-update-status.json` 處於 `held_history_regression`（如模擬 `IVEA` 缺棒摘要）；**When** 呼叫 `get_pipeline_status`；**Then** 完整回傳線上保留快照 ID、異常狀態碼與 `regression_summary`，且不含任何伺服器路徑或憑證欄位。
 6. **情境 6 — 前端 `/screener/` 無狀態深連結與原草稿保護**

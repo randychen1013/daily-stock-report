@@ -178,10 +178,17 @@ export function matchesScreenerCondition(row, { key, op, value }) {
   return false;
 }
 
-export function filterScreenerStocks(stocks, { kind = '', mode = 'strong', sectorId = '', query = '', filters = [] } = {}) {
+export function filterScreenerStocks(
+  stocks,
+  { kind = '', mode = 'strong', sectorId = '', query = '', filters = [], symbols = null } = {},
+) {
   if (!Array.isArray(stocks)) return [];
   const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  const symSet = symbols instanceof Set
+    ? symbols
+    : (Array.isArray(symbols) ? new Set(symbols.map(s => String(s || '').trim().toUpperCase()).filter(Boolean)) : null);
   return stocks.filter(row => {
+    if (symSet && !symSet.has(String(row.symbol || '').toUpperCase())) return false;
     if (kind === 'stock') {
       if (row.kind && !['common_stock', 'adr', 'reit', 'stock'].includes(row.kind)) return false;
     } else if (kind === 'etf') {
@@ -379,6 +386,96 @@ export function adaptConfigForMarket(
     lower_symbol: keepLower ? cfg.lower_symbol : (defaultBenchmark || cfg.lower_symbol),
     filters,
     rs_compare: rsCompare,
+  };
+}
+
+const STATELESS_URL_KEYS = [
+  'symbols',
+  'label',
+  'kind',
+  'mode',
+  'sort',
+  'min_pr',
+  'filters',
+  'rs_bench',
+  'rs_first',
+  'rs_second',
+  'rs_min_gain',
+  'rs_non_decline',
+];
+
+export function parseScreenerUrlOverrides(searchStr = '') {
+  if (typeof searchStr !== 'string' || !searchStr) return null;
+  const params = new URLSearchParams(searchStr);
+  if (!STATELESS_URL_KEYS.some(key => params.has(key))) return null;
+
+  let symbols = null;
+  if (params.has('symbols')) {
+    const seen = new Set();
+    const parsed = [];
+    for (const part of (params.get('symbols') || '').split(',')) {
+      const sym = part.trim().toUpperCase();
+      if (!sym || sym.includes('..') || !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(sym) || seen.has(sym)) continue;
+      seen.add(sym);
+      parsed.push(sym);
+      if (parsed.length >= 300) break;
+    }
+    if (parsed.length) symbols = parsed;
+  }
+
+  const rawLabel = params.get('label') || '';
+  const label = Array.from(rawLabel.trim())
+    .filter(ch => {
+      const code = ch.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join('')
+    .slice(0, 40);
+
+  let rawFilters = [];
+  const filtersParam = params.get('filters');
+  if (filtersParam) {
+    try {
+      const decoded = JSON.parse(filtersParam);
+      if (Array.isArray(decoded)) rawFilters = decoded;
+    } catch {}
+  }
+
+  const minPrParam = params.get('min_pr');
+  if (minPrParam !== null && minPrParam.trim() !== '') {
+    const minPrNum = Number(minPrParam);
+    if (Number.isFinite(minPrNum)) {
+      const hasPr = rawFilters.some(f => f && f.key === 'eff_pr' && (f.op === 'gte' || f.op === 'gt'));
+      if (!hasPr) rawFilters = [...rawFilters, { key: 'eff_pr', op: 'gte', value: minPrNum }];
+    }
+  }
+
+  let rawRs = null;
+  if (params.get('rs_bench') && params.get('rs_first') && params.get('rs_second')) {
+    rawRs = {
+      benchmark: params.get('rs_bench'),
+      first: params.get('rs_first'),
+      second: params.get('rs_second'),
+      min_gain_pct: params.get('rs_min_gain'),
+      require_non_decline: params.get('rs_non_decline') === '1' || params.get('rs_non_decline') === 'true',
+    };
+  }
+
+  const config = sanitizeScreenerDraft({
+    kind: params.get('kind') || '',
+    mode: params.get('mode') || 'all',
+    sector_id: params.get('sector') || '',
+    sort_by: params.get('sort') || 'strong_pr',
+    filters: rawFilters,
+    rs_compare: rawRs,
+  });
+  if (!config) return null;
+
+  return {
+    hasExternalOverrides: true,
+    symbols,
+    label,
+    config,
   };
 }
 

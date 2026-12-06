@@ -18,6 +18,7 @@ import {
   makeViewport,
   pan,
   parseCsvDownloadFilename,
+  parseScreenerUrlOverrides,
   sanitizeScreenerDraft,
   sortScreenerStocks,
   tradingViewUrl,
@@ -804,12 +805,16 @@ test('all sibling ES module imports carry cache-bust query version and resolve c
   assert.ok(mjsFiles.includes('screener.mjs'));
 
   const relativeImportRe = /from\s+['"](\.\/[^'"]+\.mjs(?:\?[^'"]*)?)['"]/g;
+  const versions = new Set();
   for (const name of mjsFiles) {
     const src = readFileSync(new URL(name, staticDir), 'utf8');
     for (const match of src.matchAll(relativeImportRe)) {
-      assert.match(match[1], /\?v=[a-zA-Z0-9_-]+$/, `${name} has unversioned sibling import: ${match[1]}`);
+      const m = match[1].match(/\?v=([a-zA-Z0-9_-]+)$/);
+      assert.ok(m, `${name} has unversioned sibling import: ${match[1]}`);
+      versions.add(m[1]);
     }
   }
+  assert.equal(versions.size, 1, `Expected all sibling .mjs imports to share one cache-bust version, got: ${[...versions].join(', ')}`);
 
   const screenerMod = await import('../src/daily_stock_report/webapp/static/webapp/screener.mjs?v=test');
   const watchlistsMod = await import('../src/daily_stock_report/webapp/static/webapp/watchlists.mjs?v=test');
@@ -908,4 +913,73 @@ test('downloadWatchlistCsv triggers attachment download and surfaces auth/error 
       ),
     /無權限匯出此清單/,
   );
+});
+
+test('parseScreenerUrlOverrides, symbols filtering, and hydration priority preserve saved drafts', async () => {
+  const fs = await import('node:fs');
+  const { resolveScreenerHydrationPlan } = await import('../src/daily_stock_report/webapp/static/webapp/screener.mjs?v=test2');
+
+  // Plain URLs without stateless deep-link params return null so existing draft/preset flow is 100% untouched.
+  assert.equal(parseScreenerUrlOverrides(''), null);
+  assert.equal(parseScreenerUrlOverrides('?market=TW'), null);
+  assert.equal(parseScreenerUrlOverrides('?market=TW&sector=tw_pcb_ccl&symbol=2313'), null);
+
+  // Complex Hermes deep link with symbols, label, mode, min_pr, JSON filters, and RS comparison:
+  const filtersJson = encodeURIComponent(JSON.stringify([{ key: 'distance_sma50', op: 'lte', value: 12 }]));
+  const parsed = parseScreenerUrlOverrides(
+    `?market=TW&symbols=3491,2313,6285,3491,../bad&label=%E4%BD%8E%E8%BB%8C%E8%A1%9B%E6%98%9F%0A&mode=aligned&min_pr=85&sort=pr_desc&filters=${filtersJson}&rs_bench=2330&rs_first=2026-10-01&rs_second=2026-11-28&rs_min_gain=5&rs_non_decline=1`,
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.hasExternalOverrides, true);
+  assert.deepEqual(parsed.symbols, ['3491', '2313', '6285']);
+  assert.equal(parsed.label, '低軌衛星');
+  assert.equal(parsed.config.mode, 'aligned');
+  assert.equal(parsed.config.sort_by, 'pr_desc');
+  assert.deepEqual(parsed.config.filters, [
+    { key: 'distance_sma50', op: 'lte', value: 12 },
+    { key: 'eff_pr', op: 'gte', value: 85 },
+  ]);
+  assert.deepEqual(parsed.config.rs_compare, {
+    benchmark: '2330',
+    first: '2026-10-01',
+    second: '2026-11-28',
+    min_gain_pct: 5,
+    require_non_decline: true,
+  });
+
+  // filterScreenerStocks intersects symbols whitelist with existing screener conditions cleanly
+  const sampleStocks = [
+    { symbol: '3491', aligned: true, eff_pr: 92, indicators: { distance_sma50: 6 } },
+    { symbol: '2313', aligned: true, eff_pr: 80, indicators: { distance_sma50: 4 } },
+    { symbol: '2330', aligned: true, eff_pr: 95, indicators: { distance_sma50: 3 } },
+  ];
+  const matched = filterScreenerStocks(sampleStocks, {
+    mode: parsed.config.mode,
+    filters: parsed.config.filters,
+    symbols: parsed.symbols,
+  });
+  assert.deepEqual(matched.map(r => r.symbol), ['3491']);
+
+  // Hydration plan prioritizes urlOverrides over local draft while inheriting user's chart scale/bars preferences
+  const savedDraft = {
+    presetId: 'preset-1',
+    config: sanitizeScreenerDraft({ mode: 'minervini', scale_mode: 'log', bars: 252 }),
+  };
+  const plan = resolveScreenerHydrationPlan({
+    explicitSector: '',
+    draft: savedDraft,
+    defaultPreset: null,
+    urlOverrides: parsed,
+  });
+  assert.equal(plan.source, 'url_overrides');
+  assert.equal(plan.presetId, '');
+  assert.equal(plan.config.mode, 'aligned');
+  assert.equal(plan.config.scale_mode, 'log');
+  assert.equal(plan.config.bars, 252);
+
+  // Template & CSS contain default-hidden #external-filter-banner with explicit [hidden]{display:none}
+  const html = fs.readFileSync(new URL('../src/daily_stock_report/webapp/templates/webapp/screener.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/daily_stock_report/webapp/static/webapp/app.css', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="external-filter-banner"') && html.includes('hidden'));
+  assert.ok(css.includes('.external-filter-banner[hidden]{display:none}'));
 });

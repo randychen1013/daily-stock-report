@@ -1,17 +1,20 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
-- **Updated at** `2026-12-07T00:02+08:00`
+- **Updated at** `2026-12-07T00:33+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（前次規格提交 `52c029e`，正式站已部署功能基準仍為 `ca6bc47`；本輪提交 `027` 紅隊風險審查強化版規格與交接更新，**零應用程式碼異動**）。
-- **Completed scope** 依使用者要求對 `027` 規格、計畫與任務執行全面紅隊風險審查（核對 `Dockerfile`、`checks.yml`、`check.sh`、`smoke_web.py`、`chart_source.py`、`cloud_entrypoint.py` 與全部 `.mjs` 匯入鏈），抓出並修補 **6 項真實生產風險**至 [027 規格](../specs/027-readonly-mcp-server/spec.md)、[plan.md](../specs/027-readonly-mcp-server/plan.md) 與 [tasks.md](../specs/027-readonly-mcp-server/tasks.md)：
-  1. **零鎖檔異動**：取消修改 `pyproject.toml`，改用 `python -m daily_stock_report.mcp_server --demo`，消除 `uv sync --locked/--frozen` 建置失敗風險。
-  2. **防看盤頁白屏**：強制同步升版全部 `.mjs` 內部 `chart-model.mjs?v=...` 查詢字串並納入測試。
-  3. **保護 Gunicorn 看盤效能**：`get_stock_candles` 收斂至 `<= 50` 檔、`compare_relative_strength` 帶 `symbols` 時只查指定代碼日 K，並於 `/mcp/` 內建滑動視窗限流（`429`）。
-  4. **防 `demo` 模式 `500`**：強制經 `bundle_mode_enabled()` 檢查，避免 `STOCK_REPORT_OUTPUT_DIR = None` 引發例外。
-  5. **最小前端爆炸半徑**：不改 `screener.html`，複用既有 `applyConfig()` 與 `#preset-status`，無新增網址參數時執行路徑 100% 不變；雲端連線明訂走公開 HTTPS 網址。詳見 [conversation-log.md](conversation-log.md)。
-- **Untracked `data/local/` state** 完全未讀取或異動本機快取、SQLite、報表與會員資料；保留根目錄未追蹤檔 `mcp_feature_task.md` 原狀；零外部行情 API 請求。
-- **Verification** 本輪純規格文件強化，執行 `git diff --check` 通過並檢閱全部差異；未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
-- **Next / Constraints** **等待使用者確認強化後之 `027` 規格並明確授權開工**後，再依 `tasks.md` `T002–T006` 進行 TDD 實作與全套回歸測試（未獲授權前絕不動程式碼、絕不推送 `origin`）。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
+- **Branch / Commit** `main`（實作前基準 `b952f0e`，正式站已部署功能基準仍為 `ca6bc47`；本輪於本機 `main` 完成 `027` 雲端純唯讀 MCP Server 與無狀態看盤深連結完整實作與測試提交，**依規範尚未推送 `origin`**）。
+- **Completed scope** 依使用者授權完成 [027 規格](../specs/027-readonly-mcp-server/spec.md)（方案甲：100% 純唯讀、零鎖檔與零 Migration 異動）全部 TDD 實作與文件交付：
+  1. **零依賴純唯讀 MCP 核心**（[mcp_server.py](../src/daily_stock_report/mcp_server.py)）：實作 JSON-RPC 2.0 協議分派與 8 個純唯讀工具（`get_pipeline_status` 含脫敏 `regression_summary` 與基準轉折點、`describe_screener_schema`、`get_top_sectors`、`resolve_stocks`、`get_stock_detail`、`screen_stocks`、`compare_relative_strength` 含 `symbols` 快速路徑＋16 組 LRU 快取、`get_stock_candles` 單次 200 檔 × 120 根），嚴格維持 `file:...?mode=ro` 與三值 `None` 語意，並支援 `python -m daily_stock_report.mcp_server --demo` 離線合成資料模式（`pyproject.toml`/`uv.lock`/`Dockerfile` 0 修改）。
+  2. **Django 無狀態 Streamable HTTP 端點**（[mcp_views.py](../src/daily_stock_report/webapp/mcp_views.py)、[urls.py](../src/daily_stock_report/webapp/urls.py)）：掛載 `re_path(r"^mcp/?$")`，未設 `STOCK_REPORT_MCP_TOKEN`（`>= 32` 字元）回 `404`、`hmac.compare_digest` 常數時間 Bearer 驗證（拒絕純 Cookie 防 CSRF）回 `401`、非 `POST` 回 `405`、Notification 回 `202`、滑動視窗限流（一般 60/分、未快取全市場 RS 30/分）回 `429`，並安全支援 `demo` 模式。
+  3. **看盤前端無狀態 Deep Link 與返回條**（[chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs)、[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)、[screener.html](../src/daily_stock_report/webapp/templates/webapp/screener.html)、[app.css](../src/daily_stock_report/webapp/static/webapp/app.css)）：支援 `symbols`、`label`、`mode`、`min_pr`、`sort`、`filters`、`rs_*` 單次套用且不覆蓋原 `localStorage` 草稿，新增預設 `hidden` 之 `#external-filter-banner` 一鍵返回條，並同步升版全部 `.mjs` 內部匯入為 `?v=20261207`（新增版本一致性斷言）。
+  4. **Hermes 串接指南與技能檔**：新增 [hermes-mcp-setup.md](integrations/hermes-mcp-setup.md) 與 [SKILL.md](integrations/hermes-skill-daily-stock/SKILL.md)，更新 [requirements-summary.md](requirements-summary.md) 與 [tasks.md](../specs/027-readonly-mcp-server/tasks.md)。
+- **Untracked `data/local/` state** 僅以 `?mode=ro` 唯讀冒煙查核本機既有快照 `daily-tw-2026-12-03-us-2026-12-02-05ea4a610858be4f334c`（TW `2026-12-03`），**未異動任何快取、SQLite、報表或會員 DB**；保留根目錄未追蹤檔 `mcp_feature_task.md` 原狀；零外部行情 API 請求。
+- **Verification** 最後編輯後執行：
+  - `PYTHONDONTWRITEBYTECODE=1 STOCK_REPORT_STATE_DIR=/tmp/stock-mcp-pytest-state .venv/bin/python -m pytest -p no:cacheprovider` → **`1143 passed in 14.49s`**（既有 1,133 項＋新增 [test_mcp_server.py](../tests/test_mcp_server.py) 10 項全綠）。
+  - `sh scripts/check_frontend.sh` → **`32 passed, 0 failed`**（含新增深連結與 `.mjs` 版號一致性測試）。
+  - `.venv/bin/stock-report-web check --settings=daily_stock_report.webapp.settings.test` → `0 issues`；`makemigrations --check --dry-run` → `No changes detected`；本機真實快照唯讀呼叫 4 工具 `< 1s` 通過；`git diff --check` → 0 錯誤。
+  - 沙盒內限制開啟 loopback TCP socket，故真實跨程序 `check_web_http.sh`、真實瀏覽器點擊與 Railway 線上部署待使用者醒來確認後執行。
+- **Next / Constraints** 使用者醒來後可先由 Codex 做唯讀 Code Review，確認滿意後再執行 `check_web_http.sh`、推送 `origin` 部署 Railway 並設定 `STOCK_REPORT_MCP_TOKEN`。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
 
 ---
 
