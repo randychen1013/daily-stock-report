@@ -1,5 +1,19 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-06T22:02+08:00`
+- **Last Agent** `Antigravity`
+- **Branch / Commit** `main`（基準 `b0260b9`，正式站已部署功能基準仍為 `ca6bc47`；本輪僅提交交接與對話紀錄更新）。
+- **Completed scope** 完成使用者提出之 **Hermes Agent × MCP Server 三大任務構想**（自然語言選股並進站查看、每日 KOL 股癌／游庭皓／郭哲榮題材蒐集與指標選股、自主維護動態股票族群對應表）與 **5 小時「現有專案零修改」MVP 架構評估**（嚴格遵守「先不動程式碼、先確認討論」）：
+  1. 盤點對照 Nous Research `hermes-agent` 核心能力（Cron、MCP、FTS5 Memory、Skills、Web/YouTube 工具）與現有專案程式碼（[web_bundle.py](../src/daily_stock_report/web_bundle.py)、[api_watchlist_views.py](../src/daily_stock_report/webapp/api_watchlist_views.py)、[api_screener_views.py](../src/daily_stock_report/webapp/api_screener_views.py)、[settings/base.py](../src/daily_stock_report/webapp/settings/base.py)、[sector_taxonomy.py](../src/daily_stock_report/market_data/sector_taxonomy.py)）。
+  2. 釐清關鍵盲點與零侵入解法：讀資料直接唯讀連接本機已同步 `daily-web-bundle.sqlite3`（免登入、禁將全市場 Raw Data 塞入 LLM Context）；回寫網站透過 MCP 內建 `requests.Session` 封裝 CSRF Session（避開 `django-axes` 5 次鎖定）寫入既有 `/api/v1/watchlists/`（附入選理由備註），達成現有專案 **0 行修改**即可開站看雙視窗 K 線；動態族群表採外掛 Overlay `hermes_themes.json` 與官方三層分類並存；五小時 MVP 先聚焦 YouTube 字幕＋網頁搜尋，避開 Podcast 音檔轉錄耗時坑。詳見 [conversation-log.md](conversation-log.md)。
+- **Untracked `data/local/` state** 完全未讀取或異動本機快取、SQLite、報表與會員資料；保留根目錄既有未追蹤檔 `mcp_feature_task.md` 原狀；零外部行情 API 請求。
+- **Verification** 唯讀檢閱專案模組與文件，最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過並檢閱差異。未執行應用程式測試、localhost HTTP、瀏覽器或線上部署驗證。
+- **Next / Constraints** 待使用者確認四項邊界（本機 Mac vs 雲端執行、Watchlist 回寫體驗、KOL 管道取捨、純自用 vs 面試 Demo 邊界）並授權後，再依規範建立規格／測試與獨立 Sidecar MCP 實作。既有維運待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
+
+---
+
+## Previous handoff · 2026-12-06T13:50+08:00
+
 - **Updated at** `2026-12-06T13:50+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，面試作品探索見 `1f0c563`，半導體 IT 問答見 `3d1c833`，IC 設計 Agent 評估見 `6281bb8`。另提交本次 Hermes／Telegram 選股方向問答。

@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-12-06T22:02+08:00｜Antigravity｜評估三大 Hermes × MCP 應用構想（自然語言選股、每日 KOL 題材選股、動態族群表維護）與五小時零侵入 MVP 方案
+
+- **使用者原文**（節錄重點）：計畫開發 MCP Server 封裝既有功能（RS／PR、50/150/200 MA、與指定標的相對強弱及高低點），搭配 Hermes Agent 執行三任務：(1) 自然語言選股並克服網站登入驗證以直接進站查看結果；(2) 每日蒐集股癌、游庭皓、郭哲榮等 KOL 提及族群與潛在標的，自主研究成分股並結合均線／RS／PR 篩選；(3) 自主建立與持續更新股票與產業族群對應表。要求深入評估：相較開源 Hermes Use Cases 是否過於薄弱、是否符合 Hermes 核心能力與設計初衷、是否超出合理能力範圍、技術可行性與潛在盲點，以及 **5 小時內、對現有專案最小甚至零改動之 MVP 方案**（先不動程式碼，先確認討論）。
+- **核心評估結論**：
+  1. **與開源 Hermes Use Cases 相比毫不薄弱，反而具備稀缺的「確定性量化驗證閉環」**：社群多數案例停留在單向資訊搬運（如 `YouTube/Podcast-to-Obsidian`、新聞早報 Digest、網頁爬價），缺乏精確回驗；本構想結合「非結構化題材感知（LLM） × 全市場還原價精確指標引擎（Python SQLite） × 雙視窗 K 線人類視覺複核（Web Watchlist）」，屬於高品質的 Neuro-Symbolic 落地場景。
+  2. **高度契合 Hermes 四大設計初衷**：常駐背景與內建 `Cron`＋通訊閘道（任務 2 每日排程推播）、原生 `MCP` 工具擴充（任務 1/2 確定性選股）、`~/.hermes/memories/` FTS5 記憶與 `~/.hermes/skills/` 程序化技能固化（任務 3 跨日題材演進與 KOL 口語別名記憶）、內建 `web_search`／`web_extract` 與 YouTube 字幕生態（題材查證）。
+  3. **能力邊界與必要護欄（全放任會失控，加護欄則穩健）**：
+     - 自然語言轉參數選股完全在甜點區，但**嚴禁透過 MCP 把 1.5 萬檔 Raw Data 塞進 LLM Context**，必須在 MCP Python 端篩完只回傳 Top N 與摘要。
+     - KOL 蒐集在「有字幕／文字源」前提下可行，但五小時內不應硬做 Podcast 純音檔 Whisper 轉錄或強反爬蟲突破。
+     - 動態族群表若直接無監管覆寫主系統會迅速產生幻覺關聯、過時標籤與同義詞分裂；必須做成獨立於官方三層分類（`sector_taxonomy.py` 340+ 類）之外的 **Overlay 動態題材表（`hermes_themes.json`）**，強制驗證代碼存在於有效母體並記錄來源 URL 與時間戳。
+  4. **結合現有程式碼盤點出的五大技術盲點與零改動突破口**：
+     - **讀資料免登入**：同機（Mac 已由 `railway_sync` 每日四次同步最新 `daily-web-bundle.sqlite3`）直接以 SQLite `?mode=ro` 唯讀呼叫 `web_bundle.py`，0 延遲且完全繞開 HTTP 登入。
+     - **「直接進網站看結果」免改前端**：現有 `/screener/` URL 僅吃 `market`／`symbol`／`sector`，不吃任意代碼串；但現有 `/api/v1/watchlists/`（每市場 20 清單 × 300 檔＋240 字 `note` 備註）與 `/api/v1/screener/presets/` 已完整支援！MCP 內部只需用 `requests.Session` 封裝環境變數帳密＋CSRF 登入並快取 Session（避開 `django-axes` 連續 5 次失敗鎖 15 分鐘），把篩選清單與入選理由寫入專屬 Watchlist，現有專案 **0 行程式碼修改**即可直接開站看雙視窗 K 線。
+     - **KOL 管道差異與同音錯字**：游庭皓 YT 每日直播字幕最穩；股癌主體為 Podcast 音檔且多口語代稱；郭哲榮 YT 自動字幕多同音錯字（如昇達科／雙鴻／奇鋐）。需在 MCP 提供股名／業務關鍵字模糊對齊工具。
+     - **相對強弱高低點需兩階段查錨點**：使用者口語無精確交易日，MCP 需先暴露 `find_swings` 查基準／個股近期高低點日期，再帶入既有 `load_bundle_rs_comparison`／`load_bundle_swing_comparison`。
+  5. **五小時「現有專案零修改」Sidecar MVP 切分**：獨立 `mcp_server/` 暴露 5 個工具（`screen_stocks`、`find_swings_and_rs_compare`、`resolve_and_inspect_stocks`、`manage_theme_mapping`、`publish_watchlist_to_web`）＋YouTube 字幕擷取＋1 份 Hermes `Skill` 與 `Cron`（0.5h 環境、1.5h 唯讀選股與題材表、1h Watchlist CSRF 同步、1h YT＋Skill/Cron、1h 端到端驗收）。
+- **待使用者拍板事項**：(1) Hermes＋MCP 跑在本機 Mac 並回寫正式站 Watchlist 或全雲端？(2) 以自動寫入網站 Watchlist（含備註理由）作為零改動進站看結果方案是否符合預期？(3) 五小時 MVP 先鎖定 YouTube 字幕＋網頁搜尋、Podcast 音檔轉錄留 V2 是否同意？(4) 純個人實戰自用或需兼顧面試公開 Demo 合成資料邊界？
+- **驗證與 Git**：嚴格遵守「先不動程式碼」，未修改任何應用程式碼、規格檔、未追蹤檔 `mcp_feature_task.md` 或 `data/local/`；僅更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`。
+
+---
+
 ## 2026-12-06T18:42+08:00｜Antigravity｜盤點專案 Markdown 分類（Skill vs 規格）與規格一致性健檢
 
 - **使用者原文**：「我的专案里面不是有一大堆 markdown 吗？那些算是 skill 吗？就是有文件还有 EGM 还有 spec kit，这些里面有一大堆 markdown，它们算是 skill 吗？我印象它们是我专案的规格，但这些规格有清理过了吗？就是有没有前后矛盾的状况？你千万不要改任何程式，我只是想要问问题而已。除了我们的对话记录以外，就是我们有个对话记录的 markdown 可以改，其他的都不要改。」
