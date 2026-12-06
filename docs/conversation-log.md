@@ -27,6 +27,14 @@
   3. **按需檢索**：當使用者提出特定任務（如改篩選、查部署、做自然語言選股）時，Agent 主動搜尋 `docs/` 與 `specs/` 讀相關主題文件；平時不會一次讀完 47 份。
   4. **Spec Kit Skill 驅動**：執行 `.agents/skills/speckit-*` 時，Skill 指令會明確要求讀取 `.specify/memory/constitution.md`、`.specify/templates/*.md` 與 `specs/` 下對應檔案。
   - 同時說明風險：若 Agent 按需檢索剛好讀到尚未同步清理的舊檔（例如 `constitution.md` 的舊權限描述或 `025` 舊進度）而未核對最新版 `requirements-summary.md`／`026 spec.md`，就可能產生誤判。本輪依舊嚴格僅更新並提交 `docs/conversation-log.md`。
+- **追問（`21:26+08:00`）**：「那你帮我评估目前有需要做清理吗？还是没有必要？先不要删任何档案，也不要动任何程式，除了对话记录以外。因为之前已经有清理过一次了。目前的档案有多到会造成严重的后果吗？需要现在立刻处理吗？还是建议现在就处理？」
+- **評估結論**：
+  1. **檔案數量不會造成嚴重後果**：11/19 已大幅瘦身過，目前核心規格很精簡（`requirements-summary.md` 49 行、`026 spec.md` 31 行），且 Agent 採按需檢索，不會一次載入全部 47 份 `.md`，不致拖垮上下文或開發效率。
+  2. **不需要立刻大清理或刪檔**：多數歷史檔（如 `specs/025` 的演算法／資料證據）保留作為考據反而有價值。
+  3. **分級建議**：
+     - **唯一值得順手修正（低成本、避免未來踩雷，但不緊急）**：`.specify/memory/constitution.md` 原則 I 關於「他人可查看篩選設定與清單」的舊條文（與現行 `owner` 嚴格私有相矛盾，因憲章位階高，未來若做權限／分享相關功能較易誤導）。
+     - **暫不需處理（以後碰到再順手補）**：`docs/egm/screener-filter-catalog.md` 中段舊語氣、`docs/integrations/daily-automation-mac.md` 通知措辭、`specs/026/tasks.md` 缺 11/30 任務勾選、`specs/025` 舊任務進度與根目錄未追蹤空檔 `mcp_feature_task.md`。
+  4. 若近期重心在面試作品或新功能，可完全維持現狀，等要動權限或啟動下一個大功能前再順手對齊即可。本輪依舊僅更新並提交 `docs/conversation-log.md`。
 
 ---
 
