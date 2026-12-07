@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-12-07T21:35+08:00｜Codex｜討論 Hermes 開發邊界與 Railway／VPS
+
+- **使用者問題**「接著要開發 hermes 的部分了 我們先討論怎麼做 建議另外開一個專案嗎 還是直接在這邊做？我是最終目標 要在雲端跑hermes railway 還是 vps哪個好」
+- **建議** 保留同一 Git repo 開發本專案的技能、設定範本與合成資料驗收。若 Hermes 日後成為服務多個系統的通用代理，再依不同維護人員、權限和發布週期拆 repo。雲端首版在同一 Railway workspace 建獨立 Hermes Project／worker，與股票站各有映像、服務憑證、Volume 和發布流程。已確認現行 HTTPS／Host 設定下用公開 HTTPS Bearer MCP，可避開更動股票站網路。若兩邊都接同一 Git repo，後續需確認 Railway Watch Paths，避免 Hermes-only push 帶動股票站重部署。
+- **用量比較** [Railway Hobby](https://docs.railway.com/pricing/plans) US$5 計入資源使用額。以平均 0.5 GB 記憶體、0.05 vCPU、1 GB Volume 假設試算，Hermes 新增約 US$6.15/月，流量與模型 API 另計，尚無實測。[DigitalOcean Basic](https://www.digitalocean.com/pricing/droplets) 2 GiB／1 vCPU 為 US$12/月示例，VPS 需自行做主機安全更新、備份及監控。若長時間跑本機轉錄／瀏覽器或量測後成本合適，移動 Hermes 的版本與持久化資料，維持原 MCP 契約。
+- **第一階段驗收提案** 使用官方固定版本、`/opt/data`、常駐且只允許使用者 Telegram ID 的單一 polling gateway。以小型衍生映像指定 `CMD ["gateway", "run"]`，保留官方映像的初始化與程序監督。[Railway Start Command](https://docs.railway.com/deployments/start-command)。
+  先以合成快照測試 Hermes，再查正式 MCP 八工具。一句自然語言輸出實際行情日、可核對的選股條件與網站看盤連結，手機經既有登入可複核。測試資料過期、零筆、憑證拒絕及重啟後狀態保存。憑證透過變數引用。後續再做自有題材及來源可追溯的定時研究。現有技能的 100–200 檔初篩建議有一段超出工具單次 100 的上限，首輪完善範本時應對齊。
+- **決策與驗證** 以上為待拍板建議，未改產品規格、程式、雲端或 `data/local/`。限定在現有契約核對和官方來源比較，精確平台額度未知。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`，應用程式、實際成本與正式 Hermes 串接未驗證。
+
+---
+
 ## 2026-12-07T20:48+08:00｜Codex｜接續 Antigravity 並驗收、修正及部署 027 看盤連結
 
 - **使用者指示**「今天 今天请 antigravity开发，应该是昨天。然后开发到一半额度没有了。请帮我接着做下去」

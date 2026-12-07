@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T21:35+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪起點 `13ad4a9`，Railway 股票站程式版本仍為 `34acd96`。
+- **Completed scope** 使用者先討論 Hermes 開發位置與雲端主機選擇。建議首版沿用現有 Git repo 的技能、工具契約與驗收資料，在同一 Railway workspace 建獨立 Project 與 Hermes 常駐服務，採官方固定版映像、獨立 `/opt/data`、Telegram 單一輪詢程序和指定使用者白名單。透過公開 HTTPS 加 Bearer 呼叫既有唯讀 MCP。遠端模型 API、單人 Telegram 與輕量查詢優先 Railway；實測長期成本或本機轉錄、瀏覽器、主機控制需求成立後再評估 VPS。建議仍待使用者選定，未新增程式、雲端資源、憑證或自動化。
+- **Untracked `data/local/` state** 純需求討論，未查寫本機快照或發出行情請求。保留現役快取、報表與既有未追蹤筆記。
+- **Verification** 查閱 [Hermes Docker](https://hermes-agent.nousresearch.com/docs/user-guide/docker)、[Hermes MCP](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)、[Railway 計價](https://docs.railway.com/pricing/plans) 與 [DigitalOcean Droplet 計價](https://www.digitalocean.com/pricing/droplets)，對照 `027`、部署指南和 GitHub CI。最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。本輪未執行應用程式測試、實測 Hermes 用量或正式連線。
+- **Next / Constraints** 使用者選定之後，先定義 `027` T008 的 Telegram 端到端與失敗驗收，再處理獨立 worker、測試環境、正式 Bearer 規劃與手機看盤。技能範本初篩上限應對齊 `screen_stocks` 的 100。第一輪串接以合成資料驗證測試環境，正式啟用與憑證只在指定環境處理。工作樹、抓價並行與重構核准依既有規則。
+
+---
+
+## Previous handoff · 2026-12-07T20:48+08:00
+
 - **Updated at** `2026-12-07T20:48+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，程式與驗收提交 `34acd96` 已推送 `origin/main` 並部署至 Railway。Antigravity 先前完成的 `history-guard-v3`、`027` 首版與 12/04 同步證據收錄於下方上一份交接。
