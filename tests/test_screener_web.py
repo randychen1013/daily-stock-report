@@ -333,10 +333,22 @@ def test_rs_compare_endpoint_validates_inputs_and_computes_exact_gains(client, t
     assert strict_resp.status_code == 200
     assert strict_resp.json()["match_count"] == 0
 
+    # Number.toString() uses exponent notation for small MCP URL thresholds.
+    decimal_resp = client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "0.0000001"})
+    exponent_resp = client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "1e-7"})
+    assert decimal_resp.status_code == exponent_resp.status_code == 200
+    assert decimal_resp.json() == exponent_resp.json()
+    smallest_resp = client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "5e-324"})
+    assert smallest_resp.status_code == 200
+    assert smallest_resp.json()["matches"] == payload["matches"]
+    precise_resp = client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "-0.0000010000000000000002"})
+    assert precise_resp.status_code == 200
+
     # Validation / security checks
     assert client.get("/screener/rs-compare/", {**valid, "first": second}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "first": "bad-date"}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "NaN"}).status_code == 400
+    assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "1e-325"}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "1e-10000000"}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "999999999999999999999"}).status_code == 400
     assert client.get("/screener/rs-compare/", {**valid, "min_gain_pct": "-101"}).status_code == 400

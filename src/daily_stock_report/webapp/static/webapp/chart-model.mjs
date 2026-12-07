@@ -249,12 +249,19 @@ export const ALLOWED_SCREENER_SORTS = [
   'symbol_asc',
 ];
 
-export function sortScreenerStocks(stocks, sortBy = 'strong_pr', rsGains = null) {
+export function sortScreenerStocks(stocks, sortBy = 'strong_pr', rsGains = null, { fromUrl = false } = {}) {
   if (!Array.isArray(stocks)) return [];
   const copy = [...stocks];
   const numericSpec = NUMERIC_SORT_SPECS[sortBy];
+  const compareSymbols = (a, b) => {
+    const left = String(a.symbol || '');
+    const right = String(b.symbol || '');
+    if (!fromUrl) return left.localeCompare(right);
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  };
   copy.sort((a, b) => {
-    if (sortBy === 'symbol_asc') return String(a.symbol || '').localeCompare(String(b.symbol || ''));
+    if (sortBy === 'symbol_asc') return compareSymbols(a, b);
     if (numericSpec) {
       const [field, dir] = numericSpec;
       const av = screenerValue(a, field);
@@ -264,7 +271,7 @@ export function sortScreenerStocks(stocks, sortBy = 'strong_pr', rsGains = null)
       if (aOk !== bOk) return aOk ? -1 : 1;
       if (aOk && av !== bv) return dir * (av - bv);
       const dPr = (b.eff_pr ?? -1) - (a.eff_pr ?? -1);
-      return dPr !== 0 ? dPr : String(a.symbol || '').localeCompare(String(b.symbol || ''));
+      return dPr !== 0 ? dPr : compareSymbols(a, b);
     }
     if (sortBy === 'rs_gain_desc' && rsGains) {
       const aGain = typeof rsGains[a.symbol] === 'number' && Number.isFinite(rsGains[a.symbol]) ? rsGains[a.symbol] : -Infinity;
@@ -275,12 +282,12 @@ export function sortScreenerStocks(stocks, sortBy = 'strong_pr', rsGains = null)
       const dPr = (b.eff_pr ?? -1) - (a.eff_pr ?? -1);
       if (dPr !== 0) return dPr;
       const dSt = Number(Boolean(b.strong_match)) - Number(Boolean(a.strong_match));
-      return dSt !== 0 ? dSt : String(a.symbol || '').localeCompare(String(b.symbol || ''));
+      return dSt !== 0 ? dSt : compareSymbols(a, b);
     }
     const dSt = Number(Boolean(b.strong_match)) - Number(Boolean(a.strong_match));
     if (dSt !== 0) return dSt;
     const dPr = (b.eff_pr ?? -1) - (a.eff_pr ?? -1);
-    return dPr !== 0 ? dPr : String(a.symbol || '').localeCompare(String(b.symbol || ''));
+    return dPr !== 0 ? dPr : compareSymbols(a, b);
   });
   return copy;
 }
@@ -366,15 +373,15 @@ export function sanitizeScreenerDraft(raw) {
 
 export function adaptConfigForMarket(
   rawConfig,
-  { defaultBenchmark = '', validSectorIds = null, validExchanges = null, validSymbols = null } = {},
+  { defaultBenchmark = '', validSectorIds = null, validExchanges = null, validSymbols = null, preserveUrlFilters = false } = {},
 ) {
   const cfg = sanitizeScreenerDraft(rawConfig);
   if (!cfg) return null;
-  const keepSector = !cfg.sector_id || !validSectorIds || validSectorIds.has(cfg.sector_id);
+  const keepSector = preserveUrlFilters || !cfg.sector_id || !validSectorIds || validSectorIds.has(cfg.sector_id);
   const keepExchange = !cfg.exchange || !validExchanges || validExchanges.has(cfg.exchange);
   const filters = cfg.filters.filter(item => {
     if (item.key !== 'exchange' || item.op !== 'eq') return true;
-    return !validExchanges || validExchanges.has(item.value);
+    return preserveUrlFilters || !validExchanges || validExchanges.has(item.value);
   });
   const keepLower = cfg.lower_symbol && (!validSymbols || validSymbols.has(cfg.lower_symbol));
   const rsCompare = cfg.rs_compare

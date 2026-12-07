@@ -36,6 +36,7 @@
 ## 6. AI Agent 純唯讀 MCP 擴充與後續方向
 
 - **雲端純唯讀 MCP Server 與無狀態看盤深連結（[027 規格](../specs/027-readonly-mcp-server/spec.md)、[串接指南](integrations/hermes-mcp-setup.md)）**：於正式機提供預設關閉（未設 `STOCK_REPORT_MCP_TOKEN` 回 `404`）、常數時間 Bearer 金鑰保護與滑動視窗限流之 100% 純唯讀 `POST /mcp` 與 `/mcp/` 端點（8 個唯讀工具、0 寫入工具、`?mode=ro` 物理隔離與 `web/db.sqlite3` 完全分離；另支援 `python -m daily_stock_report.mcp_server --demo` 離線合成資料模式）及 `/screener/` 無狀態深連結（`symbols`、`label`、通用 `filters`、`rs_*` 與頂部預設隱藏之一鍵返回提示條，不覆蓋既有草稿），動態題材表由雲端 Hermes 端維護並以代碼陣列傳入篩選。
+- 市場或族群預設選股的 MCP 結果連結也以無狀態檢視開啟，沒有成分的篩選條件顯示零筆。雙日期 RS 連結使用相同的精確門檻，增幅相同時依強勢條件、有效 PR 與固定的代碼順序排列。
 - 自然語言條件沙盒早期 Swing Low 語意使用例（[natural-language-examples.md](natural-language-examples.md)）。
 - 第二版 YouTube／Podcast KOL 逐字稿自動化管線（目前由雲端 Hermes 端結合公開 RSS／搜尋擷取並呼叫唯讀 MCP 查核）。
 

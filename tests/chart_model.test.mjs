@@ -19,6 +19,7 @@ import {
   pan,
   parseCsvDownloadFilename,
   parseScreenerUrlOverrides,
+  partitionConfigFiltersForDom,
   sanitizeScreenerDraft,
   sortScreenerStocks,
   tradingViewUrl,
@@ -822,6 +823,30 @@ test('all sibling ES module imports carry cache-bust query version and resolve c
   assert.equal(typeof screenerMod.resolveScreenerHydrationPlan, 'function');
   assert.equal(typeof watchlistsMod.formatWatchlistItemQuote, 'function');
   assert.equal(typeof rendererMod.createSyncChartController, 'function');
+});
+
+test('external result ties use the same ticker order as the MCP server', () => {
+  const rows = ['AB_A', 'ABC', 'AB.A', 'AB-A'].map(symbol => ({ symbol, eff_pr: 90, strong_match: true }));
+  const rsGains = Object.fromEntries(rows.map(({symbol}) => [symbol, 10]));
+  for (const sort of ['strong_pr', 'pr_desc', 'symbol_asc', 'ret20_desc', 'rs_gain_desc']) {
+    const sorted = sortScreenerStocks(rows, sort, rsGains, { fromUrl: true });
+    assert.deepEqual(sorted.map(({symbol}) => symbol), ['AB-A', 'AB.A', 'ABC', 'AB_A']);
+  }
+});
+
+test('a refresh keeps an external exchange filter when its last stock leaves the snapshot', () => {
+  const config = { filters: [{ key: 'exchange', op: 'eq', value: 'XNAS' }] };
+  const initial = partitionConfigFiltersForDom(config, { validExchanges: new Set(['XNAS', 'XNYS']) });
+  assert.equal(initial.exchange, 'XNAS');
+  assert.deepEqual(initial.extraFilters, []);
+
+  const refreshed = partitionConfigFiltersForDom(config, { validExchanges: new Set(['XNYS']) });
+  assert.equal(refreshed.exchange, '');
+  assert.deepEqual(refreshed.extraFilters, config.filters);
+  assert.deepEqual(filterScreenerStocks([{symbol: 'XYZ', exchange: 'XNYS'}], {
+    mode: 'all',
+    filters: refreshed.extraFilters,
+  }), []);
 });
 
 test('watchlistCsvEndpoint and parseCsvDownloadFilename build safe export URLs and filenames', () => {

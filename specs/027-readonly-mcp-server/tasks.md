@@ -5,4 +5,6 @@
 - [x] T003 以 TDD 建立 HTTP 端點安全與限流測試並實作 `src/daily_stock_report/webapp/mcp_views.py` 與 `urls.py` 路由（未設 Token `404`、錯 Token／Cookie-only `401`、非 POST `405`、Notification `202`、一般 60/分與全市場 RS 30/分超頻 `429`、`demo`/未配置狀態防 `500`、64KB 上限）。
 - [x] T004 以 TDD 擴充前端 Node 測試與 `chart-model.mjs`／`screener.mjs`／`screener.html` 無狀態 Deep Link 解析（左側清單頂部預設 `hidden` 之 `#external-filter-banner` 含返回按鈕、`skipDraftSave: true` 不覆蓋原草稿，並同步升版全部 `.mjs` 內部 `?v=` 版號）。
 - [x] T005 新增 `docs/integrations/hermes-mcp-setup.md`（明確規範雲端走公開 HTTPS 網址避開 `ALLOWED_HOSTS`/`301` 內網陷阱）與 `docs/integrations/hermes-skill-daily-stock/SKILL.md`。
-- [x] T006 執行全套後端 `pytest`（1,143 passed）、前端 `check_frontend.sh`（32 passed）、Django `check`／`makemigrations --check` 與 loopback HTTP 冒煙驗證，更新交接紀錄並向使用者回報（待確認後再決定是否推送 Railway）。
+- [x] T006 完成後端、前端、Django、建置與 loopback HTTP 閘門，部署正式站 `ade72bf`，確認健康檢查 `200`、MCP 預設 `404`。
+- [x] T007 修正預設選股連結的草稿優先順序、無成分條件、跨語系代碼排序、雙日期 RS 同分排序及小數門檻，通過 Python、Node 與合成資料瀏覽器驗收。
+- [ ] T008 正式端點啟用後，以實際 Hermes 客戶端驗收連線、工具清單、唯讀查詢及看盤連結。

@@ -1,7 +1,7 @@
 # 雲端純唯讀 MCP Server 與無狀態看盤深連結規格（方案甲）
 
 - **日期**：2026-12-07（Asia/Taipei）
-- **狀態**：已實作並通過本機全套回歸驗證（待使用者醒來確認後再決定是否推送部署 Railway）
+- **部署基線**：Railway 正式站已部署 `ade72bf`。正式 MCP 端點預設關閉，Bearer 啟用與實際 Hermes 客戶端驗收另行記錄。
 - **前置基線**：依賴 [025 規格](../025-full-market-verification/spec.md) 與 [026 規格](../026-daily-screener-website/spec.md) 已上線之每日 SQLite 快照（`daily-web-bundle.sqlite3`）、排程狀態檔（`daily-update-status.json`）與響應式看盤網站（`/screener/`）。
 
 ---
@@ -104,3 +104,6 @@
    - **Given** `daily-update-status.json` 處於 `held_history_regression`（如模擬 `IVEA` 缺棒摘要）；**When** 呼叫 `get_pipeline_status`；**Then** 完整回傳線上保留快照 ID、異常狀態碼與 `regression_summary`，且不含任何伺服器路徑或憑證欄位。
 6. **情境 6 — 前端 `/screener/` 無狀態深連結與原草稿保護**
    - **Given** 瀏覽器原本存有一份 `localStorage` 草稿；**When** 開啟帶 `?market=TW&symbols=2330,2454&label=測試題材&mode=aligned&min_pr=80` 之網址；**Then** 畫面正確限定顯示符合條件之指定標的與標題提示、可繼續操作右側篩選器，且原本的 `localStorage` 草稿內容完全不被覆蓋；點擊「清除外部清單」或重新進入無參數 `/screener/` 時恢復原草稿。
+   - **Given** 瀏覽器儲存了篩選草稿或預設；**When** 開啟只指定市場或族群的 `screen_stocks` 結果連結；**Then** 明示的 `mode=all` 啟動無狀態檢視，使用連結的篩選範圍和預設排序，保留原草稿及顯示偏好。
+   - **Given** 雙日期 RS 比較使用有效的小數門檻或多檔標的得到相同增幅；**When** 開啟 MCP 結果連結；**Then** 網站按相同門檻篩選，增幅相同時依強勢條件、有效 PR、股票代碼排序。
+   - **Given** 外部連結指定的族群、交易所或標的類型在目前快照沒有成分；**When** 開啟連結；**Then** 網站保留條件並顯示零筆。外部連結以不受瀏覽器語系影響的股票代碼順序處理同分。

@@ -1,5 +1,5 @@
-import { alignSeries, formatPrice } from './chart-model.mjs?v=20261207';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261207';
+import { alignSeries, formatPrice } from './chart-model.mjs?v=20261207b';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261207b';
 
 const root = document.getElementById('sync-chart');
 const status = document.getElementById('chart-status');

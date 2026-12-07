@@ -757,7 +757,8 @@ def test_screen_stocks_deep_link_carries_exclude_symbols_so_web_view_matches_mcp
     assert "exclude" not in parse_qs(urlsplit(plain["deep_link"]).query)
 
 
-def test_audit_c_cross_runtime_python_mcp_to_nodejs_screener_deep_link_exact_parity(mcp_bundle_dir: Path):
+@pytest.mark.parametrize("selection", ["filtered", "default", "sector", "unknown_sector", "unknown_exchange", "absent_kind"])
+def test_audit_c_cross_runtime_python_mcp_to_nodejs_screener_deep_link_exact_parity(mcp_bundle_dir: Path, selection: str):
     import shutil
     from urllib.parse import urlsplit
     from daily_stock_report.mcp_server import ReadOnlyStockMcpServer
@@ -773,10 +774,9 @@ def test_audit_c_cross_runtime_python_mcp_to_nodejs_screener_deep_link_exact_par
     server = ReadOnlyStockMcpServer(output_dir=mcp_bundle_dir, base_url="https://stocks.example.test")
     overview = load_screener_overview(mcp_bundle_dir / "daily-web-bundle.sqlite3", "TW")
 
-    mcp_res = server.call_tool(
-        "screen_stocks",
-        {
-            "market": "TW",
+    arguments = {"market": "TW", "limit": 50}
+    if selection == "filtered":
+        arguments.update({
             "symbols": ["3491", "2313", "6285", "3017", "2330", "6999"],
             "exclude_symbols": ["2330"],
             "mode": "aligned",
@@ -787,35 +787,64 @@ def test_audit_c_cross_runtime_python_mcp_to_nodejs_screener_deep_link_exact_par
             ],
             "sort_by": "ret20_desc",
             "label": "低軌與散熱",
-            "limit": 50,
-        },
-    )
+        })
+    elif selection == "sector":
+        arguments["sector_id"] = overview["sectors"][0]["sector_id"]
+    elif selection == "unknown_sector":
+        arguments["sector_id"] = "tw_unavailable"
+    elif selection == "unknown_exchange":
+        arguments["filters"] = [{"key": "exchange", "op": "eq", "value": "unavailable"}]
+    elif selection == "absent_kind":
+        arguments["kind"] = "emerging"
+    mcp_res = server.call_tool("screen_stocks", arguments)
     py_symbols = [row["symbol"] for row in mcp_res["stocks"]]
-    assert len(py_symbols) >= 2 and "2330" not in py_symbols and "6999" not in py_symbols
+    if selection.startswith("unknown_") or selection == "absent_kind":
+        assert py_symbols == []
+    else:
+        assert py_symbols
+    if selection == "filtered":
+        assert len(py_symbols) >= 2 and "2330" not in py_symbols and "6999" not in py_symbols
 
     query_str = "?" + urlsplit(mcp_res["deep_link"]).query
     js_probe = """
 import fs from 'node:fs';
 import {
+  adaptConfigForMarket,
   filterScreenerStocks,
   parseScreenerUrlOverrides,
   partitionConfigFiltersForDom,
   sortScreenerStocks,
 } from './src/daily_stock_report/webapp/static/webapp/chart-model.mjs';
-import { resolveScreenerHydrationPlan } from './src/daily_stock_report/webapp/static/webapp/screener.mjs';
+import { hydrateInitialScreenerView } from './src/daily_stock_report/webapp/static/webapp/screener.mjs';
 
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const overrides = parseScreenerUrlOverrides(input.query);
-const plan = resolveScreenerHydrationPlan({
-  explicitSector: '',
-  draft: { presetId: 'p1', config: { mode: 'minervini', scale_mode: 'log', bars: 252, filters: [{ key: 'eff_pr', op: 'gte', value: 99 }] } },
+const validExchanges = new Set(input.stocks.map(stock => stock.exchange).filter(Boolean));
+let config;
+let fromUrl;
+await hydrateInitialScreenerView({
+  explicitSector: new URLSearchParams(input.query).get('sector') || '',
+  draft: { presetId: 'p1', config: { mode: 'minervini', scale_mode: 'log', lower_symbol: '2313', bars: 252, filters: [{ key: 'eff_pr', op: 'gte', value: 99 }] } },
   defaultPreset: null,
   urlOverrides: overrides,
+  setActivePresetId() {},
+  renderPresetSelect() {},
+  setPresetStatus() {},
+  renderFallback() {},
+  applyConfig(rawConfig, options) {
+    fromUrl = options.fromUrl;
+    config = adaptConfigForMarket(rawConfig, {
+      validSectorIds: new Set(input.sectorIds),
+      validExchanges,
+      preserveUrlFilters: fromUrl,
+    });
+    return {applied: true, listUpdated: true};
+  },
 });
-const part = partitionConfigFiltersForDom(plan.config, {
+const part = partitionConfigFiltersForDom(config, {
   booleanKeys: new Set(['aligned', 'rs_new_high', 'rs_today_at_high', 'rs_today_breakout']),
   numericKeys: new Set(['eff_pr', 'distance_sma50', 'atr14_pct', 'return_1', 'return_20']),
-  validExchanges: new Set(['TWSE', 'TPEx', '上市', '上櫃']),
+  validExchanges,
 });
 const domFilters = [];
 for (const [k, op] of Object.entries(part.booleanSelects)) domFilters.push({ key: k, op });
@@ -825,19 +854,28 @@ for (const [slot, val] of Object.entries(part.numericInputs)) {
 }
 const effectiveFilters = [...domFilters, ...part.extraFilters];
 const filtered = filterScreenerStocks(input.stocks, {
-  kind: plan.config.kind,
-  mode: plan.config.mode,
-  sectorId: plan.config.sector_id,
+  kind: config.kind,
+  mode: config.mode,
+  sectorId: config.sector_id,
   filters: effectiveFilters,
-  symbols: overrides.symbols,
-  excludeSymbols: overrides.excludeSymbols,
+  symbols: overrides?.symbols,
+  excludeSymbols: overrides?.excludeSymbols,
 });
-const sorted = sortScreenerStocks(filtered, plan.config.sort_by);
-process.stdout.write(JSON.stringify({ symbols: sorted.map(r => r.symbol), scale_mode: plan.config.scale_mode }));
+const sorted = sortScreenerStocks(filtered, config.sort_by, null, { fromUrl });
+process.stdout.write(JSON.stringify({
+  fromUrl,
+  symbols: sorted.map(r => r.symbol),
+  scale_mode: config.scale_mode,
+  lower_symbol: config.lower_symbol,
+}));
 """
     proc = subprocess.run(
         [node_bin, "--input-type=module", "-e", js_probe],
-        input=json.dumps({"query": query_str, "stocks": overview["stocks"]}),
+        input=json.dumps({
+            "query": query_str,
+            "stocks": overview["stocks"],
+            "sectorIds": [sector["sector_id"] for sector in overview["sectors"]],
+        }),
         text=True,
         capture_output=True,
         cwd=str(repo_root),
@@ -845,5 +883,68 @@ process.stdout.write(JSON.stringify({ symbols: sorted.map(r => r.symbol), scale_
         check=True,
     )
     js_out = json.loads(proc.stdout)
+    assert js_out["fromUrl"] is True
     assert js_out["symbols"] == py_symbols
     assert js_out["scale_mode"] == "log"
+    assert js_out["lower_symbol"] == "2313"
+
+
+def test_detail_link_does_not_turn_on_stateless_filtering(mcp_bundle_dir: Path):
+    from urllib.parse import parse_qs, urlsplit
+    from daily_stock_report.mcp_server import ReadOnlyStockMcpServer
+
+    server = ReadOnlyStockMcpServer(output_dir=mcp_bundle_dir)
+    result = server.call_tool("get_stock_detail", {"market": "TW", "symbols": ["2330"]})
+    query = parse_qs(urlsplit(result["stocks"][0]["deep_link"]).query)
+    assert query == {"market": ["TW"], "symbol": ["2330"]}
+
+
+@pytest.mark.django_db
+def test_mcp_rs_link_preserves_small_threshold_in_website_request(client, django_user_model, settings, mcp_bundle_dir):
+    from urllib.parse import parse_qs, urlsplit
+    from daily_stock_report.mcp_server import ReadOnlyStockMcpServer
+
+    server = ReadOnlyStockMcpServer(output_dir=mcp_bundle_dir)
+    dates = server.call_tool("compare_relative_strength", {"market": "TW"})["available_sessions_tail"]
+    result = server.call_tool("compare_relative_strength", {
+        "market": "TW",
+        "first_date": dates[0],
+        "second_date": dates[-1],
+        "min_gain_pct": 1e-7,
+        "limit": 50,
+    })
+    query = parse_qs(urlsplit(result["deep_link"]).query)
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.PRIVATE_OWNER_USE = True
+    settings.STOCK_REPORT_OUTPUT_DIR = mcp_bundle_dir
+    client.force_login(django_user_model.objects.create_user(username="rs-link-viewer"))
+    response = client.get("/screener/rs-compare/", {
+        "market": query["market"][0],
+        "benchmark": query["rs_bench"][0],
+        "first": query["rs_first"][0],
+        "second": query["rs_second"][0],
+        "min_gain_pct": query["rs_min_gain"][0],
+        "source_id": result["source_id"],
+    })
+    assert response.status_code == 200
+    assert response.json()["match_count"] == result["match_count"] > 0
+    assert {symbol for symbol, matches in response.json()["matches"].items() if matches} == {
+        row["symbol"] for row in result["stocks"]
+    }
+
+
+def test_rs_comparison_breaks_ties_by_strength_then_pr():
+    from daily_stock_report.mcp_server import sort_screener_rows
+
+    rows = [
+        {"symbol": "PR90", "strong_match": False, "eff_pr": 90},
+        {"symbol": "PR60B", "strong_match": True, "eff_pr": 60},
+        {"symbol": "PR50", "strong_match": True, "eff_pr": 50},
+        {"symbol": "PR60A", "strong_match": True, "eff_pr": 60},
+        {"symbol": "BIGGEST", "strong_match": False, "eff_pr": 40},
+        {"symbol": "UNKNOWN", "strong_match": True, "eff_pr": 100},
+    ]
+    gains = dict.fromkeys(("PR90", "PR60B", "PR50", "PR60A"), 10.0)
+    gains["BIGGEST"] = 12.0
+    ordered = sort_screener_rows(rows, sort_by="rs_gain_desc", rs_gains=gains)
+    assert [row["symbol"] for row in ordered] == ["BIGGEST", "PR60A", "PR60B", "PR50", "PR90", "UNKNOWN"]

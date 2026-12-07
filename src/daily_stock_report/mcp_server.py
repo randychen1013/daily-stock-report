@@ -397,12 +397,13 @@ def sort_screener_rows(
         return rows
     if sort_by == "rs_gain_desc" and rs_gains is not None:
 
-        def _rs_key(r: Mapping[str, object]) -> tuple[int, float, float, str]:
+        def _rs_key(r: Mapping[str, object]) -> tuple[int, float, int, float, str]:
             sym = str(r.get("symbol") or "")
             gain = rs_gains.get(sym)
             ok = _is_finite_num(gain)
             eff = float(r["eff_pr"]) if _is_finite_num(r.get("eff_pr")) else -1.0  # type: ignore[arg-type]
-            return (0 if ok else 1, -float(gain) if ok else 0.0, -eff, sym)  # type: ignore[arg-type]
+            strong = int(r.get("strong_match") is True)
+            return (0 if ok else 1, -float(gain) if ok else 0.0, -strong, -eff, sym)  # type: ignore[arg-type]
 
         rows.sort(key=_rs_key)
         return rows
@@ -459,7 +460,7 @@ def build_screener_deep_link(
         params.append(("label", label))
     if kind:
         params.append(("kind", kind))
-    if mode and mode != "all":
+    if mode:
         params.append(("mode", mode))
     if sort_by and sort_by != "strong_pr":
         params.append(("sort", sort_by))

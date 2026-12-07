@@ -12,14 +12,14 @@ import {
   formatPctChange,
   formatPrice,
   formatVolume,
-   parseScreenerUrlOverrides,
+  parseScreenerUrlOverrides,
   partitionConfigFiltersForDom,
   sanitizeScreenerDraft,
   screenerValue,
   sortScreenerStocks,
   tradingViewUrl,
-} from './chart-model.mjs?v=20261207';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261207';
+} from './chart-model.mjs?v=20261207b';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261207b';
 
 const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);
@@ -36,6 +36,7 @@ export function resolveScreenerHydrationPlan({
       ...urlOverrides.config,
       dual: typeof visualBase.dual === 'boolean' ? visualBase.dual : urlOverrides.config.dual,
       lock_lower: typeof visualBase.lock_lower === 'boolean' ? visualBase.lock_lower : urlOverrides.config.lock_lower,
+      lower_symbol: visualBase.lower_symbol || urlOverrides.config.lower_symbol,
       scale_mode: visualBase.scale_mode || urlOverrides.config.scale_mode,
       show_volume: typeof visualBase.show_volume === 'boolean' ? visualBase.show_volume : urlOverrides.config.show_volume,
       bars: Number.isInteger(visualBase.bars) ? visualBase.bars : urlOverrides.config.bars,
@@ -109,6 +110,7 @@ export async function hydrateInitialScreenerView({
       applySector: plan.applySector,
       applyFilters: plan.applyFilters,
       runRemote: plan.runRemote,
+      fromUrl: plan.source === 'url_overrides',
     })) || { applied: false, listUpdated: false };
     if (outcome.applied && plan.statusText) {
       setPresetStatus(plan.statusText);
@@ -889,7 +891,7 @@ async function initialize() {
       button.addEventListener('click', () => setSector(sec.sector_id));
       pills.append(button);
     }
-    $('list-heading').textContent = selected?.name || '全部標的';
+    $('list-heading').textContent = selected?.name || (state.sectorId && state.externalUrlActive ? '目前快照無此族群' : '全部標的');
   }
 
   function setSector(id) {
@@ -916,7 +918,10 @@ async function initialize() {
     if (etfBtn) etfBtn.hidden = !hasEtf;
     if (fundBtn) fundBtn.hidden = !hasFundOther;
     if (emgBtn) emgBtn.hidden = !hasEmg;
-    if ((state.kind === 'etf' && !hasEtf) || (state.kind === 'fund_other' && !hasFundOther) || (state.kind === 'emerging' && !hasEmg)) {
+    const kindUnavailable = (state.kind === 'etf' && !hasEtf)
+      || (state.kind === 'fund_other' && !hasFundOther)
+      || (state.kind === 'emerging' && !hasEmg);
+    if (!state.externalUrlActive && kindUnavailable) {
       state.kind = '';
     }
     for (const btn of bar.querySelectorAll('[data-kind]')) {
@@ -1391,7 +1396,9 @@ async function initialize() {
     }
     if (state.rsCompare) pool = pool.filter(r => state.rsCompare.matches?.[r.symbol] === true);
     if (state.swing) pool = pool.filter(r => state.swing[r.symbol] === true);
-    state.filtered = sortScreenerStocks(pool, state.sortBy, state.rsCompare?.rs_gains || null);
+    state.filtered = sortScreenerStocks(pool, state.sortBy, state.rsCompare?.rs_gains || null, {
+      fromUrl: state.externalUrlActive,
+    });
 
     $('stock-sort').value = state.sortBy;
     for (const button of $('filter-presets').querySelectorAll('[data-mode]')) {
@@ -1678,8 +1685,8 @@ async function initialize() {
     }
   }
 
-  async function applyConfig(rawConfig, { applySector = true, applyFilters = true, runRemote = true } = {}) {
-    const cfg = adaptConfigForMarket(rawConfig, marketContextOptions());
+  async function applyConfig(rawConfig, { applySector = true, applyFilters = true, runRemote = true, fromUrl = false } = {}) {
+    const cfg = adaptConfigForMarket(rawConfig, { ...marketContextOptions(), preserveUrlFilters: fromUrl });
     if (!cfg) return { applied: false, listUpdated: false };
     setLockLower(cfg.lock_lower, { skipSave: true });
     if (cfg.lower_symbol && isValidInstrument(cfg.lower_symbol)) state.lower = cfg.lower_symbol;
@@ -1698,13 +1705,13 @@ async function initialize() {
       state.sortBy = cfg.sort_by;
       populateFilterControlsFromConfig(cfg);
       if (applySector) {
-        const nextSector = resolveAppliedSectorId(
+        const nextSector = fromUrl ? cfg.sector_id : resolveAppliedSectorId(
           state.sectorId,
           cfg.sector_id,
           sectors.map(s => s.sector_id),
           { applySector: true },
         );
-        if (nextSector !== state.sectorId) {
+        if (fromUrl || nextSector !== state.sectorId) {
           state.sectorId = nextSector;
           renderHierarchy();
         }
@@ -1800,13 +1807,17 @@ async function initialize() {
           id: c.id, key: c.dataset.key, op: c.dataset.op, value: c.value,
         }));
         buildControls();
-        for (const saved of savedControls) {
-          const control = saved.id
-            ? $(saved.id)
-            : [...$('filter-fields').querySelectorAll('input')].find(c => c.dataset.key === saved.key && c.dataset.op === saved.op);
-          if (control) control.value = saved.value;
+        if (state.externalUrlActive) {
+          populateFilterControlsFromConfig({ filters: state.filters });
+        } else {
+          for (const saved of savedControls) {
+            const control = saved.id
+              ? $(saved.id)
+              : [...$('filter-fields').querySelectorAll('input')].find(c => c.dataset.key === saved.key && c.dataset.op === saved.op);
+            if (control) control.value = saved.value;
+          }
+          syncFilterGroupBadges({ openActive: true });
         }
-        syncFilterGroupBadges({ openActive: true });
         refreshInstrumentOptions();
         renderHierarchy();
         updateSourceSummary();
@@ -2222,10 +2233,14 @@ async function initialize() {
     },
   });
   $('clear-external-filter')?.addEventListener('click', async () => {
+    debouncedReadFilters.cancel();
+    debouncedSearch.cancel();
     state.externalUrlActive = false;
     state.externalSymbols = null;
     state.externalExcludeSymbols = null;
     state.externalLabel = '';
+    state.query = '';
+    $('stock-search').value = '';
     try {
       const cleanUrl = new URL(location.href);
       cleanUrl.search = '';
@@ -2256,7 +2271,8 @@ async function initialize() {
       },
     });
   });
-  if (explicitSymbol && isValidInstrument(explicitSymbol) && state.upper !== explicitSymbol) {
+  const allowExplicitSymbol = !state.externalUrlActive || state.filtered.some(row => row.symbol === explicitSymbol);
+  if (explicitSymbol && allowExplicitSymbol && isValidInstrument(explicitSymbol) && state.upper !== explicitSymbol) {
     selectSymbol(explicitSymbol, 'upper');
   }
   hydrated = true;

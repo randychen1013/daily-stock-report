@@ -203,7 +203,11 @@ def screener_rs_compare(request):
         raw_min = request.GET.get("min_gain_pct", "").strip()
         min_gain_pct = None
         if raw_min:
-            if len(raw_min) > 20 or not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)", raw_min):
+            if len(raw_min) > 26:
+                raise ValueError("min_gain")
+            # Number.toString() uses an exponent for small values carried by a deep link.
+            number = re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE]([+-]?[0-9]{1,3}))?", raw_min)
+            if number is None or (number[1] is not None and abs(int(number[1])) > 324):
                 raise ValueError("min_gain")
             parsed = float(raw_min)
             if not math.isfinite(parsed) or not -100.0 <= parsed <= 100000.0:

@@ -12,7 +12,7 @@
 - **看盤前端無狀態 URL 深連結與預設隱藏返回條（`chart-model.mjs` ＋ `screener.mjs` ＋ `screener.html` 單行 `hidden` 橫幅）**：
   - 於 `screener.html` 左側清單區新增預設 `hidden` 的 `#external-filter-banner`（含「✕ 返回全部」按鈕，無外部參數時完全隱藏不影響既有版面）；於 `chart-model.mjs` 純新增 `parseScreenerUrlOverrides(searchStr)`、`buildScreenerDeepLink(...)` 與 `filterScreenerStocks` 之選填 `symbols` 白名單過濾。
   - 於 `screener.mjs` 僅在 `location.search` 帶有新增深連結參數時，以 `skipDraftSave: true` 套用並顯示 `#external-filter-banner`；無新增參數時執行路徑與現行版本 100% 一致。
-  - **強制同步升版所有 `.mjs` 內部匯入版號（`?v=20261206`）**，防止瀏覽器快取舊版 `chart-model.mjs` 造成匯入語法錯誤白屏。
+  - **同步更新所有 `.mjs` 內部匯入版號**，讓瀏覽器從同一版本載入看盤模組。
 - **回滾保證與完整驗證閘門（遵循憲章原則 II、VI、VII）**：
   - 因零資料庫 Migration、零快取格式變更、零套件鎖檔變更，任何時刻皆可單一 `git revert` 無損回退。
-  - 精確平台剩餘配額不可直接讀取，採小步可驗證交付：通過全套 `pytest`、`sh scripts/check_frontend.sh`、`.mjs` 匯入版號一致性檢查、`stock-report-web check`、`makemigrations --check --dry-run` 與真實 loopback HTTP 冒煙測試後先向使用者回報，待確認後才推送 `origin`。
+  - 通過全套 `pytest`、`sh scripts/check_frontend.sh`、Django 系統與 migration 檢查、套件建置與 loopback HTTP 冒煙測試後，依專案發布規則推送 `origin`。首版已部署於 Railway，詳細驗證見 [交接紀錄](../../docs/development-handoff.md)。
