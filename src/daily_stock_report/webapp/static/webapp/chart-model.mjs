@@ -155,7 +155,9 @@ export function computeRSLine(stockSeries, benchmarkSeries) {
 }
 
 export function screenerValue(row, key) {
+  if (!row || typeof row !== 'object') return null;
   if (Object.hasOwn(row, key)) return row[key];
+  if (key === 'rs_today_high') return row.indicators?.rs_today_at_high ?? null;
   return row.indicators?.[key] ?? null;
 }
 
@@ -180,15 +182,20 @@ export function matchesScreenerCondition(row, { key, op, value }) {
 
 export function filterScreenerStocks(
   stocks,
-  { kind = '', mode = 'strong', sectorId = '', query = '', filters = [], symbols = null } = {},
+  { kind = '', mode = 'strong', sectorId = '', query = '', filters = [], symbols = null, excludeSymbols = null } = {},
 ) {
   if (!Array.isArray(stocks)) return [];
   const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
   const symSet = symbols instanceof Set
     ? symbols
     : (Array.isArray(symbols) ? new Set(symbols.map(s => String(s || '').trim().toUpperCase()).filter(Boolean)) : null);
+  const exclSet = excludeSymbols instanceof Set
+    ? excludeSymbols
+    : (Array.isArray(excludeSymbols) ? new Set(excludeSymbols.map(s => String(s || '').trim().toUpperCase()).filter(Boolean)) : null);
   return stocks.filter(row => {
-    if (symSet && !symSet.has(String(row.symbol || '').toUpperCase())) return false;
+    const rowSym = String(row.symbol || '').toUpperCase();
+    if (symSet && !symSet.has(rowSym)) return false;
+    if (exclSet && exclSet.has(rowSym)) return false;
     if (kind === 'stock') {
       if (row.kind && !['common_stock', 'adr', 'reit', 'stock'].includes(row.kind)) return false;
     } else if (kind === 'etf') {
@@ -391,6 +398,7 @@ export function adaptConfigForMarket(
 
 const STATELESS_URL_KEYS = [
   'symbols',
+  'exclude',
   'label',
   'kind',
   'mode',
@@ -404,24 +412,27 @@ const STATELESS_URL_KEYS = [
   'rs_non_decline',
 ];
 
+function parseUrlSymbolCsv(rawCsv) {
+  if (rawCsv === null || rawCsv === undefined) return null;
+  const seen = new Set();
+  const parsed = [];
+  for (const part of String(rawCsv).split(',')) {
+    const sym = part.trim().toUpperCase();
+    if (!sym || sym.includes('..') || !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(sym) || seen.has(sym)) continue;
+    seen.add(sym);
+    parsed.push(sym);
+    if (parsed.length >= 300) break;
+  }
+  return parsed.length ? parsed : null;
+}
+
 export function parseScreenerUrlOverrides(searchStr = '') {
   if (typeof searchStr !== 'string' || !searchStr) return null;
   const params = new URLSearchParams(searchStr);
   if (!STATELESS_URL_KEYS.some(key => params.has(key))) return null;
 
-  let symbols = null;
-  if (params.has('symbols')) {
-    const seen = new Set();
-    const parsed = [];
-    for (const part of (params.get('symbols') || '').split(',')) {
-      const sym = part.trim().toUpperCase();
-      if (!sym || sym.includes('..') || !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(sym) || seen.has(sym)) continue;
-      seen.add(sym);
-      parsed.push(sym);
-      if (parsed.length >= 300) break;
-    }
-    if (parsed.length) symbols = parsed;
-  }
+  const symbols = params.has('symbols') ? parseUrlSymbolCsv(params.get('symbols')) : null;
+  const excludeSymbols = params.has('exclude') ? parseUrlSymbolCsv(params.get('exclude')) : null;
 
   const rawLabel = params.get('label') || '';
   const label = Array.from(rawLabel.trim())
@@ -474,8 +485,93 @@ export function parseScreenerUrlOverrides(searchStr = '') {
   return {
     hasExternalOverrides: true,
     symbols,
+    excludeSymbols,
     label,
     config,
+  };
+}
+
+export function partitionConfigFiltersForDom(
+  cfg,
+  { booleanKeys = new Set(), numericKeys = new Set(), validExchanges = null } = {},
+) {
+  const rawFilters = Array.isArray(cfg?.filters) ? cfg.filters : [];
+  let prScope = ['formal', 'sample', 'unknown'].includes(cfg?.pr_scope) ? cfg.pr_scope : '';
+  let exchange = typeof cfg?.exchange === 'string' && cfg.exchange && (!validExchanges || validExchanges.has(cfg.exchange))
+    ? cfg.exchange
+    : '';
+  let prMinOperator = cfg?.pr_min_operator === 'gt' ? 'gt' : 'gte';
+
+  const consumed = new Set();
+
+  if (!prScope) {
+    const idxPrKnown = rawFilters.findIndex((c, i) => !consumed.has(i) && c.key === 'pr' && c.op === 'known');
+    const idxPrUnknown = rawFilters.findIndex((c, i) => !consumed.has(i) && c.key === 'pr' && c.op === 'unknown');
+    const idxSampleKnown = rawFilters.findIndex((c, i) => !consumed.has(i) && c.key === 'sample_pr' && c.op === 'known');
+    const idxEffUnknown = rawFilters.findIndex((c, i) => !consumed.has(i) && c.key === 'eff_pr' && c.op === 'unknown');
+    if (idxPrKnown >= 0) {
+      prScope = 'formal';
+      consumed.add(idxPrKnown);
+    } else if (idxPrUnknown >= 0 && idxSampleKnown >= 0) {
+      prScope = 'sample';
+      consumed.add(idxPrUnknown);
+      consumed.add(idxSampleKnown);
+    } else if (idxEffUnknown >= 0) {
+      prScope = 'unknown';
+      consumed.add(idxEffUnknown);
+    }
+  } else if (prScope === 'formal') {
+    const idx = rawFilters.findIndex(c => c.key === 'pr' && c.op === 'known');
+    if (idx >= 0) consumed.add(idx);
+  } else if (prScope === 'sample') {
+    const idxU = rawFilters.findIndex(c => c.key === 'pr' && c.op === 'unknown');
+    const idxS = rawFilters.findIndex(c => c.key === 'sample_pr' && c.op === 'known');
+    if (idxU >= 0 && idxS >= 0) {
+      consumed.add(idxU);
+      consumed.add(idxS);
+    }
+  } else if (prScope === 'unknown') {
+    const idx = rawFilters.findIndex(c => c.key === 'eff_pr' && c.op === 'unknown');
+    if (idx >= 0) consumed.add(idx);
+  }
+
+  const booleanSelects = {};
+  const numericInputs = {};
+  const extraFilters = [];
+
+  for (let i = 0; i < rawFilters.length; i += 1) {
+    if (consumed.has(i)) continue;
+    const cond = rawFilters[i];
+    if (cond.key === 'exchange' && cond.op === 'eq' && !exchange) {
+      const valStr = String(cond.value ?? '');
+      if (valStr && (!validExchanges || validExchanges.has(valStr))) {
+        exchange = valStr;
+        continue;
+      }
+    }
+    if (booleanKeys.has(cond.key) && ['true', 'false', 'unknown'].includes(cond.op) && !(cond.key in booleanSelects)) {
+      booleanSelects[cond.key] = cond.op;
+      continue;
+    }
+    if (cond.key === 'eff_pr' && (cond.op === 'gte' || cond.op === 'gt') && !('eff_pr:gte' in numericInputs) && cond.value !== undefined) {
+      prMinOperator = cond.op;
+      numericInputs['eff_pr:gte'] = String(cond.value);
+      continue;
+    }
+    if (numericKeys.has(cond.key) && (cond.op === 'gte' || cond.op === 'lte') && !(`${cond.key}:${cond.op}` in numericInputs) && cond.value !== undefined) {
+      numericInputs[`${cond.key}:${cond.op}`] = String(cond.value);
+      continue;
+    }
+    extraFilters.push(cond);
+  }
+
+  return {
+    prScope,
+    exchange,
+    prMinOperator,
+    booleanSelects,
+    numericInputs,
+    extraFilters,
   };
 }
 

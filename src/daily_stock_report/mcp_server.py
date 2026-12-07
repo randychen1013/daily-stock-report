@@ -95,6 +95,7 @@ FILTER_SCHEMA_CATALOG: tuple[dict[str, str], ...] = (
     {"key": "sample_pr", "type": "number", "description": "樣本 PR（含短歷史歸一化）"},
     {"key": "equity_eff_pr", "type": "number", "description": "純個股有效 PR（僅普通股/ADR/REIT 對照分母）"},
     {"key": "equity_pr", "type": "number", "description": "純個股正式 PR"},
+    {"key": "equity_sample_pr", "type": "number", "description": "純個股樣本 PR"},
     {"key": "close", "type": "number", "description": "最新已完成交易日收盤價"},
     {"key": "sma50", "type": "number", "description": "50 日簡單移動平均線"},
     {"key": "sma150", "type": "number", "description": "150 日簡單移動平均線"},
@@ -106,6 +107,9 @@ FILTER_SCHEMA_CATALOG: tuple[dict[str, str], ...] = (
     {"key": "sma50_above_sma150", "type": "boolean", "description": "SMA50 嚴格大於 SMA150"},
     {"key": "sma50_above_sma200", "type": "boolean", "description": "SMA50 嚴格大於 SMA200"},
     {"key": "sma150_above_sma200", "type": "boolean", "description": "SMA150 嚴格大於 SMA200"},
+    {"key": "sma50_cross_sma150", "type": "boolean", "description": "SMA50 今日向上金叉 SMA150"},
+    {"key": "sma50_cross_sma200", "type": "boolean", "description": "SMA50 今日向上金叉 SMA200"},
+    {"key": "sma150_cross_sma200", "type": "boolean", "description": "SMA150 今日向上金叉 SMA200"},
     {"key": "sma200_rising_1m", "type": "boolean", "description": "SMA200 連續 21 個交易日嚴格遞增"},
     {"key": "sma200_change_1m", "type": "number", "description": "近 1 個月 SMA200 變化率 (%)"},
     {"key": "above_52w_low_25pct", "type": "boolean", "description": "收盤高於 52 週低點至少 25%"},
@@ -113,7 +117,8 @@ FILTER_SCHEMA_CATALOG: tuple[dict[str, str], ...] = (
     {"key": "within_52w_high_25pct", "type": "boolean", "description": "收盤距 52 週高點 25% 以內"},
     {"key": "pct_below_52w_high", "type": "number", "description": "距 52 週高點回檔幅度 (%)，0 代表在最高點"},
     {"key": "rs_new_high", "type": "boolean", "description": "近 63 交易日內相對大盤 RS 線曾創 252 日新高"},
-    {"key": "rs_today_high", "type": "boolean", "description": "今日相對大盤 RS 線創 252 日新高"},
+    {"key": "rs_today_at_high", "type": "boolean", "description": "今日相對大盤 RS 線觸及或創 252 日新高"},
+    {"key": "rs_today_breakout", "type": "boolean", "description": "今日相對大盤 RS 線嚴格突破前 251 日新高"},
     {"key": "strong_match", "type": "boolean", "description": "強勢精選（均線多頭 + 近季 RS 創年高 + PR > 80）"},
     {"key": "distance_sma50", "type": "number", "description": "收盤價距 SMA50 乖離率 (%)"},
     {"key": "distance_sma150", "type": "number", "description": "收盤價距 SMA150 乖離率 (%)"},
@@ -136,8 +141,9 @@ FILTER_SCHEMA_CATALOG: tuple[dict[str, str], ...] = (
     {"key": "atr14_pct", "type": "number", "description": "ATR14 佔收盤價百分比 (%)"},
     {"key": "volume_ratio20", "type": "number", "description": "今日成交量 ÷ 前 20 日均量（量比）"},
     {"key": "avg_turnover20", "type": "number", "description": "近 20 日平均成交金額估計值（原幣別）"},
+    {"key": "turnover126", "type": "number", "description": "近 126 日累計成交金額估計值（原幣別）"},
     {"key": "market_cap", "type": "number", "description": "市值估計值（原幣別）"},
-    {"key": "exchange", "type": "string", "description": "交易所代碼（如 TWSE, TPEx, XNAS, XNYS）"},
+    {"key": "exchange", "type": "string", "description": "交易所代碼（如 上市, 上櫃, NASDAQ, NYSE）"},
 )
 
 
@@ -210,6 +216,25 @@ def _validate_label(raw: object) -> str:
     return cleaned[:MAX_LABEL_LEN]
 
 
+def _validate_str_choice(raw: object, name: str, allowed: Sequence[str], *, default: str, code: str = "invalid_parameter") -> str:
+    if raw is None:
+        return default
+    if not isinstance(raw, str) or raw not in allowed:
+        raise McpToolInputError(code, f"不支援的 {name} 參數。")
+    return raw
+
+
+def _validate_sector_id(raw: object) -> str:
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise McpToolInputError("invalid_sector", "sector_id 必須為字串。")
+    sec = raw.strip()
+    if len(sec) > 80 or any(ord(c) < 32 or ord(c) == 127 for c in sec):
+        raise McpToolInputError("invalid_sector", "不合法的 sector_id。")
+    return sec
+
+
 def _validate_filters(raw: object) -> list[dict[str, object]]:
     if raw is None:
         return []
@@ -247,6 +272,8 @@ def screener_value(row: Mapping[str, object], key: str) -> object:
     if isinstance(indicators, Mapping):
         if key == "rs_new_high" and "rs_historical_high" in indicators:
             return indicators["rs_historical_high"]
+        if key == "rs_today_high" and "rs_today_at_high" in indicators:
+            return indicators["rs_today_at_high"]
         if key.startswith("close_above_sma"):
             period = key.removeprefix("close_above_sma")
             return indicators.get(f"price_above_sma{period}")
@@ -413,6 +440,7 @@ def build_screener_deep_link(
     symbol: str = "",
     sector_id: str = "",
     symbols: Sequence[str] | None = None,
+    exclude_symbols: Sequence[str] | None = None,
     label: str = "",
     kind: str = "",
     mode: str = "",
@@ -425,6 +453,8 @@ def build_screener_deep_link(
         params.append(("sector", sector_id))
     if symbols:
         params.append(("symbols", ",".join(symbols[:MAX_SCREEN_SYMBOLS])))
+    if exclude_symbols:
+        params.append(("exclude", ",".join(exclude_symbols[:MAX_SCREEN_SYMBOLS])))
     if label:
         params.append(("label", label))
     if kind:
@@ -569,7 +599,8 @@ def _compact_stock_summary(row: Mapping[str, object]) -> dict[str, object]:
         "equity_eff_pr": row.get("equity_eff_pr"),
         "aligned": row.get("aligned"),
         "rs_new_high": row.get("rs_new_high"),
-        "rs_today_high": indicators.get("rs_today_high") if isinstance(indicators, Mapping) else None,
+        "rs_today_at_high": indicators.get("rs_today_at_high") if isinstance(indicators, Mapping) else None,
+        "rs_today_breakout": indicators.get("rs_today_breakout") if isinstance(indicators, Mapping) else None,
         "strong_match": row.get("strong_match"),
         "sma50": row.get("sma50"),
         "sma150": row.get("sma150"),
@@ -932,9 +963,7 @@ class ReadOnlyStockMcpServer:
 
     def _tool_get_top_sectors(self, args: Mapping[str, object]) -> dict[str, object]:
         market = _validate_market(args.get("market"))
-        level = str(args.get("level") or "small")
-        if level not in ALLOWED_LEVELS:
-            raise McpToolInputError("invalid_level", "level 必須為 'major'、'middle' 或 'small'。")
+        level = _validate_str_choice(args.get("level"), "level", ALLOWED_LEVELS, default="small", code="invalid_level")
         top_n = _validate_int(args.get("top_n"), "top_n", 1, 50, default=10)
         overview = load_screener_overview(self._bundle_path(), market)
         rows = [dict(s) for s in overview.get("sectors", []) if isinstance(s, Mapping) and s.get("level") == level]
@@ -1071,14 +1100,10 @@ class ReadOnlyStockMcpServer:
 
     def _tool_screen_stocks(self, args: Mapping[str, object]) -> dict[str, object]:
         market = _validate_market(args.get("market"))
-        kind = str(args.get("kind") or "")
-        mode = str(args.get("mode") or "all")
-        sector_id = str(args.get("sector_id") or "").strip()
-        sort_by = str(args.get("sort_by") or "strong_pr")
-        if kind not in ALLOWED_KINDS or mode not in ALLOWED_MODES or sort_by not in ALLOWED_SORTS:
-            raise McpToolInputError("invalid_parameter", "不支援的 kind、mode 或 sort_by 參數。")
-        if len(sector_id) > 80 or any(ord(c) < 32 for c in sector_id):
-            raise McpToolInputError("invalid_sector", "不合法的 sector_id。")
+        kind = _validate_str_choice(args.get("kind"), "kind", ALLOWED_KINDS, default="")
+        mode = _validate_str_choice(args.get("mode"), "mode", ALLOWED_MODES, default="all")
+        sector_id = _validate_sector_id(args.get("sector_id"))
+        sort_by = _validate_str_choice(args.get("sort_by"), "sort_by", ALLOWED_SORTS, default="strong_pr")
         symbols = (
             _validate_symbol_list(args["symbols"], "symbols", max_len=MAX_SCREEN_SYMBOLS)
             if args.get("symbols") is not None
@@ -1112,6 +1137,7 @@ class ReadOnlyStockMcpServer:
             symbol=first_sym,
             sector_id=sector_id,
             symbols=symbols,
+            exclude_symbols=exclude_symbols,
             label=label,
             kind=kind,
             mode=mode,
@@ -1202,7 +1228,7 @@ class ReadOnlyStockMcpServer:
             if args.get("symbols") is not None
             else None
         )
-        sector_id = str(args.get("sector_id") or "").strip()
+        sector_id = _validate_sector_id(args.get("sector_id"))
         filters = _validate_filters(args.get("filters"))
         label = _validate_label(args.get("label"))
         limit = _validate_int(args.get("limit"), "limit", 1, MAX_SCREEN_LIMIT, default=30)

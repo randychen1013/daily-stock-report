@@ -983,3 +983,57 @@ test('parseScreenerUrlOverrides, symbols filtering, and hydration priority prese
   assert.ok(html.includes('id="external-filter-banner"') && html.includes('hidden'));
   assert.ok(css.includes('.external-filter-banner[hidden]{display:none}'));
 });
+
+test('partitionConfigFiltersForDom preserves non-DOM MCP filter operators (gt/lt/known/pr) and rs_today_high alias', async () => {
+  const { partitionConfigFiltersForDom, screenerValue } = await import('../src/daily_stock_report/webapp/static/webapp/chart-model.mjs');
+
+  assert.equal(screenerValue({ symbol: '2330', indicators: { rs_today_at_high: true } }, 'rs_today_high'), true);
+
+  const cfg = sanitizeScreenerDraft({
+    filters: [
+      { key: 'eff_pr', op: 'gt', value: 85 },
+      { key: 'distance_sma50', op: 'lte', value: 10 },
+      { key: 'atr14_pct', op: 'lt', value: 4 },
+      { key: 'return_1', op: 'gt', value: 2 },
+      { key: 'pr', op: 'gte', value: 80 },
+      { key: 'sma200', op: 'known' },
+      { key: 'aligned', op: 'true' },
+      { key: 'sample_pr', op: 'known' },
+      { key: 'exchange', op: 'eq', value: '上市' },
+    ],
+  });
+  const partitioned = partitionConfigFiltersForDom(cfg, {
+    booleanKeys: new Set(['aligned', 'rs_new_high']),
+    numericKeys: new Set(['eff_pr', 'distance_sma50', 'atr14_pct', 'return_1']),
+    validExchanges: new Set(['上市', '上櫃']),
+  });
+  assert.equal(partitioned.prScope, '');
+  assert.equal(partitioned.exchange, '上市');
+  assert.equal(partitioned.prMinOperator, 'gt');
+  assert.deepEqual(partitioned.booleanSelects, { aligned: 'true' });
+  assert.deepEqual(partitioned.numericInputs, { 'eff_pr:gte': '85', 'distance_sma50:lte': '10' });
+  // Non-DOM conditions (lt, gt on return_1, pr>=80, sma200 known, standalone sample_pr known) MUST NOT be lost!
+  assert.deepEqual(partitioned.extraFilters, [
+    { key: 'atr14_pct', op: 'lt', value: 4 },
+    { key: 'return_1', op: 'gt', value: 2 },
+    { key: 'pr', op: 'gte', value: 80 },
+    { key: 'sma200', op: 'known' },
+    { key: 'sample_pr', op: 'known' },
+  ]);
+});
+
+test('exclude deep-link parameter removes symbols from the stateless view and stays draft-safe', async () => {
+  const parsed = parseScreenerUrlOverrides('?market=TW&exclude=2330,../x,2454,2330&label=test');
+  assert.ok(parsed);
+  assert.deepEqual(parsed.excludeSymbols, ['2330', '2454']);
+  assert.equal(parsed.symbols, null);
+  // exclude alone counts as an external override (banner + no draft save)
+  const onlyExclude = parseScreenerUrlOverrides('?market=US&exclude=NVDA');
+  assert.ok(onlyExclude?.hasExternalOverrides);
+  const rows = [{ symbol: '2330' }, { symbol: '2454' }, { symbol: '3491' }];
+  const kept = filterScreenerStocks(rows, { mode: 'all', excludeSymbols: parsed.excludeSymbols });
+  assert.deepEqual(kept.map(r => r.symbol), ['3491']);
+  // symbols whitelist and exclude intersect cleanly
+  const both = filterScreenerStocks(rows, { mode: 'all', symbols: ['2330', '3491'], excludeSymbols: ['2330'] });
+  assert.deepEqual(both.map(r => r.symbol), ['3491']);
+});

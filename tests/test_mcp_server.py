@@ -66,7 +66,7 @@ def mcp_bundle_dir(tmp_path: Path) -> Path:
             if i >= start_idx
         )
         tw_series.append(PriceSeries(sym, "split-adjusted-price-v1", bars))
-        tw_meta[sym] = {"name": name, "venue": venue}
+        tw_meta[sym] = {"name": name, "venue": venue, **({"market_cap": 25_000_000_000_000} if sym == "2330" else {})}
         if sym != "6285":  # Leave 6285 close-only (no source volume) to test volume=None preservation!
             tw_raw_ohlcv[sym] = {
                 b.date.isoformat(): (
@@ -589,3 +589,261 @@ def test_mcp_generated_deep_link_renders_cleanly_on_authenticated_screener(clien
     assert 'id="clear-external-filter"' in html
 
 
+def test_every_schema_catalog_field_resolves_on_real_overview_rows_and_strict_string_params(mcp_bundle_dir: Path):
+    import pytest
+    from daily_stock_report.mcp_server import FILTER_SCHEMA_CATALOG, McpToolInputError, ReadOnlyStockMcpServer, screener_value
+    from daily_stock_report.web_bundle import load_screener_overview
+
+    server = ReadOnlyStockMcpServer(output_dir=mcp_bundle_dir, base_url="https://stocks.example.test")
+    overview = load_screener_overview(mcp_bundle_dir / "daily-web-bundle.sqlite3", "TW")
+    full_row = next(r for r in overview["stocks"] if r["symbol"] == "2330")
+
+    # Every single key advertised in FILTER_SCHEMA_CATALOG must exist on row or row["indicators"] (never an unmapped typo!)
+    for field_spec in FILTER_SCHEMA_CATALOG:
+        key = field_spec["key"]
+        assert (
+            key in full_row
+            or key in full_row.get("indicators", {})
+            or key in ("rs_new_high", "close_above_sma50", "close_above_sma150", "close_above_sma200")
+        ), f"Catalog field {key!r} is missing from overview stock row and indicators!"
+        # For 2330 (full 260-session stock with OHLCV and market_cap), non-sample-only fields resolve cleanly
+        val = screener_value(full_row, key)
+        if key not in ("sample_pr", "equity_sample_pr"):
+            assert val is not None, f"Expected known value on full-history stock 2330 for {key!r}, got None"
+
+    # Friendly alias rs_today_high maps to rs_today_at_high
+    assert screener_value(full_row, "rs_today_high") == full_row["indicators"]["rs_today_at_high"]
+
+    # Non-string or control-character sector_id / kind / mode / sort_by / level rejected cleanly
+    with pytest.raises(McpToolInputError):
+        server.call_tool("screen_stocks", {"market": "TW", "kind": 123})
+    with pytest.raises(McpToolInputError):
+        server.call_tool("screen_stocks", {"market": "TW", "sector_id": ["not-a-string"]})
+    with pytest.raises(McpToolInputError):
+        server.call_tool("compare_relative_strength", {"market": "TW", "first_date": "2025-11-10", "second_date": "2025-11-12", "sector_id": "bad\x00sec"})
+    with pytest.raises(McpToolInputError):
+        server.call_tool("get_top_sectors", {"market": "TW", "level": 999})
+
+
+@pytest.mark.django_db
+def test_audit_pass1_security_redaction_axes_isolation_heavy_rs_limit_and_ro_invariance(
+    client, django_user_model, monkeypatch, settings, mcp_bundle_dir: Path, tmp_path: Path
+):
+    import hashlib
+    from concurrent.futures import ThreadPoolExecutor
+    from daily_stock_report.mcp_server import ReadOnlyStockMcpServer, _RS_COMPARE_CACHE
+    from daily_stock_report.webapp import mcp_views
+
+    mcp_views.reset_mcp_rate_limits_for_test()
+    _RS_COMPARE_CACHE.clear()
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.PRIVATE_OWNER_USE = True
+    settings.STOCK_REPORT_OUTPUT_DIR = mcp_bundle_dir
+    monkeypatch.setenv("STOCK_REPORT_MCP_TOKEN", VALID_TEST_MCP_TOKEN)
+
+    # 1. Repeated invalid Bearer tokens on /mcp/ must NOT lock out member web login via django-axes
+    user = django_user_model.objects.create_user(username="owner_audit", password="StrongPassword!12345")
+    ping_body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"})
+    for _ in range(8):
+        r = client.post("/mcp/", data=ping_body, content_type="application/json", HTTP_AUTHORIZATION="Bearer wrong-token-value-12345678901234567890")
+        assert r.status_code == 401
+    login_resp = client.post("/login/", {"username": "owner_audit", "password": "StrongPassword!12345"})
+    assert login_resp.status_code == 302
+    client.logout()
+
+    # 2. _sanitize_daily_update_status strips paths, channels, unknown fields, and symlinked status files
+    status_file = mcp_bundle_dir / "daily-update-status.json"
+    status_file.write_text(
+        json.dumps(
+            {
+                "schema": "daily-update-status-v1",
+                "status": "attention_required",
+                "error_code": "/Users/secret/path/must-not-leak",
+                "reason_code": "C:\\Windows\\secret\\leak",
+                "private_token": "super-secret-value",
+                "channels": {"gmail": {"recipient": "private@example.com"}, "telegram": {"bot_token": "secret-bot"}},
+                "website": {
+                    "status": "held_history_regression",
+                    "snapshot_id": "/var/data/secret",
+                    "regression_summary": {
+                        "markets": {
+                            "US": {
+                                "truncated_count": 1,
+                                "dropped_count": 0,
+                                "missing_benchmarks": ["../etc/passwd"],
+                                "sample_symbols": ["PBT", "/bad/symbol"],
+                            }
+                        }
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    server = ReadOnlyStockMcpServer(output_dir=mcp_bundle_dir, base_url="https://stocks.example.test")
+    pipe = server.call_tool("get_pipeline_status", {})
+    dumped = json.dumps(pipe)
+    for forbidden in ("secret", "private@example.com", "passwd", "/Users", "C:\\"):
+        assert forbidden not in dumped
+    assert pipe["daily_update"]["website"]["regression_summary"]["markets"]["US"]["sample_symbols"] == ["PBT"]
+
+    status_file.unlink()
+    secret_target = tmp_path / "outside-secret.json"
+    secret_target.write_text('{"status": "complete"}', encoding="utf-8")
+    status_file.symlink_to(secret_target)
+    assert server.call_tool("get_pipeline_status", {})["daily_update"] is None
+    status_file.unlink()
+
+    # 3. Heavy uncached full-market RS rate limit (429) vs subset fast-path & cached hits
+    monkeypatch.setattr(mcp_views, "MCP_MAX_FULL_RS_PER_MINUTE", 1)
+    monkeypatch.setattr(mcp_views, "MCP_MAX_REQUESTS_PER_MINUTE", 50)
+    mcp_views.reset_mcp_rate_limits_for_test()
+    _RS_COMPARE_CACHE.clear()
+    anchors = server.call_tool("compare_relative_strength", {"market": "TW"})
+    d1, d2, d3 = anchors["available_sessions_tail"][0], anchors["available_sessions_tail"][-2], anchors["available_sessions_tail"][-1]
+    auth = {"HTTP_AUTHORIZATION": f"Bearer {VALID_TEST_MCP_TOKEN}"}
+
+    # Subset RS call does NOT consume heavy full-market RS quota
+    r_sub = client.post(
+        "/mcp/",
+        data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "compare_relative_strength", "arguments": {"market": "TW", "first_date": d1, "second_date": d3, "symbols": ["2330", "3491"]}}}),
+        content_type="application/json",
+        **auth,
+    )
+    assert r_sub.status_code == 200
+
+    # 1st uncached full-market RS succeeds (quota=1); repeated identical call hits cache and still succeeds!
+    full_req_1 = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "compare_relative_strength", "arguments": {"market": "TW", "first_date": d1, "second_date": d3}}})
+    assert client.post("/mcp/", data=full_req_1, content_type="application/json", **auth).status_code == 200
+    assert client.post("/mcp/", data=full_req_1, content_type="application/json", **auth).status_code == 200
+
+    # 2nd distinct uncached full-market RS within 60s hits 429 heavy-RS rate limit!
+    full_req_2 = json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "compare_relative_strength", "arguments": {"market": "TW", "first_date": d1, "second_date": d2}}})
+    assert client.post("/mcp/", data=full_req_2, content_type="application/json", **auth).status_code == 429
+
+    # 4. Concurrent multi-thread tool execution leaves SQLite bundle byte-for-byte untouched
+    bundle_file = mcp_bundle_dir / "daily-web-bundle.sqlite3"
+    sha_before = hashlib.sha256(bundle_file.read_bytes()).hexdigest()
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [
+            pool.submit(server.call_tool, "screen_stocks", {"market": "TW", "limit": 5}),
+            pool.submit(server.call_tool, "get_top_sectors", {"market": "TW", "level": "small"}),
+            pool.submit(server.call_tool, "resolve_stocks", {"market": "TW", "queries": ["2330", "昇達科"]}),
+            pool.submit(server.call_tool, "get_stock_detail", {"market": "TW", "symbols": ["2330", "6999"]}),
+            pool.submit(server.call_tool, "get_stock_candles", {"market": "TW", "symbols": ["2330", "3491"], "bars": 20}),
+            pool.submit(server.call_tool, "compare_relative_strength", {"market": "TW", "first_date": d1, "second_date": d3}),
+        ]
+        for fut in futures:
+            assert isinstance(fut.result(), dict)
+    assert hashlib.sha256(bundle_file.read_bytes()).hexdigest() == sha_before
+
+
+
+
+
+
+def test_screen_stocks_deep_link_carries_exclude_symbols_so_web_view_matches_mcp_result(mcp_bundle_dir: Path):
+    from urllib.parse import parse_qs, urlsplit
+    from daily_stock_report.mcp_server import ReadOnlyStockMcpServer
+
+    server = ReadOnlyStockMcpServer(output_dir=mcp_bundle_dir, base_url="https://stocks.example.test")
+    res = server.call_tool("screen_stocks", {"market": "TW", "exclude_symbols": ["2330", "2454"], "limit": 50})
+    syms = {s["symbol"] for s in res["stocks"]}
+    assert not syms & {"2330", "2454"}
+    query = parse_qs(urlsplit(res["deep_link"]).query)
+    assert query["exclude"] == ["2330,2454"]
+    # Without exclude_symbols the parameter is omitted entirely
+    plain = server.call_tool("screen_stocks", {"market": "TW", "limit": 5})
+    assert "exclude" not in parse_qs(urlsplit(plain["deep_link"]).query)
+
+
+def test_audit_c_cross_runtime_python_mcp_to_nodejs_screener_deep_link_exact_parity(mcp_bundle_dir: Path):
+    import shutil
+    from urllib.parse import urlsplit
+    from daily_stock_report.mcp_server import ReadOnlyStockMcpServer
+    from daily_stock_report.web_bundle import load_screener_overview
+
+    repo_root = Path(__file__).resolve().parents[1]
+    pinned_ver = (repo_root / ".node-version").read_text(encoding="utf-8").strip()
+    local_node = repo_root / f".local-tools/node-v{pinned_ver}/bin/node"
+    node_bin = str(local_node) if local_node.is_file() else shutil.which("node")
+    if node_bin is None:
+        pytest.skip("node runtime unavailable")
+
+    server = ReadOnlyStockMcpServer(output_dir=mcp_bundle_dir, base_url="https://stocks.example.test")
+    overview = load_screener_overview(mcp_bundle_dir / "daily-web-bundle.sqlite3", "TW")
+
+    mcp_res = server.call_tool(
+        "screen_stocks",
+        {
+            "market": "TW",
+            "symbols": ["3491", "2313", "6285", "3017", "2330", "6999"],
+            "exclude_symbols": ["2330"],
+            "mode": "aligned",
+            "filters": [
+                {"key": "eff_pr", "op": "gt", "value": 40},
+                {"key": "atr14_pct", "op": "lt", "value": 20},
+                {"key": "sma200", "op": "known"},
+            ],
+            "sort_by": "ret20_desc",
+            "label": "低軌與散熱",
+            "limit": 50,
+        },
+    )
+    py_symbols = [row["symbol"] for row in mcp_res["stocks"]]
+    assert len(py_symbols) >= 2 and "2330" not in py_symbols and "6999" not in py_symbols
+
+    query_str = "?" + urlsplit(mcp_res["deep_link"]).query
+    js_probe = """
+import fs from 'node:fs';
+import {
+  filterScreenerStocks,
+  parseScreenerUrlOverrides,
+  partitionConfigFiltersForDom,
+  sortScreenerStocks,
+} from './src/daily_stock_report/webapp/static/webapp/chart-model.mjs';
+import { resolveScreenerHydrationPlan } from './src/daily_stock_report/webapp/static/webapp/screener.mjs';
+
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const overrides = parseScreenerUrlOverrides(input.query);
+const plan = resolveScreenerHydrationPlan({
+  explicitSector: '',
+  draft: { presetId: 'p1', config: { mode: 'minervini', scale_mode: 'log', bars: 252, filters: [{ key: 'eff_pr', op: 'gte', value: 99 }] } },
+  defaultPreset: null,
+  urlOverrides: overrides,
+});
+const part = partitionConfigFiltersForDom(plan.config, {
+  booleanKeys: new Set(['aligned', 'rs_new_high', 'rs_today_at_high', 'rs_today_breakout']),
+  numericKeys: new Set(['eff_pr', 'distance_sma50', 'atr14_pct', 'return_1', 'return_20']),
+  validExchanges: new Set(['TWSE', 'TPEx', '上市', '上櫃']),
+});
+const domFilters = [];
+for (const [k, op] of Object.entries(part.booleanSelects)) domFilters.push({ key: k, op });
+for (const [slot, val] of Object.entries(part.numericInputs)) {
+  const [k, rawOp] = slot.split(':');
+  domFilters.push({ key: k, op: k === 'eff_pr' && rawOp === 'gte' ? part.prMinOperator : rawOp, value: Number(val) });
+}
+const effectiveFilters = [...domFilters, ...part.extraFilters];
+const filtered = filterScreenerStocks(input.stocks, {
+  kind: plan.config.kind,
+  mode: plan.config.mode,
+  sectorId: plan.config.sector_id,
+  filters: effectiveFilters,
+  symbols: overrides.symbols,
+  excludeSymbols: overrides.excludeSymbols,
+});
+const sorted = sortScreenerStocks(filtered, plan.config.sort_by);
+process.stdout.write(JSON.stringify({ symbols: sorted.map(r => r.symbol), scale_mode: plan.config.scale_mode }));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", js_probe],
+        input=json.dumps({"query": query_str, "stocks": overview["stocks"]}),
+        text=True,
+        capture_output=True,
+        cwd=str(repo_root),
+        timeout=10,
+        check=True,
+    )
+    js_out = json.loads(proc.stdout)
+    assert js_out["symbols"] == py_symbols
+    assert js_out["scale_mode"] == "log"

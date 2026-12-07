@@ -12,7 +12,8 @@ import {
   formatPctChange,
   formatPrice,
   formatVolume,
-  parseScreenerUrlOverrides,
+   parseScreenerUrlOverrides,
+  partitionConfigFiltersForDom,
   sanitizeScreenerDraft,
   screenerValue,
   sortScreenerStocks,
@@ -378,6 +379,7 @@ async function initialize() {
     query: '',
     sortBy: 'strong_pr',
     filters: [],
+    extraFilters: [],
     limit: 150,
     filtered: [],
     upper: app.dataset.initialSymbol || stocks[0]?.symbol || '',
@@ -394,6 +396,7 @@ async function initialize() {
     watchlistOnly: false,
     externalUrlActive: false,
     externalSymbols: null,
+    externalExcludeSymbols: null,
     externalLabel: '',
     swing: null,
     rsCompare: null,
@@ -776,6 +779,7 @@ async function initialize() {
   }
 
   function resetFilterControlsDom() {
+    state.extraFilters = [];
     for (const control of $('filter-fields').querySelectorAll('input,select')) {
       control.value = control.id === 'pr-min-operator' ? 'gte' : '';
     }
@@ -784,36 +788,23 @@ async function initialize() {
 
   function populateFilterControlsFromConfig(cfg) {
     resetFilterControlsDom();
-    if (cfg.pr_scope) $('filter-pr-scope').value = cfg.pr_scope;
-    if (cfg.exchange) $('filter-exchange').value = cfg.exchange;
-    if (cfg.pr_min_operator) $('pr-min-operator').value = cfg.pr_min_operator;
-    let hasPrKnown = false;
-    let hasPrUnknown = false;
-    let hasSamplePrKnown = false;
-    let hasEffPrUnknown = false;
-    for (const cond of cfg.filters || []) {
-      if (cond.key === 'pr' && cond.op === 'known') hasPrKnown = true;
-      else if (cond.key === 'pr' && cond.op === 'unknown') hasPrUnknown = true;
-      else if (cond.key === 'sample_pr' && cond.op === 'known') hasSamplePrKnown = true;
-      else if (cond.key === 'eff_pr' && cond.op === 'unknown') hasEffPrUnknown = true;
-      else if (cond.key === 'exchange' && cond.op === 'eq' && !$('filter-exchange').value) {
-        $('filter-exchange').value = String(cond.value ?? '');
-      } else if (['true', 'false', 'unknown'].includes(cond.op)) {
-        const sel = $(`condition-${cond.key}`);
-        if (sel) sel.value = cond.op;
-      } else if (cond.key === 'eff_pr' && (cond.op === 'gt' || cond.op === 'gte')) {
-        $('pr-min-operator').value = cond.op;
-        const input = $('filter-fields').querySelector('input[data-key="eff_pr"][data-op="gte"]');
-        if (input && cond.value !== undefined) input.value = String(cond.value);
-      } else if (cond.op === 'gte' || cond.op === 'lte') {
-        const input = $('filter-fields').querySelector(`input[data-key="${cond.key}"][data-op="${cond.op}"]`);
-        if (input && cond.value !== undefined) input.value = String(cond.value);
-      }
+    const partitioned = partitionConfigFiltersForDom(cfg, {
+      booleanKeys: new Set(booleanFields.map(([k]) => k)),
+      numericKeys: new Set(numericFields.map(([k]) => k)),
+      validExchanges: new Set(stocks.map(s => s.exchange).filter(Boolean)),
+    });
+    state.extraFilters = partitioned.extraFilters;
+    if (partitioned.prScope) $('filter-pr-scope').value = partitioned.prScope;
+    if (partitioned.exchange) $('filter-exchange').value = partitioned.exchange;
+    $('pr-min-operator').value = partitioned.prMinOperator;
+    for (const [key, op] of Object.entries(partitioned.booleanSelects)) {
+      const sel = $(`condition-${key}`);
+      if (sel) sel.value = op;
     }
-    if (!$('filter-pr-scope').value) {
-      if (hasPrKnown) $('filter-pr-scope').value = 'formal';
-      else if (hasPrUnknown && hasSamplePrKnown) $('filter-pr-scope').value = 'sample';
-      else if (hasEffPrUnknown) $('filter-pr-scope').value = 'unknown';
+    for (const [slot, valStr] of Object.entries(partitioned.numericInputs)) {
+      const [key, op] = slot.split(':');
+      const input = $('filter-fields').querySelector(`input[data-key="${key}"][data-op="${op}"]`);
+      if (input) input.value = valStr;
     }
     syncFilterGroupBadges({ openActive: true });
   }
@@ -835,6 +826,7 @@ async function initialize() {
     if (scope === 'sample') state.filters.push({ key: 'pr', op: 'unknown' }, { key: 'sample_pr', op: 'known' });
     if (scope === 'unknown') state.filters.push({ key: 'eff_pr', op: 'unknown' });
     if ($('filter-exchange').value) state.filters.push({ key: 'exchange', op: 'eq', value: $('filter-exchange').value });
+    if (state.extraFilters?.length) state.filters.push(...state.extraFilters);
     state.limit = 150;
     updateList({ skipDraftSave });
   }
@@ -1391,6 +1383,7 @@ async function initialize() {
       query: state.query,
       filters: state.filters,
       symbols: state.externalSymbols,
+      excludeSymbols: state.externalExcludeSymbols,
     });
     if (state.watchlistOnly) {
       const wlSet = activeWatchlistSymbols();
@@ -2209,6 +2202,7 @@ async function initialize() {
   if (urlOverrides?.hasExternalOverrides) {
     state.externalUrlActive = true;
     state.externalSymbols = urlOverrides.symbols;
+    state.externalExcludeSymbols = urlOverrides.excludeSymbols || null;
     state.externalLabel = urlOverrides.label || '';
   }
   const draft = loadLocalDraft();
@@ -2230,6 +2224,7 @@ async function initialize() {
   $('clear-external-filter')?.addEventListener('click', async () => {
     state.externalUrlActive = false;
     state.externalSymbols = null;
+    state.externalExcludeSymbols = null;
     state.externalLabel = '';
     try {
       const cleanUrl = new URL(location.href);
@@ -2249,14 +2244,15 @@ async function initialize() {
       setPresetStatus: msg => { $('preset-status').textContent = msg; },
       applyConfig,
       renderFallback: () => {
+        resetFilterControlsDom();
         state.sectorId = '';
         state.mode = 'all';
         state.kind = '';
         state.sortBy = 'strong_pr';
         state.filters = [];
-        state.rsCompare = null;
+        $('preset-status').textContent = '已結束外部連結檢視。';
         renderHierarchy();
-        updateList({ skipDraftSave: true });
+        clearRsCompare({ skipDraftSave: true });
       },
     });
   });
