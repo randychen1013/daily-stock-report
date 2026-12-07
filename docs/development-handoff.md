@@ -1,14 +1,29 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T15:50+08:00`
+- **Last Agent** `Antigravity`
+- **Branch / Commit** `main` 功能提交並已推送部署 `ade72bf`（含 `ab20b58` `027` 雲端純唯讀 MCP Server、`891c9c8` `history-guard-v3` 有界法人改制重掛牌防線與 `ade72bf` 跨執行期深連結對齊及審視測試；`origin/main` = `ade72bf`）＋本交接與對話紀錄提交（純文件提交依規範不重推遠端避免無謂重部署）。
+- **Completed scope** 依使用者指示一次完成 `history-guard-v3` 修復、`027` 唯讀 MCP Server 嚴格三連審補測試、Railway 正式機部署上線與本機 `12/04` 快照同步：
+  1. **`history-guard-v3` 有界同代碼改制重掛牌放行**（[daily_update.py](../src/daily_stock_report/daily_update.py#L129-L216)、[026 規格](../specs/026-daily-screener-website/spec.md)）：非基準標的於新舊版皆具已驗證 `stocks.listed_on`、`new_listed_on > old_listed_on` 落在交易日曆內、新版具 `>= new_listed_on` 非零量有效棒且 `>= new_listed_on` 既有觀測日 100% 零缺漏時，豁免 `< new_listed_on` 舊法人歷史棒（如美股 `PBT` 改制為 `PBT Land and Minerals, Inc.`），並設每市場單次 `<= 5` 檔上限防系統性誤改。
+  2. **部署前嚴格審視與連續三輪零瑕疵補測試**（[mcp_server.py](../src/daily_stock_report/mcp_server.py)、[chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs)、[screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs)）：前期審查攔截並修復 `FILTER_SCHEMA_CATALOG` 欄位對齊（`rs_today_at_high`／`rs_today_breakout` 等 47 欄全實測校驗）、`partitionConfigFiltersForDom` 保留 `gt`/`lt`/`known` 非表單條件、`?exclude=` 深連結雙端一致與嚴格字串參數檢查後歸零重算；隨後連續通過 Audit A／B／C 三輪零生產瑕疵審查並逐輪新增邊界、混合歸責復原與 Python↔Node 跨執行期等價測試。
+  3. **正式機與本機雙端上線同步**：Railway 部署 `4cd2d79e`（`ade72bf`）達 `SUCCESS`，`startup_rebuild` 自動離線發布 `TW 2026-12-04 / US 2026-12-04`，`/mcp/` 在未設 `STOCK_REPORT_MCP_TOKEN` 下預設安全回 `404`。
+- **Untracked `data/local/` state** **Railway 雲端與本機 Mac 現已完全同步並發布最新快照 `daily-tw-2026-12-04-us-2026-12-04-bad6c31a0692a03ebfed`（`TW 2026-12-04 / US 2026-12-04`）**，零外部行情 API 重抓；兩端 `last-held-fingerprint.json` 已自動清除並更新 `last-published-fingerprint.json`，保留現役快取、最近 7 份 `.xlsx` 與根目錄未追蹤檔 `mcp_feature_task.md`（**請勿誤刪或重抓 API**）。
+- **Verification**
+  - 程式碼最後修改後：`PYTHONDONTWRITEBYTECODE=1 STOCK_REPORT_STATE_DIR=/tmp/stock-full-pytest .venv/bin/python -m pytest -p no:cacheprovider` **`1150 passed in 9.59s`**；`sh scripts/check_frontend.sh` **`34 pass, 0 fail`**；Django `check`（`0 issues`）、`makemigrations --check --dry-run`（`No changes detected`）、`uv build` 通過；`STOCK_REPORT_STATE_DIR=/tmp/stock-http-smoke sh scripts/check_web_http.sh` 真實跨程序 HTTP 冒煙 `"status": "passed"`。
+  - 線上與同步實測：Railway 部署 `4cd2d79e` `SUCCESS`，`startup_rebuild` 於 `2026-12-07T07:31:36Z` 完成 `"status": "complete", "website_status": "published_local", "market_dates": {"TW": "2026-12-04", "US": "2026-12-04"}`；`curl /healthz/` 回 `200`、`POST /mcp/` 回 `404`；本機執行 `railway_sync` 回傳 `"status": "synced", "snapshot_match": true, "temporary_key_revoked": true`；本機 `daily-web-bundle.sqlite3` `PRAGMA quick_check = ok` 且 `ReadOnlyStockMcpServer` 實庫唯讀查核通過；`git diff --check` 通過。
+- **Next / Constraints** 下次雲端排程為今日 `2026-12-07T17:30:00+08:00`（抓取今日 12/07 台股收盤）。若要啟用雲端 Hermes 連線正式機 `/mcp/`，只需依 [hermes-mcp-setup.md](integrations/hermes-mcp-setup.md) 於 Railway Variables 設定 `>= 32` 字元之 `STOCK_REPORT_MCP_TOKEN` 即可開通。既有維運優化待辦與待審重構（`48ac4ec`）維持原交接，嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價。
+
+---
+
+## Previous handoff · 2026-12-07T08:59+08:00
+
 - **Updated at** `2026-12-07T08:59+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（功能基準含本地未推送之 `ab20b58` `027` 雲端唯讀 MCP Server；正式站線上部署仍為 `ca6bc47`；本輪新增提交 Railway `12/04` 行情未更新之唯讀根因診斷紀錄，**依規範尚未推送 `origin`**）。
-- **Completed scope** 完成使用者指示「檢查 railway 正式機為什麼沒更新行情」之全鏈路唯讀診斷（詳見 [conversation-log.md](conversation-log.md)）：
-  1. **線上存活與磁碟狀態正常**：正式站 `/healthz/` 回 `200 {"status": "ok"}`；`railway logs --since 96h` 確認 `12/04 17:38+08`（`TW 12/04, US 12/03`）與 `12/05 10:48+08`（`TW 12/04, US 12/04`）皆已成功抓齊台股 2,723 檔與美股 12,300 檔原始行情，且 `11/30`（`ca6bc47`）上線之暫存包清理與 `last-held-fingerprint.json` 短路保護正常運作（週末 5 班排程皆 1 分鐘內短路結束，無磁碟爆滿問題；`12/05–12/06` 為週末休市，`12/07 08:54+08` 早於週一首班 `09:30` 排程）。
-  2. **精確根因（美股 `PBT` 信託改制重掛牌）**：兩端停在 `daily-tw-2026-12-03-us-2026-12-02-05ea4a610858be4f334c`，唯一原因為 `website_status: "held_history_regression"`（`US truncated_count=1, sample_symbols=["PBT"]`）。解碼 Massive 基本面快取確認：老牌信託 `Permian Basin Royalty Trust`（`CIK 0000319654`、`list_date: "1980-10-24"`、舊包 314 根 K 棒）於 12 月初改制轉換為新法人 **`PBT Land and Minerals, Inc.`**，沿用原代碼 `PBT` 但換發新 `CIK 0002142855`／`FIGI BBG025TKDTK0` 並重設 **`list_date: "2026-12-02"`**。[us_verification_snapshot.py](../src/daily_stock_report/market_data/us_verification_snapshot.py#L270-L272) 依規僅保留 `>= 2026-12-02` 的 3 根新公司日 K，但 [daily_update.py](../src/daily_stock_report/daily_update.py#L151-L185) `_history_regression_report` 尚未豁免「非基準標的 `stocks.listed_on` 推進前（`< new_listed_on`）之舊法人歷史棒」，故攔截發布。
-- **Untracked `data/local/` state** 純唯讀查核本機既有 `daily-update-status.json`、`last-held-fingerprint.json`、`daily-web-bundle.sqlite3`（`TW 12/03, US 12/02`）、候選包 `runs/20261205T080124177319Z/daily-web-bundle.sqlite3`（`TW 12/04, US 12/04`）與 `US-2026-12-04` 快取；**未異動任何快取、SQLite、報表或未追蹤檔 `mcp_feature_task.md`，請勿刪除或重抓 API**（修復後可零 API 直接離線重編放行）。
-- **Verification** 執行 `curl -fsS https://web-production-19dd57b3.up.railway.app/healthz/` 回 `200 {"status": "ok"}`；執行 `/Users/randychen/.railway/bin/railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --since 96h --lines 250 --json` 核對排程紀錄；唯讀比對新舊 SQLite 與 Massive 快取 payload；最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過。本輪未改程式碼故未重跑測試套件（前提交 `ab20b58` 已通過 `1143 passed` pytest 與 `32 passed` 前端測試）。
-- **Next / Constraints** 待使用者確認：(1) 實作 `_history_regression_report` 有界重掛牌豁免（`history-guard-v3`：非基準標的 `new_listed_on > old_listed_on` 時僅要求保留 `>= new_listed_on` 之有效棒，且設每市場單次豁免檔數上限防系統性誤改）與對應規格／TDD 測試；(2) 是否連同本地 `ab20b58`（`027` 唯讀 MCP Server，未設 Token 時預設 `404` 零影響）一併推送 `origin` 觸發 Railway 部署與 `startup_rebuild`。嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價；待審重構 `48ac4ec` 維持事前核准邊界。
+- **Branch / Commit** `main`（查核基準 `ab20b58`，提交診斷紀錄 `626f99c`）。
+- **Completed scope** 完成 Railway 正式機未更新 `12/04` 行情之唯讀根因診斷：確認線上存活與磁碟空間健康，定位美股 `PBT`（`Permian Basin Royalty Trust`）改制重組為新法人 `PBT Land and Minerals, Inc.` 並重設 `list_date: "2026-12-02"`，觸發 `held_history_regression`。
+- **Untracked `data/local/` state** 純唯讀查核，未異動快取或資料庫。
+- **Verification** 正式站 `/healthz/` `200`、`railway logs --since 96h`、新舊 SQLite 與 Massive 快取比對及 `git diff --check` 通過。
+- **Next / Constraints** 待使用者授權實作 `history-guard-v3` 並連同 `027` 部署上線。
 
 ---
 

@@ -5,6 +5,30 @@
 
 ---
 
+## 2026-12-07T15:50+08:00｜Antigravity｜實作 history-guard-v3、執行部署前嚴格三連審補測試並完成 Railway 與本機 12/04 快照＋027 唯讀 MCP 同步上線
+
+- **使用者指示原文**：
+  1. 「照你建議更新 如果可以的話 就一次全部完成上線 除非有很重要的判斷要我先確認 不然直接完成 檢查 測試 部署 部屬前再嚴格審視三次 每一次都要補上測試 連續三次沒問題才能部署 不然從頭計算」
+  2. （額度恢復後）「繼續剛剛因為沒額度中斷的任務」
+- **核心實作與部署前嚴格審視（含「發現問題即修復並歸零重算，連續三次零瑕疵＋逐輪補測試」完整紀錄）**：
+  1. **實作 `history-guard-v3` 有界同代碼改制重掛牌防線**（[daily_update.py](../src/daily_stock_report/daily_update.py#L129-L216)，提交 `891c9c8`）：
+     - 同步更新 [026 規格](../specs/026-daily-screener-website/spec.md)、[requirements-summary.md](requirements-summary.md) 與 [cloud-deployment.md](integrations/cloud-deployment.md)。
+     - 當非基準標的（排除 `IX0001`、`QQQ`）於新舊版皆具備已驗證 ISO `stocks.listed_on` 日期、新版 `new_listed_on > old_listed_on` 且落在有效交易日曆 `sessions_<market>` 內、新版至少有 1 根 `>= new_listed_on` 之非零量有效棒、且 `>= new_listed_on` 之既有觀測日 **100% 零缺漏**時，允許豁免 `< new_listed_on` 之舊法人歷史棒，並設定**每市場單次最多豁免 5 檔（`_MAX_RELISTED_PER_MARKET = 5`）**防止上游系統性誤改 `list_date`。
+  2. **前期深度審查發現之 3 項跨模組邊界瑕疵（立即修復並依規將連續無問題計數歸零 `0/3`）**（提交 `ade72bf`）：
+     - **MCP 欄位目錄對齊**：將 [mcp_server.py](../src/daily_stock_report/mcp_server.py) `FILTER_SCHEMA_CATALOG` 之 `rs_today_high` 正名為真實指標鍵 `rs_today_at_high` 與 `rs_today_breakout`，補齊 `sma50_cross_sma150/200`、`sma150_cross_sma200`、`turnover126`、`equity_sample_pr`（保留 `rs_today_high` 相容別名），並強制字串型別驗證（`sector_id`、`kind`、`mode`、`sort_by`、`level`）。
+     - **前端非表單運算子保留與返回重設**：於 [chart-model.mjs](../src/daily_stock_report/webapp/static/webapp/chart-model.mjs) 新增純函式 `partitionConfigFiltersForDom` 並串接 [screener.mjs](../src/daily_stock_report/webapp/static/webapp/screener.mjs) `state.extraFilters`，確保 MCP 深連結帶入之 `gt`／`lt`／`known` 等非表單控制項條件在 `readFilters()` 時不被洗掉；同時補強 `#clear-external-filter` 無草稿回退時之 DOM 表單與 RS 欄位清空。
+     - **`exclude_symbols` 深連結雙端一致**：`build_screener_deep_link` 與前端 `parseScreenerUrlOverrides`／`filterScreenerStocks` 同步支援 `?exclude=...`，確保排除指定代碼後網頁與 MCP 結果 100% 一致（修復後再次歸零重算連續審視次數）。
+  3. **歸零後連續三輪零生產程式碼瑕疵審視與逐輪補測試（`1/3 → 2/3 → 3/3` 全過）**：
+     - **Audit A（`1/3` 零瑕疵）**：審查 `history-guard-v3` 舊表結構與邊界；新增測試驗證舊版無 `listed_on` 欄位、`listed_on` 倒退或不變、重掛牌後僅有 `v=0` 預掛棒皆嚴格攔截，以及台股同規則有界重掛牌放行。
+     - **Audit B（`2/3` 零瑕疵）**：審查雲端 `startup_rebuild`、`last-held-fingerprint` 失效復原與 `railway_sync` 零重抓恢復路徑；新增編排測試驗證 `PBT` 合法重掛牌與 `NVDA` 真缺棒並存時精準只歸責 `NVDA`，且修復後離線重編自動清除 `last-held-fingerprint.json`。
+     - **Audit C（`3/3` 零瑕疵）**：審查 Python MCP ↔ Node.js 前端跨執行期深連結等價性、靜態 `.mjs` 版號與 Docker/CI 打包；新增跨執行期測試由 Python 呼叫 `screen_stocks` 產出 `deep_link` 並直接啟動真實 Node.js 載入 `chart-model.mjs`／`screener.mjs` 驗證篩選與排序結果逐檔完全一致（另於首輪補齊 `/mcp/` 失敗不觸發 `django-axes` 會員鎖定、路徑／通道脫敏、重型 RS `429` 限流與多執行緒 `?mode=ro` 雜湊不變測試）。
+- **全套本地驗證、Railway 正式機上線與本機同步實測結果**：
+  1. **本地完整閘門**：`pytest` **`1150 passed in 9.59s`**；Django `check` `0 issues`；`makemigrations --check --dry-run` `No changes detected`；`sh scripts/check_frontend.sh` **`34 pass, 0 fail`**；`uv build` 成功；隔離式真實跨程序 `sh scripts/check_web_http.sh` 回傳 `"status": "passed"`（11 項端點檢查全過）。
+  2. **Railway 正式機部署與 `12/04` 自動補發**：推送 `ade72bf` 至 `origin/main` 後，GitHub Actions CI 通過並觸發 Railway 部署 `4cd2d79e-4388-447d-90dd-f96b98fcd79f` 達 **`SUCCESS`**；容器啟動自動執行 `startup_rebuild` 並於 `2026-12-07T07:31:36Z`（台北 `15:31:36`）完成 **`"status": "complete", "website_status": "published_local", "market_dates": {"TW": "2026-12-04", "US": "2026-12-04"}`**（下次排程 `2026-12-07T17:30:00+08:00`）；線上 `/healthz/` 回 `200`，未設 Token 之 `POST /mcp/` 安全回 `404`。
+  3. **本機 Mac 同步一致**：執行 `railway_sync` 回傳 **`"status": "synced", "snapshot_match": true, "temporary_key_revoked": true`**，雲端與本機已完全對齊快照 `daily-tw-2026-12-04-us-2026-12-04-bad6c31a0692a03ebfed`（`PBT` 更新為 `PBT Land and Minerals, Inc.` 收盤 `29.32`）；本機 SQLite `PRAGMA quick_check = ok` 且 `ReadOnlyStockMcpServer` 實庫唯讀冒煙通過。
+
+---
+
 ## 2026-12-07T08:59+08:00｜Antigravity｜檢查 Railway 正式機未更新 12/04 行情之唯讀根因診斷（美股 PBT 信託改制重掛牌觸發 held_history_regression）
 
 - **使用者原文**：「檢查railway 正式機為什麼沒更新行情」
