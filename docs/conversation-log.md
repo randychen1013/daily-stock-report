@@ -5,6 +5,13 @@
 
 ---
 
+## 2026-12-07T22:04+08:00｜Codex｜確認 Fugle 行情金鑰檔案位置
+
+- **使用者問題**「那我的 API Key放在哪個資料夾裡面，哪一個檔案。」
+- 本機 `data/local/market-data-credentials/keys.json` 存在，`stat` 顯示權限 `0600`。Railway 部署紀錄的對應位置是 `/data/local/market-data-credentials/keys.json`。Fugle 使用 JSON 欄位 `FUGLE_API_KEY`。本輪未讀取金鑰內容或連線 Railway。
+
+---
+
 ## 2026-12-07T22:00+08:00｜Codex｜查核 Fugle 行情金鑰有無上 GitHub
 
 - **使用者問題**「那这样我的 API key有存在 GitHub上面吗？这样是不是很危险？」
