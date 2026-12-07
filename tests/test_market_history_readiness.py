@@ -312,3 +312,225 @@ def test_history_guard_ignores_removed_zero_volume_source_bars_but_protects_trad
     res_bench = publish_website_bundle(v5_drop_bench, out, snapshot_id='v5')
     assert res_bench['status'] == 'held_history_regression'
     assert res_bench['regression_summary']['markets']['US']['sample_symbols'] == ['QQQ']
+
+
+def test_history_guard_allows_bounded_verified_relisting_but_blocks_post_relist_gaps_and_mass_resets(tmp_path):
+    import sqlite3
+    from daily_stock_report.daily_update import HISTORY_GUARD_VERSION, publish_website_bundle
+
+    assert HISTORY_GUARD_VERSION == 'history-guard-v3'
+    sessions_old = ['2026-11-30', '2026-12-01', '2026-12-02']
+    sessions_new = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
+
+    def bar(day, vol=1000):
+        return [day, '30', '31', '29', '30', vol, True, '30', True]
+
+    full_old = [bar(d) for d in sessions_old]
+    full_new = [bar(d) for d in sessions_new]
+
+    def write_bundle(path, identity, sessions, us_rows, *, qqq_listed='1999-03-10', qqq_bars=None):
+        with sqlite3.connect(path) as con:
+            con.execute('CREATE TABLE meta(key TEXT,value TEXT)')
+            con.executemany('INSERT INTO meta VALUES (?,?)', [
+                ('snapshot_id', identity),
+                ('as_of_TW', sessions[-1]),
+                ('as_of_US', sessions[-1]),
+                ('sessions_TW', json.dumps(sessions)),
+                ('sessions_US', json.dumps(sessions)),
+            ])
+            con.execute('CREATE TABLE stocks(market TEXT,symbol TEXT,kind TEXT,listed_on TEXT)')
+            con.execute('CREATE TABLE candles(market TEXT,symbol TEXT,series_json TEXT)')
+            con.execute('INSERT INTO stocks VALUES (?,?,?,?)', ('TW', '2330', 'common_stock', '1994-09-05'))
+            con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', '2330', json.dumps([bar(d) for d in sessions])))
+            con.execute('INSERT INTO stocks VALUES (?,?,?,?)', ('TW', 'IX0001', 'index', None))
+            con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', 'IX0001', json.dumps([bar(d) for d in sessions])))
+            con.execute('INSERT INTO stocks VALUES (?,?,?,?)', ('US', 'QQQ', 'index', qqq_listed))
+            con.execute(
+                'INSERT INTO candles VALUES (?,?,?)',
+                ('US', 'QQQ', json.dumps(qqq_bars if qqq_bars is not None else [bar(d) for d in sessions])),
+            )
+            for sym, kind, listed_on, sym_bars in us_rows:
+                con.execute('INSERT INTO stocks VALUES (?,?,?,?)', ('US', sym, kind, listed_on))
+                con.execute('INSERT INTO candles VALUES (?,?,?)', ('US', sym, json.dumps(sym_bars)))
+        return path
+
+    out = tmp_path / 'out'
+    out.mkdir(mode=0o700)
+
+    # Seed published bundle: PBT (1980-10-24), UNVER (None), R01..R06 (1990-01-02).
+    seed_us = [
+        ('PBT', 'common_stock', '1980-10-24', full_old),
+        ('UNVER', 'common_stock', None, full_old),
+        *[(f'R{i:02d}', 'common_stock', '1990-01-02', full_old) for i in range(1, 7)],
+    ]
+    v1 = write_bundle(tmp_path / 'v1.db', 'v1', sessions_old, seed_us)
+    assert publish_website_bundle(v1, out, snapshot_id='v1')['status'] == 'published_local'
+
+    # 1. PBT reorganizes into C-Corp on 2026-12-02: pre-12/02 trust bars omitted, >=12/02 intact -> PUBLISHED!
+    pbt_relisted_bars = [bar('2026-12-02'), bar('2026-12-03'), bar('2026-12-04')]
+    v2_ok_rows = [
+        ('PBT', 'common_stock', '2026-12-02', pbt_relisted_bars),
+        ('UNVER', 'common_stock', None, full_new),
+        *[(f'R{i:02d}', 'common_stock', '1990-01-02', full_new) for i in range(1, 7)],
+    ]
+    v2_ok = write_bundle(tmp_path / 'v2_ok.db', 'v2_ok', sessions_new, v2_ok_rows)
+    assert publish_website_bundle(v2_ok, out, snapshot_id='v2_ok')['status'] == 'published_local'
+
+    # Reset back to v1 state in a fresh output dir to test rejection cases cleanly against the prior entity history.
+    out_guard = tmp_path / 'out_guard'
+    out_guard.mkdir(mode=0o700)
+    assert publish_website_bundle(v1, out_guard, snapshot_id='v1')['status'] == 'published_local'
+
+    # 2. Post-relisting bar missing (2026-12-02 was observed in v1 and is >= new_listed_on, but omitted) -> BLOCKED!
+    v_missing_post = write_bundle(
+        tmp_path / 'v_missing_post.db',
+        'v_missing_post',
+        sessions_new,
+        [
+            ('PBT', 'common_stock', '2026-12-02', [bar('2026-12-03'), bar('2026-12-04')]),
+            ('UNVER', 'common_stock', None, full_new),
+            *[(f'R{i:02d}', 'common_stock', '1990-01-02', full_new) for i in range(1, 7)],
+        ],
+    )
+    res_post = publish_website_bundle(v_missing_post, out_guard, snapshot_id='v_missing_post')
+    assert res_post['status'] == 'held_history_regression'
+    assert res_post['regression_summary']['markets']['US']['sample_symbols'] == ['PBT']
+
+    # 3. Unverified prior listed_on (None -> 2026-12-02) dropping old bars -> BLOCKED!
+    v_unver = write_bundle(
+        tmp_path / 'v_unver.db',
+        'v_unver',
+        sessions_new,
+        [
+            ('PBT', 'common_stock', '1980-10-24', full_new),
+            ('UNVER', 'common_stock', '2026-12-02', pbt_relisted_bars),
+            *[(f'R{i:02d}', 'common_stock', '1990-01-02', full_new) for i in range(1, 7)],
+        ],
+    )
+    res_unver = publish_website_bundle(v_unver, out_guard, snapshot_id='v_unver')
+    assert res_unver['status'] == 'held_history_regression'
+    assert res_unver['regression_summary']['markets']['US']['sample_symbols'] == ['UNVER']
+
+    # 4. Non-session / future new_listed_on ('2026-12-05' weekend) or empty candidate bars -> BLOCKED!
+    v_future = write_bundle(
+        tmp_path / 'v_future.db',
+        'v_future',
+        sessions_new,
+        [
+            ('PBT', 'common_stock', '2026-12-05', []),
+            ('UNVER', 'common_stock', None, full_new),
+            *[(f'R{i:02d}', 'common_stock', '1990-01-02', full_new) for i in range(1, 7)],
+        ],
+    )
+    res_future = publish_website_bundle(v_future, out_guard, snapshot_id='v_future')
+    assert res_future['status'] == 'held_history_regression'
+    assert res_future['regression_summary']['markets']['US']['sample_symbols'] == ['PBT']
+
+    # 5. Benchmark QQQ advancing listed_on and dropping bars -> BLOCKED!
+    v_bench = write_bundle(
+        tmp_path / 'v_bench.db',
+        'v_bench',
+        sessions_new,
+        [
+            ('PBT', 'common_stock', '1980-10-24', full_new),
+            ('UNVER', 'common_stock', None, full_new),
+            *[(f'R{i:02d}', 'common_stock', '1990-01-02', full_new) for i in range(1, 7)],
+        ],
+        qqq_listed='2026-12-02',
+        qqq_bars=pbt_relisted_bars,
+    )
+    res_bench_relist = publish_website_bundle(v_bench, out_guard, snapshot_id='v_bench')
+    assert res_bench_relist['status'] == 'held_history_regression'
+    assert res_bench_relist['regression_summary']['markets']['US']['sample_symbols'] == ['QQQ']
+
+    # 6. Per-market cap: 6 relisted symbols (> 5) in one update -> BLOCKED; 5 relisted symbols (<= 5) -> ALLOWED!
+    v_six = write_bundle(
+        tmp_path / 'v_six.db',
+        'v_six',
+        sessions_new,
+        [
+            ('PBT', 'common_stock', '1980-10-24', full_new),
+            ('UNVER', 'common_stock', None, full_new),
+            *[(f'R{i:02d}', 'common_stock', '2026-12-02', pbt_relisted_bars) for i in range(1, 7)],
+        ],
+    )
+    res_six = publish_website_bundle(v_six, out_guard, snapshot_id='v_six')
+    assert res_six['status'] == 'held_history_regression'
+    assert res_six['regression_summary']['markets']['US']['truncated_count'] == 6
+    assert res_six['regression_summary']['markets']['US']['sample_symbols'] == ['R01', 'R02', 'R03', 'R04', 'R05', 'R06']
+
+    v_five = write_bundle(
+        tmp_path / 'v_five.db',
+        'v_five',
+        sessions_new,
+        [
+            ('PBT', 'common_stock', '1980-10-24', full_new),
+            ('UNVER', 'common_stock', None, full_new),
+            *[(f'R{i:02d}', 'common_stock', '2026-12-02', pbt_relisted_bars) for i in range(1, 6)],
+            ('R06', 'common_stock', '1990-01-02', full_new),
+        ],
+    )
+    assert publish_website_bundle(v_five, out_guard, snapshot_id='v_five')['status'] == 'published_local'
+
+
+def test_audit_a_relisting_guard_stays_strict_for_legacy_schema_zero_volume_and_earlier_listing(tmp_path):
+    import sqlite3
+    from daily_stock_report.daily_update import publish_website_bundle
+
+    sessions = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03']
+
+    def bar(day, vol=1000):
+        return [day, '10', '11', '9', '10', vol, True, '10', True]
+
+    def write(path, identity, rows, *, with_listed=True):
+        with sqlite3.connect(path) as con:
+            con.execute('CREATE TABLE meta(key TEXT,value TEXT)')
+            con.executemany('INSERT INTO meta VALUES (?,?)', [
+                ('snapshot_id', identity), ('as_of_TW', sessions[-1]), ('as_of_US', sessions[-1]),
+                ('sessions_TW', json.dumps(sessions)), ('sessions_US', json.dumps(sessions)),
+            ])
+            cols = 'market TEXT,symbol TEXT,kind TEXT' + (',listed_on TEXT' if with_listed else '')
+            con.execute(f'CREATE TABLE stocks({cols})')
+            con.execute('CREATE TABLE candles(market TEXT,symbol TEXT,series_json TEXT)')
+            base = [('TW', 'IX0001', 'index', None, [bar(d) for d in sessions]),
+                    ('US', 'QQQ', 'index', None, [bar(d) for d in sessions])]
+            for market, sym, kind, listed, bars in base + rows:
+                if with_listed:
+                    con.execute('INSERT INTO stocks VALUES (?,?,?,?)', (market, sym, kind, listed))
+                else:
+                    con.execute('INSERT INTO stocks VALUES (?,?,?)', (market, sym, kind))
+                con.execute('INSERT INTO candles VALUES (?,?,?)', (market, sym, json.dumps(bars)))
+        return path
+
+    full = [bar(d) for d in sessions]
+    relisted = [bar('2026-12-02'), bar('2026-12-03')]
+
+    # 1. Legacy previous bundle without stocks.listed_on column -> cannot verify advance -> BLOCKED.
+    out1 = tmp_path / 'out1'; out1.mkdir(mode=0o700)
+    legacy = write(tmp_path / 'legacy.db', 'legacy', [('US', 'PBT', 'common_stock', None, full)], with_listed=False)
+    assert publish_website_bundle(legacy, out1, snapshot_id='legacy')['status'] == 'published_local'
+    cand = write(tmp_path / 'cand1.db', 'cand1', [('US', 'PBT', 'common_stock', '2026-12-02', relisted)])
+    res = publish_website_bundle(cand, out1, snapshot_id='cand1')
+    assert res['status'] == 'held_history_regression'
+    assert res['regression_summary']['markets']['US']['sample_symbols'] == ['PBT']
+
+    # 2. listed_on moving EARLIER (or unchanged) never exempts truncation.
+    out2 = tmp_path / 'out2'; out2.mkdir(mode=0o700)
+    seed = write(tmp_path / 'seed2.db', 'seed2', [('US', 'PBT', 'common_stock', '2026-12-01', full[1:])])
+    assert publish_website_bundle(seed, out2, snapshot_id='seed2')['status'] == 'published_local'
+    earlier = write(tmp_path / 'earlier.db', 'earlier', [('US', 'PBT', 'common_stock', '1990-01-02', relisted)])
+    assert publish_website_bundle(earlier, out2, snapshot_id='earlier')['status'] == 'held_history_regression'
+
+    # 3. Post-relisting date present only as a zero-volume placeholder -> not real evidence -> BLOCKED.
+    out3 = tmp_path / 'out3'; out3.mkdir(mode=0o700)
+    seed3 = write(tmp_path / 'seed3.db', 'seed3', [('US', 'PBT', 'common_stock', '1980-10-24', full)])
+    assert publish_website_bundle(seed3, out3, snapshot_id='seed3')['status'] == 'published_local'
+    zero_post = write(tmp_path / 'zero.db', 'zero', [('US', 'PBT', 'common_stock', '2026-12-02', [bar('2026-12-02', 0), bar('2026-12-03')])])
+    assert publish_website_bundle(zero_post, out3, snapshot_id='zero')['status'] == 'held_history_regression'
+
+    # 4. TW market obeys the same bounded relisting rule (allowed) while US truncation elsewhere still blocks.
+    tw_seed = write(tmp_path / 'tw_seed.db', 'tw_seed', [('TW', '9999', 'common_stock', '2000-01-04', full)])
+    out4 = tmp_path / 'out4'; out4.mkdir(mode=0o700)
+    assert publish_website_bundle(tw_seed, out4, snapshot_id='tw_seed')['status'] == 'published_local'
+    tw_relist = write(tmp_path / 'tw_relist.db', 'tw_relist', [('TW', '9999', 'common_stock', '2026-12-02', relisted)])
+    assert publish_website_bundle(tw_relist, out4, snapshot_id='tw_relist')['status'] == 'published_local'

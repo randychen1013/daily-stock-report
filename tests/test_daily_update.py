@@ -603,3 +603,112 @@ def test_held_runs_prune_superseded_sqlite_clean_failed_builds_and_short_circuit
                           now=datetime(2026, 11, 30, 9, 30, tzinfo=timezone.utc))
     assert r5['status'] == 'complete' and r5['website']['status'] == 'published_local'
     assert not (tmp_path / 'state' / 'last-held-fingerprint.json').exists()
+
+
+
+def test_audit_b_relisted_bundle_recovers_from_prior_held_state_and_isolates_unrelated_truncation(tmp_path):
+    sessions_old = ['2026-12-01', '2026-12-02']
+    sessions_new = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
+
+    def bar(day):
+        return [day, '30', '31', '29', '30', 1000, True, '30', True]
+
+    def make_relist_bundle(path, identity, sessions, us_rows):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(path) as con:
+            con.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+            con.executemany('INSERT INTO meta VALUES (?, ?)', [
+                ('snapshot_id', identity),
+                ('as_of_TW', sessions[-1]),
+                ('as_of_US', sessions[-1]),
+                ('is_full_market_complete', '1'),
+                ('sessions_TW', json.dumps(sessions)),
+                ('sessions_US', json.dumps(sessions)),
+            ])
+            con.execute('CREATE TABLE stocks (market TEXT, symbol TEXT, kind TEXT, listed_on TEXT)')
+            con.execute('CREATE TABLE candles (market TEXT, symbol TEXT, series_json TEXT)')
+            base = [
+                ('TW', '2330', 'common_stock', '1994-09-05', [bar(d) for d in sessions]),
+                ('TW', 'IX0001', 'index', None, [bar(d) for d in sessions]),
+                ('US', 'QQQ', 'index', '1999-03-10', [bar(d) for d in sessions]),
+            ]
+            for market, sym, kind, listed_on, bars in base + us_rows:
+                con.execute('INSERT INTO stocks VALUES (?, ?, ?, ?)', (market, sym, kind, listed_on))
+                con.execute('INSERT INTO candles VALUES (?, ?, ?)', (market, sym, json.dumps(bars)))
+        path.chmod(0o600)
+        return path
+
+    preflight_sources(tmp_path)
+    cfg = {
+        **config(tmp_path),
+        'delivery_mode': 'web_only',
+        'prune_old_run_bundles': True,
+    }
+    sources = {
+        'tw_source_dir': str(tmp_path / 'tw-source'),
+        'tw_prices_dir': str(tmp_path / 'tw-prices'),
+        'us_dir': str(tmp_path / 'us'),
+    }
+    save_private_json(tmp_path / 'state' / 'current-sources.json', {'schema': 'daily-current-sources-v1', 'sources': sources}, replace=True)
+
+    # 1. Seed published 12/02 bundle where PBT has 1980-10-24 and NVDA has 1999-01-22
+    make_relist_bundle(
+        tmp_path / 'outputs' / 'daily-web-bundle.sqlite3',
+        'snap-1202',
+        sessions_old,
+        [
+            ('US', 'PBT', 'common_stock', '1980-10-24', [bar(d) for d in sessions_old]),
+            ('US', 'NVDA', 'common_stock', '1999-01-22', [bar(d) for d in sessions_old]),
+        ],
+    )
+    # Pre-seed a stale last-held-fingerprint from an older guard version (simulating 12/04 held state on Railway)
+    save_private_json(
+        tmp_path / 'state' / 'last-held-fingerprint.json',
+        {
+            'schema': 'daily-held-fingerprint-v1',
+            'fingerprint': '0' * 64,
+            'snapshot_id': 'snap-1204',
+            'website': {'status': 'held_history_regression', 'snapshot_id': 'snap-1202'},
+        },
+        replace=True,
+    )
+
+    # 2. If NVDA genuinely truncates alongside PBT's valid relisting, publication stays held and ONLY blames NVDA!
+    def build_mixed(**kwargs):
+        out = Path(kwargs['output_dir'])
+        wb = make_relist_bundle(
+            out / 'daily-web-bundle.sqlite3',
+            'snap-mixed',
+            sessions_new,
+            [
+                ('US', 'PBT', 'common_stock', '2026-12-02', [bar('2026-12-02'), bar('2026-12-03'), bar('2026-12-04')]),
+                ('US', 'NVDA', 'common_stock', '1999-01-22', [bar('2026-12-03'), bar('2026-12-04')]),
+            ],
+        )
+        return {'snapshot_id': 'snap-mixed', 'web_bundle_path': str(wb), 'markets': {'TW': {'as_of': '2026-12-04'}, 'US': {'as_of': '2026-12-04'}}}
+
+    r_mixed = run_daily_update(cfg, refresh=False, send=False, builder=build_mixed, now=datetime(2026, 12, 7, 1, 0, tzinfo=timezone.utc))
+    assert r_mixed['status'] == 'attention_required'
+    assert r_mixed['website']['status'] == 'held_history_regression'
+    assert r_mixed['website']['regression_summary']['markets']['US']['sample_symbols'] == ['NVDA']
+
+    # 3. Offline startup_rebuild (refresh=False, send=False) with valid PBT relisting + intact NVDA publishes cleanly and clears held state!
+    def build_clean_1204(**kwargs):
+        out = Path(kwargs['output_dir'])
+        wb = make_relist_bundle(
+            out / 'daily-web-bundle.sqlite3',
+            'snap-1204',
+            sessions_new,
+            [
+                ('US', 'PBT', 'common_stock', '2026-12-02', [bar('2026-12-02'), bar('2026-12-03'), bar('2026-12-04')]),
+                ('US', 'NVDA', 'common_stock', '1999-01-22', [bar(d) for d in sessions_new]),
+            ],
+        )
+        return {'snapshot_id': 'snap-1204', 'web_bundle_path': str(wb), 'markets': {'TW': {'as_of': '2026-12-04'}, 'US': {'as_of': '2026-12-04'}}}
+
+    r_ok = run_daily_update(cfg, refresh=False, send=False, builder=build_clean_1204, now=datetime(2026, 12, 7, 2, 0, tzinfo=timezone.utc))
+    assert r_ok['status'] == 'complete'
+    assert r_ok['website']['status'] == 'published_local'
+    assert r_ok['website']['snapshot_id'] == 'snap-1204'
+    assert not (tmp_path / 'state' / 'last-held-fingerprint.json').exists()
+    assert (tmp_path / 'state' / 'last-published-fingerprint.json').is_file()

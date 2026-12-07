@@ -548,7 +548,7 @@ def test_startup_rebuild_triggers_offline_update_only_when_bundle_versions_stale
     ]
 
 
-def test_startup_rebuild_triggers_when_current_sources_ahead_of_published_bundle_unless_held(scheduler, tmp_path):
+def test_startup_rebuild_triggers_when_current_sources_ahead_of_published_bundle_unless_held(scheduler, monkeypatch, tmp_path):
     from daily_stock_report.daily_update import _sources_fingerprint
     from daily_stock_report.market_data.acquisition_io import save_private_json
     from daily_stock_report.market_data.sector_taxonomy import TW_TAXONOMY_VERSION, US_TAXONOMY_VERSION
@@ -596,6 +596,26 @@ def test_startup_rebuild_triggers_when_current_sources_ahead_of_published_bundle
         },
     )
     assert scheduler._published_bundle_needs_rebuild(layout) is False
+
+    # Bumping HISTORY_GUARD_VERSION invalidates an older held fingerprint and triggers startup_rebuild!
+    import daily_stock_report.daily_update as du_mod
+
+    assert du_mod.HISTORY_GUARD_VERSION == 'history-guard-v3'
+    monkeypatch.setattr(du_mod, 'HISTORY_GUARD_VERSION', 'history-guard-v2')
+    old_guard_fp = _sources_fingerprint(sources)
+    monkeypatch.setattr(du_mod, 'HISTORY_GUARD_VERSION', 'history-guard-v3')
+    assert old_guard_fp != _sources_fingerprint(sources)
+    save_private_json(
+        state_dir / 'last-held-fingerprint.json',
+        {
+            'schema': 'daily-held-fingerprint-v1',
+            'fingerprint': old_guard_fp,
+            'snapshot_id': 'snap-cand',
+            'website': {'status': 'held_history_regression', 'snapshot_id': 'snap-old'},
+        },
+        replace=True,
+    )
+    assert scheduler._published_bundle_needs_rebuild(layout) is True
 
     # Once published bundle catches up to 11/30 & 11/27 -> False!
     (state_dir / 'last-held-fingerprint.json').unlink()

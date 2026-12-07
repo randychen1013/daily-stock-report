@@ -126,7 +126,17 @@ def _bundle_metadata(path):
 
 _SAFE_TICKER_RE = re.compile(r'^[A-Z0-9._-]{1,16}$')
 _BENCHMARK_KEYS = frozenset({('TW', 'IX0001'), ('US', 'QQQ')})
-HISTORY_GUARD_VERSION = 'history-guard-v2'
+_MAX_RELISTED_PER_MARKET = 5
+HISTORY_GUARD_VERSION = 'history-guard-v3'
+
+
+def _valid_iso_date(val: object) -> str | None:
+    if not isinstance(val, str) or len(val) != 10:
+        return None
+    try:
+        return val if date.fromisoformat(val).isoformat() == val else None
+    except ValueError:
+        return None
 
 
 def _is_zero_volume_source_bar(bar: object) -> bool:
@@ -148,6 +158,16 @@ def _stock_kinds(connection):
     return {(m, s): None for m, s in connection.execute('SELECT market, symbol FROM stocks')}
 
 
+def _stock_listed_dates(connection) -> dict[tuple[str, str], str | None]:
+    columns = {row[1] for row in connection.execute('PRAGMA table_info(stocks)')}
+    if 'listed_on' not in columns:
+        return {}
+    return {
+        (m, s): _valid_iso_date(listed)
+        for m, s, listed in connection.execute('SELECT market, symbol, listed_on FROM stocks')
+    }
+
+
 def _history_regression_report(previous, candidate, metadata):
     """Compare observed dates; return None when healthy or a bounded safe regression summary."""
     with sqlite3.connect(Path(previous).resolve().as_uri() + '?mode=ro', uri=True) as old, sqlite3.connect(Path(candidate).resolve().as_uri() + '?mode=ro', uri=True) as new:
@@ -158,8 +178,11 @@ def _history_regression_report(previous, candidate, metadata):
             return {'markets': {'TW': {'truncated_count': 0, 'dropped_count': 0, 'missing_benchmarks': ['IX0001'], 'sample_symbols': ['IX0001']}}}
         old_stocks = _stock_kinds(old)
         new_stocks = set(_stock_kinds(new))
+        old_listed = _stock_listed_dates(old)
+        new_listed = _stock_listed_dates(new)
         calendars = {}
         truncated = {'TW': [], 'US': []}
+        relisted = {'TW': [], 'US': []}
         dropped = {'TW': [], 'US': []}
         missing_benchmarks = {'TW': [], 'US': []}
         for market, symbol, raw in old.execute('SELECT market,symbol,series_json FROM candles'):
@@ -177,8 +200,26 @@ def _history_regression_report(previous, candidate, metadata):
             }
             row = new.execute('SELECT series_json FROM candles WHERE market=? AND symbol=?', (market, symbol)).fetchone()
             if row is not None:
-                if required and not required.issubset({bar[0] for bar in json.loads(row[0])}):
-                    truncated.setdefault(market, []).append(symbol)
+                new_bars = json.loads(row[0])
+                new_dates = {bar[0] for bar in new_bars}
+                if required and not required.issubset(new_dates):
+                    old_lo = old_listed.get((market, symbol))
+                    new_lo = new_listed.get((market, symbol))
+                    new_positive_dates = {
+                        bar[0] for bar in new_bars if bar[0] in calendar and not _is_zero_volume_source_bar(bar)
+                    }
+                    if (
+                        not is_benchmark
+                        and old_lo is not None
+                        and new_lo is not None
+                        and new_lo > old_lo
+                        and new_lo in calendar
+                        and any(d >= new_lo for d in new_positive_dates)
+                        and {d for d in required if d >= new_lo}.issubset(new_positive_dates)
+                    ):
+                        relisted.setdefault(market, []).append(symbol)
+                    else:
+                        truncated.setdefault(market, []).append(symbol)
             elif (market, symbol) in new_stocks:
                 if required:
                     truncated.setdefault(market, []).append(symbol)
@@ -189,7 +230,11 @@ def _history_regression_report(previous, candidate, metadata):
 
         regressed_markets = {}
         for market in ('TW', 'US'):
-            trunc = sorted(set(truncated.get(market, [])))
+            relist_syms = sorted(set(relisted.get(market, [])))
+            trunc = sorted(
+                set(truncated.get(market, []))
+                | (set(relist_syms) if len(relist_syms) > _MAX_RELISTED_PER_MARKET else set())
+            )
             miss_bm = sorted(set(missing_benchmarks.get(market, [])))
             drop_items = sorted(set(dropped.get(market, [])))
             drop_exceeded = False
