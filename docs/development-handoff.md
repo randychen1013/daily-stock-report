@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T22:22+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，前一提交 `2f460de`。最近驗證的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 使用者已更新 Mac Fugle 金鑰。Mac 及 Railway 正式容器的 Fugle `IX0001` 12/07 歷史日 K 均回 200 且有當日日 K。僅原子更新 Railway private Volume 憑證檔的 `FUGLE_API_KEY`；正式單次補跑 `complete / finished`，台股 12/07、美股 12/04。Mac 隨後離線重建，兩端 snapshot ID 均為 `daily-tw-2026-12-07-us-2026-12-04-211e9d9c9413bdef208d`。無程式或部署改動，無對外通知。
+- **Untracked `data/local/` state** 正式已抓價；Mac 經同步下載 10 檔、複用 21 檔，發布同一快照的 SQLite 與 `outputs/runs/20261207T141941990309Z/daily-screening-tw-2026-12-07-us-2026-12-04.xlsx`。保留現役快照、憑證與原始快取，無須再補抓 12/07。
+- **Verification** 以 HTTPS 單筆測 Mac 新金鑰，Railway 僅由 SSH stdin 接收 Fugle 值且驗證後寫入。正式 `python3 -m daily_stock_report.daily_update --config /data/local/daily-update.json --no-send` exit 0；本機依 LaunchAgent 的 ProgramArguments 執行 `daily_stock_report.railway_sync` exit 0、`snapshot_match=true`。兩把操作用臨時 SSH 公鑰均已撤銷。發布後 `curl --silent --show-error --fail --max-time 12 https://web-production-19dd57b3.up.railway.app/healthz/` 成功；以 Python `sqlite3` 唯讀驗證市場日與 snapshot、`zipfile.is_zipfile` 驗證 Excel 容器、`git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未做正式登入或應用程式測試。
+- **Next / Constraints** 12/07 收盤補跑完成，恢復例行 Railway 抓價與 Mac 同步。快照仍標示全市場 PR 覆蓋未完整，台股有 2,042／2,723 檔具完整或部分 PR 成分。保持單一抓價點，禁止並行編輯同一工作樹或競爭 Fugle／Massive 下載。
+
+---
+
 - **Updated at** `2026-12-07T22:00+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，前一提交 `07694de`。最近驗證的 Railway 正式程式版本 `34acd96`。
