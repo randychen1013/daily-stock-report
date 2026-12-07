@@ -1,5 +1,22 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T21:37+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，前一提交 `7e99394`。Railway 正式程式版本 `34acd96`。
+- **Completed scope** 唯讀診斷 12/07 台股收盤快照未發布。Railway 開機離線重建占用 15:30，於 15:31:36 完成發布台美 12/04。17:30 正常啟動並於 17:30:49 在 `acquisition` 回報 `provider_rejected`、`previous_result_retained`。同一時段在失敗前約 5 秒兩次成功解析 `api.fugle.tw`，加上當時已有美股 12/04 資料及台股抓價的執行路徑，證據指向 Fugle 台股 API。保存的日誌省略原始端點及 HTTP 狀態碼。20:46 新部署啟動後僅執行啟動檢查，下一班仍為 12/08 09:30（台北時間）。
+- **Untracked `data/local/` state** SQLite 唯讀查得台美日期仍為 `2026-12-04`、快照 `daily-tw-2026-12-04-us-2026-12-04-bad6c31a0692a03ebfed`。未抓價、補跑、同步或重建；保留所有快取與既有未追蹤筆記。
+- **Verification**
+  - `railway logs 4cd2d79e-4388-447d-90dd-f96b98fcd79f --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --since 2026-12-07T07:25:00Z --lines 80 --filter '@schema:cloud-scheduler-v1' --json` → 12/04 發布、17:30 抓價失敗及次日 09:30。
+  - `railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --since 2026-12-07T06:55:00Z --lines 60 --filter '@schema:cloud-scheduler-v1' --json` → 新部署啟動檢查及次日 09:30。
+  - `railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --dns --since 2026-12-07T09:30:08Z --until 2026-12-07T09:30:50Z --lines 100 --json | jq -c '{timestamp,qname,rcode}'` → 兩筆 Fugle DNS `NOERROR`。
+  - `curl -fsS --max-time 12 -w '\nHTTP %{http_code}\n' https://web-production-19dd57b3.up.railway.app/healthz/` → 200。`sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3 "SELECT * FROM meta WHERE key IN ('snapshot_id','as_of_TW','as_of_US');"` → 台美 12/04。
+  - 文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未驗證供應商原始 HTTP 回應及正式站登入後頁面，應用程式未變更，未重跑測試。
+- **Next / Constraints** 本輪只診斷。待下一次排程結果再辨別是否持續發生；後續若獲授權追查原始回應，應保留目前已發布快照及原始快取，禁止同時啟動競爭的 Fugle／Massive 抓價或與其他代理編輯同一工作樹。Hermes 與 MCP 待辦見下方交接。
+
+---
+
+## Previous handoff · 2026-12-07T21:35+08:00
+
 - **Updated at** `2026-12-07T21:35+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪起點 `13ad4a9`，Railway 股票站程式版本仍為 `34acd96`。
