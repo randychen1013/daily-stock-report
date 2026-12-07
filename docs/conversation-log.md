@@ -5,6 +5,32 @@
 
 ---
 
+## 2026-12-07T08:59+08:00｜Antigravity｜檢查 Railway 正式機未更新 12/04 行情之唯讀根因診斷（美股 PBT 信託改制重掛牌觸發 held_history_regression）
+
+- **使用者原文**：「檢查railway 正式機為什麼沒更新行情」
+- **線上服務存活與排程時間軸查核（唯讀）**：
+  1. **服務存活正常且磁碟健康**：正式站 `/healthz/` 回傳 `200 {"status": "ok"}`；查閱 Railway 正式環境最近 96 小時容器日誌（`railway logs --since 96h`），排程器持續正常運作，下次排程為 `2026-12-07T09:30:00+08:00`。
+  2. **日曆對齊**：目前時間為 `2026-12-07`（週一）早上 `08:54+08:00`（台股尚未開盤、早於週一首班 `09:30` 排程），`12/05–12/06` 為週末休市日；因此線上與本機停在已發布快照 `daily-tw-2026-12-03-us-2026-12-02-05ea4a610858be4f334c`（台股 `12/03`、美股 `12/02`），**實際卡住未上線的是週五 `2026-12-04` 收盤快照（`TW 2026-12-04 / US 2026-12-03` 與 `US 2026-12-04`）**。
+  3. **11/30 空間回收與短路保護完全發揮作用**：
+     - `2026-12-04 17:38+08:00`（`TW 12/04, US 12/03`）與 `2026-12-05 10:48+08:00`（`TW 12/04, US 12/04`）兩班排程皆**成功抓齊台股 2,723 檔與美股 12,300 檔最新原始行情**並建出候選 SQLite，隨後因發布防線攔截回報 `website_status: "held_history_regression"`，並自動清除舊暫存包、寫入 `last-held-fingerprint.json`。
+     - 後續週末五班排程（`12/05 15:30`、`17:30` 及 `12/06 09:30`、`15:30`、`17:30+08:00`）皆命中同指紋短路（耗時約 1 分鐘即結束），**完全沒有重演 11/30 磁碟空間爆滿 `build_failed` 的問題**。
+- **精確根因定位（單一美股代碼 `PBT` 信託改制重組重設 `list_date`）**：
+  1. **防線攔截紀錄**：雲端日誌與本機同步狀態 `daily-update-status.json` 皆顯示唯一攔截原因為：
+     `regression_summary: {"markets": {"US": {"truncated_count": 1, "dropped_count": 0, "missing_benchmarks": [], "sample_symbols": ["PBT"]}}}`。
+  2. **解碼上游 Massive 基本面快取確認公司改制事件**：
+     - **舊版基本面（`us-verification-20261112-v1`）**：`PBT` 為 1980 年掛牌之老牌權利金信託 **`Permian Basin Royalty Trust`**（`XNYS`，`cik: "0000319654"`，`composite_figi: "BBG000BQV317"`，**`list_date: "1980-10-24"`**），舊版已發布 SQLite 內有 **314 根**日 K（`2025-09-04` 至 `2026-12-02`）。
+     - **新版覆寫基本面（`US-2026-12-04/metadata-overrides.json` 標記 `"PBT": "2026-12-03"`）**：該信託於 2026 年 12 月初完成法人改制轉換為一般公司 **`PBT Land and Minerals, Inc.`**，沿用原股票代碼 `PBT` 於 `XNYS` 交易，但換發**全新 `cik: "0002142855"` 與全新 `composite_figi: "BBG025TKDTK0"`，且上游 Massive 將新法人 `list_date` 重設為 `"2026-12-02"`**。
+  3. **兩層程式邏輯交互作用**：
+     - **快照驗證層**（[us_verification_snapshot.py](../src/daily_stock_report/market_data/us_verification_snapshot.py#L270-L272)）：為避免將舊法人掛牌前的價格混接至新法人，依規執行 `trusted = [bar for bar in original if bar['date'] >= listed]`，因此剔除 `2025-09-04..2026-12-01` 共 311 根舊信託 K 棒，僅保留 `>= 2026-12-02` 的 **3 根**新公司日 K（`12/02`、`12/03`、`12/04`），並將候選 SQLite `stocks.listed_on` 更新為 `'2026-12-02'`。
+     - **發布防線層**（[daily_update.py](../src/daily_stock_report/daily_update.py#L151-L185) `_history_regression_report`）：目前比對新舊 `candles` 日期集合時，**尚未對照 `stocks.listed_on` 是否因同代碼重組／重掛牌而向後推進**，仍要求新版必須包含 `2026-12-02` 之前的 311 根舊法人 K 棒，因而將 `PBT` 判定為 `truncated` 並攔截整個 `12/04` 快照發布（值得一提的是，本案例也正好印證昨晚 `027` 新增之 `get_pipeline_status` MCP 工具讀取 `regression_summary` 自動診斷攔截標的之實戰價值）。
+- **擬議修復方案與待使用者拍板事項（尚未改動程式碼或推送遠端）**：
+  1. **有界安全放行同代碼重掛牌（`HISTORY_GUARD_VERSION = 'history-guard-v3'`）**：於 `_history_regression_report` 比對非基準標的（排除 `IX0001`、`QQQ`）時，若舊版與新版皆具備有效 `stocks.listed_on` 日期且 `new_listed_on > old_listed_on`（且 `new_listed_on` 落在有效交易日曆內），將該檔允許豁免的舊棒限定於 `bar_date < new_listed_on`，對 `bar_date >= new_listed_on` 之已觀測成交日仍維持 **100% 零容忍**，並加上**單市場單次重掛牌豁免檔數上限（如 `<= 5` 檔）**，防止上游 API 異常批次竄改全市場 `list_date` 時被誤放行。
+  2. **零 API 重抓離線復原**：台美 `12/04` 原始快取在 Railway 與本機皆已完整就緒；升版 `HISTORY_GUARD_VERSION` 後，`last-held-fingerprint` 將自動失效並觸發 `startup_rebuild`（`--no-refresh --no-send`），無須重打外部行情 API 即可直接編譯發布 `TW 2026-12-04 / US 2026-12-04`。
+  3. **向使用者確認部署策略**：(a) 是否授權實作此 `history-guard-v3` 修復（含規格與 TDD 測試）；(b) 推送 Railway 時，要**連同昨晚已在本地 `main` 完成並通過 1,143 項測試的 `027` 唯讀雲端 MCP Server（`ab20b58`）一起推上正式機**，還是先切分支單獨修資料更新？
+- **驗證與 Git**：本輪為純唯讀診斷，未修改任何應用程式碼、`data/local/` 快取或未追蹤檔 `mcp_feature_task.md`；更新 `docs/conversation-log.md` 與 `docs/development-handoff.md`，執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過後提交於本機 `main`。
+
+---
+
 ## 2026-12-06T22:02+08:00｜Antigravity｜評估三大 Hermes × MCP 應用構想（自然語言選股、每日 KOL 題材選股、動態族群表維護）與五小時零侵入 MVP 方案
 
 - **使用者原文**（節錄重點）：計畫開發 MCP Server 封裝既有功能（RS／PR、50/150/200 MA、與指定標的相對強弱及高低點），搭配 Hermes Agent 執行三任務：(1) 自然語言選股並克服網站登入驗證以直接進站查看結果；(2) 每日蒐集股癌、游庭皓、郭哲榮等 KOL 提及族群與潛在標的，自主研究成分股並結合均線／RS／PR 篩選；(3) 自主建立與持續更新股票與產業族群對應表。要求深入評估：相較開源 Hermes Use Cases 是否過於薄弱、是否符合 Hermes 核心能力與設計初衷、是否超出合理能力範圍、技術可行性與潛在盲點，以及 **5 小時內、對現有專案最小甚至零改動之 MVP 方案**（先不動程式碼，先確認討論）。

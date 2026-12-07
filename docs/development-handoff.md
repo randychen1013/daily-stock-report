@@ -1,8 +1,22 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T08:59+08:00`
+- **Last Agent** `Antigravity`
+- **Branch / Commit** `main`（功能基準含本地未推送之 `ab20b58` `027` 雲端唯讀 MCP Server；正式站線上部署仍為 `ca6bc47`；本輪新增提交 Railway `12/04` 行情未更新之唯讀根因診斷紀錄，**依規範尚未推送 `origin`**）。
+- **Completed scope** 完成使用者指示「檢查 railway 正式機為什麼沒更新行情」之全鏈路唯讀診斷（詳見 [conversation-log.md](conversation-log.md)）：
+  1. **線上存活與磁碟狀態正常**：正式站 `/healthz/` 回 `200 {"status": "ok"}`；`railway logs --since 96h` 確認 `12/04 17:38+08`（`TW 12/04, US 12/03`）與 `12/05 10:48+08`（`TW 12/04, US 12/04`）皆已成功抓齊台股 2,723 檔與美股 12,300 檔原始行情，且 `11/30`（`ca6bc47`）上線之暫存包清理與 `last-held-fingerprint.json` 短路保護正常運作（週末 5 班排程皆 1 分鐘內短路結束，無磁碟爆滿問題；`12/05–12/06` 為週末休市，`12/07 08:54+08` 早於週一首班 `09:30` 排程）。
+  2. **精確根因（美股 `PBT` 信託改制重掛牌）**：兩端停在 `daily-tw-2026-12-03-us-2026-12-02-05ea4a610858be4f334c`，唯一原因為 `website_status: "held_history_regression"`（`US truncated_count=1, sample_symbols=["PBT"]`）。解碼 Massive 基本面快取確認：老牌信託 `Permian Basin Royalty Trust`（`CIK 0000319654`、`list_date: "1980-10-24"`、舊包 314 根 K 棒）於 12 月初改制轉換為新法人 **`PBT Land and Minerals, Inc.`**，沿用原代碼 `PBT` 但換發新 `CIK 0002142855`／`FIGI BBG025TKDTK0` 並重設 **`list_date: "2026-12-02"`**。[us_verification_snapshot.py](../src/daily_stock_report/market_data/us_verification_snapshot.py#L270-L272) 依規僅保留 `>= 2026-12-02` 的 3 根新公司日 K，但 [daily_update.py](../src/daily_stock_report/daily_update.py#L151-L185) `_history_regression_report` 尚未豁免「非基準標的 `stocks.listed_on` 推進前（`< new_listed_on`）之舊法人歷史棒」，故攔截發布。
+- **Untracked `data/local/` state** 純唯讀查核本機既有 `daily-update-status.json`、`last-held-fingerprint.json`、`daily-web-bundle.sqlite3`（`TW 12/03, US 12/02`）、候選包 `runs/20261205T080124177319Z/daily-web-bundle.sqlite3`（`TW 12/04, US 12/04`）與 `US-2026-12-04` 快取；**未異動任何快取、SQLite、報表或未追蹤檔 `mcp_feature_task.md`，請勿刪除或重抓 API**（修復後可零 API 直接離線重編放行）。
+- **Verification** 執行 `curl -fsS https://web-production-19dd57b3.up.railway.app/healthz/` 回 `200 {"status": "ok"}`；執行 `/Users/randychen/.railway/bin/railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --since 96h --lines 250 --json` 核對排程紀錄；唯讀比對新舊 SQLite 與 Massive 快取 payload；最後文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 通過。本輪未改程式碼故未重跑測試套件（前提交 `ab20b58` 已通過 `1143 passed` pytest 與 `32 passed` 前端測試）。
+- **Next / Constraints** 待使用者確認：(1) 實作 `_history_regression_report` 有界重掛牌豁免（`history-guard-v3`：非基準標的 `new_listed_on > old_listed_on` 時僅要求保留 `>= new_listed_on` 之有效棒，且設每市場單次豁免檔數上限防系統性誤改）與對應規格／TDD 測試；(2) 是否連同本地 `ab20b58`（`027` 唯讀 MCP Server，未設 Token 時預設 `404` 零影響）一併推送 `origin` 觸發 Railway 部署與 `startup_rebuild`。嚴禁同時編輯同一工作樹或併發執行 Fugle／Massive 抓價；待審重構 `48ac4ec` 維持事前核准邊界。
+
+---
+
+## Previous handoff · 2026-12-07T00:33+08:00
+
 - **Updated at** `2026-12-07T00:33+08:00`
 - **Last Agent** `Antigravity`
-- **Branch / Commit** `main`（實作前基準 `b952f0e`，正式站已部署功能基準仍為 `ca6bc47`；本輪於本機 `main` 完成 `027` 雲端純唯讀 MCP Server 與無狀態看盤深連結完整實作與測試提交，**依規範尚未推送 `origin`**）。
+- **Branch / Commit** `main`（實作前基準 `b952f0e`，正式站已部署功能基準仍為 `ca6bc47`；本輪於本機 `main` 完成 `027` 雲端純唯讀 MCP Server 與無狀態看盤深連結完整實作與測試提交 `ab20b58`，**依規範尚未推送 `origin`**）。
 - **Completed scope** 依使用者授權完成 [027 規格](../specs/027-readonly-mcp-server/spec.md)（方案甲：100% 純唯讀、零鎖檔與零 Migration 異動）全部 TDD 實作與文件交付：
   1. **零依賴純唯讀 MCP 核心**（[mcp_server.py](../src/daily_stock_report/mcp_server.py)）：實作 JSON-RPC 2.0 協議分派與 8 個純唯讀工具（`get_pipeline_status` 含脫敏 `regression_summary` 與基準轉折點、`describe_screener_schema`、`get_top_sectors`、`resolve_stocks`、`get_stock_detail`、`screen_stocks`、`compare_relative_strength` 含 `symbols` 快速路徑＋16 組 LRU 快取、`get_stock_candles` 單次 200 檔 × 120 根），嚴格維持 `file:...?mode=ro` 與三值 `None` 語意，並支援 `python -m daily_stock_report.mcp_server --demo` 離線合成資料模式（`pyproject.toml`/`uv.lock`/`Dockerfile` 0 修改）。
   2. **Django 無狀態 Streamable HTTP 端點**（[mcp_views.py](../src/daily_stock_report/webapp/mcp_views.py)、[urls.py](../src/daily_stock_report/webapp/urls.py)）：掛載 `re_path(r"^mcp/?$")`，未設 `STOCK_REPORT_MCP_TOKEN`（`>= 32` 字元）回 `404`、`hmac.compare_digest` 常數時間 Bearer 驗證（拒絕純 Cookie 防 CSRF）回 `401`、非 `POST` 回 `405`、Notification 回 `202`、滑動視窗限流（一般 60/分、未快取全市場 RS 30/分）回 `429`，並安全支援 `demo` 模式。
