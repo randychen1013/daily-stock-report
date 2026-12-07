@@ -1,5 +1,20 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T21:44+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，前一提交 `14025dc`。Railway 正式程式版本 `34acd96`。
+- **Completed scope** 依使用者指示於正式 Railway `web` 單次補跑，沿用正式並行鎖與設定，停用通知。21:42:27 開始，21:43:09 在抓價階段失敗。單次行程的診斷確認 Fugle `GET /marketdata/v1.0/stock/historical/candles/IX0001` 回 HTTP `401`。補跑結束後，持同一正式鎖對相同 Fugle 端點做單次查核，HTTP 和 JSON 狀態碼皆為 `401`、回應為 `Unauthorized`。依 [Fugle 官方錯誤代碼](https://developer.fugle.tw/docs/data/error_codes/)，正式環境現用的行情金鑰無法通過驗證；回應沒有說明金鑰為何失效。補跑前後均未改程式、切換部署或更換行情金鑰。
+- **Untracked `data/local/` state** 本機快取未寫入。正式機保留台美 `2026-12-04` 已發布快照 `daily-tw-2026-12-04-us-2026-12-04-bad6c31a0692a03ebfed`。補跑依原流程寫入新的失敗狀態及本次抓價暫存紀錄，未發布 12/07。兩把臨時 Railway SSH 金鑰均已撤銷。
+- **Verification**
+  - 透過 `railway ssh` 在正式機以 `/opt/venv/bin/python -u -c` 呼叫既有 `daily_update.main(['--config','/data/local/daily-update.json','--no-send'])`，僅在記憶體附加 HTTP 狀態與端點診斷。退出碼 1，`acquisition_failed` / `provider_rejected` / `previous_result_retained`。
+  - 再以 `railway ssh` 使用 `/opt/venv/bin/python -u -c` 讀正式 SQLite `mode=ro` 的 `snapshot_id`、`as_of_TW`、`as_of_US`，並以 `X-API-KEY` 向 `IX0001` 送一次 `from=2026-12-07&to=2026-12-07` 日 K 查核，HTTP 401、JSON 401。正式 SQLite 與 `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3 "SELECT * FROM meta WHERE key IN ('snapshot_id','as_of_TW','as_of_US');"` 都是台美 12/04。
+  - `curl -fsS --max-time 12 -w '\nHTTP %{http_code}\n' https://web-production-19dd57b3.up.railway.app/healthz/` → 200。文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未執行程式測試或驗證新的行情金鑰。
+- **Next / Constraints** 解除阻礙需在 Fugle 行情 API 帳戶取得有效金鑰，經安全途徑更新 Railway 的 Fugle 行情憑證，先以 `IX0001` 確認 HTTP 200 再補跑。保留已發布快照與快取，禁止同時啟動競爭的 Fugle／Massive 抓價。Hermes 待辦見下方交接。
+
+---
+
+## Previous handoff · 2026-12-07T21:40+08:00
+
 - **Updated at** `2026-12-07T21:40+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪起點 `ef46acc`，上次確認的 Railway 股票站程式版本 `34acd96`。
