@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T22:23+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，診斷基準 `50515d4`，最近驗證的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 唯讀查核 6865 圖表斷線。比對 `chart-model.mjs`、`chart-renderer.mjs`、`screener.mjs`、`web_bundle.py` 與本機 12/07 快照。252 日視窗中 6865 缺 10 根日 K，基準 IX0001 無缺。SMA50 與成交量 20MA 要求完整滾動視窗，RS 僅缺日中斷。未改程式。
+- **Untracked `data/local/` state** 唯讀查詢現役 SQLite；未抓價、同步或重建。12/07 正式補跑及 Mac 同步已完成，保留現役快照及快取。
+- **Verification** `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3` 核對 schema 和快照；`python3 -B -` 以唯讀 SQLite 的 `sessions_TW`、`candles.series_json` 重算 SMA50／150／200、量20、RS 可用區間，游標 SMA50 46.122、均量 44885.55、收盤 48.55 和量 2323 與圖一致。Node 未安裝；未查即時瀏覽器或上游歷史缺日原因。文件最後以 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 檢查。
+- **Next / Constraints** 本次診斷完成。若後續需追溯缺日原因，可核對個股官方歷史與供應商原始資料。保持單一抓價點，避免同工作樹並行編輯及競爭 Fugle／Massive 下載。
+
+---
+
 - **Updated at** `2026-12-07T22:22+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，前一提交 `2f460de`。最近驗證的 Railway 正式程式版本 `34acd96`。
