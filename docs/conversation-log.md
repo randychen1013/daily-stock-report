@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-07T21:58+08:00｜Codex｜追溯 Railway 初次上傳 Fugle 行情金鑰
+
+- **使用者問題**「我当初是怎么把 API key给推上 Railway的？我本机跟 Railway的 API key是同一个吗？我当初是怎么放上去的？我忘记了。」
+- **上線記錄** 2026-11-17 上午使用者在手機完成 Railway CLI 裝置授權。Antigravity 將 Mac 的行情快取、SQLite 與 `data/local/market-data-credentials/keys.json` 打包，透過加密 SSH 傳入 `stock-data` Volume 的 `/data/local/`。初次匯入時與 Mac 是同一份行情憑證。Railway Variables 中的初始化登入設定屬另一流程。當天下午修復匯入檔案的權屬。
+- **證據邊界** 查閱同日上線和修復紀錄及部署指南，未見後續輪替紀錄，未讀取或比對目前兩端值。本工作目錄 `railway status` 回覆未連結專案。未改雲端、憑證或應用程式。文件檢查後提交，正式補跑仍待有效憑證。
+
+---
+
 ## 2026-12-07T21:50+08:00｜Codex｜評估 Fugle 行情金鑰放 Railway 和 Mac 共用的風險
 
 - **使用者問題** 確認 Fugle API 到期，詢問把行情金鑰直接放在 Railway 是否危險，並表示本機與 Railway 應使用同一把金鑰。

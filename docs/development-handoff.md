@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T21:58+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，前一提交 `cc02fd2`。最近驗證的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 追溯 2026-11-17 Railway 首次上線。Antigravity 透過 Railway CLI 裝置授權後，把 Mac 行情憑證檔與快取打包經 SSH 傳入 `stock-data` Volume。本機與雲端於初次複製時來源相同。現值未比對，且紀錄未見後續輪替。下午修復的是匯入檔案的 ownership。
+- **Untracked `data/local/` state** 無變更，未讀憑證值、抓價、同步或重建。
+- **Verification** 核對上線日與匯入權屬修復的對話紀錄及 `docs/integrations/cloud-deployment.md`。本目錄 `railway status` 回覆未連結專案。最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。現值相等性與應用程式未實測。
+- **Next / Constraints** 待有效 Fugle 行情金鑰配置後驗證 `IX0001` 並補跑 12/07。保持單一抓價執行點，保留現役快照與本機快取。避免同工作樹並行編輯或競爭 Fugle／Massive 下載。
+
+---
+
 - **Updated at** `2026-12-07T21:50+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，前一提交 `63e719d`。最近驗證的 Railway 正式程式版本 `34acd96`。
