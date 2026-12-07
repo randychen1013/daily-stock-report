@@ -1,5 +1,22 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T20:48+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，程式與驗收提交 `34acd96` 已推送 `origin/main` 並部署至 Railway。Antigravity 先前完成的 `history-guard-v3`、`027` 首版與 12/04 同步證據收錄於下方上一份交接。
+- **Completed scope** 接手時發現 Antigravity 下午已完成原中斷階段。復驗後修正 [027](../specs/027-readonly-mcp-server/spec.md) 的看盤交接。預設與只指定族群的選股連結明示 `mode=all`。外部條件無成分時顯示零筆，重新載入快照仍保留條件。返回原草稿時取消待處理的搜尋與篩選，保留原設定。雙日期 RS 的同分順序、帶標點的代碼排序與科學記號門檻在主流程對齊網站與 MCP。修改限於 `mcp_server.py`、看盤 view／模組、測試與 027 規格文件。
+- **Untracked `data/local/` state** 使用 `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3` 確認 `PRAGMA quick_check = ok` 及台美 12/04 快照 `daily-tw-2026-12-04-us-2026-12-04-bad6c31a0692a03ebfed`，既有同步紀錄為 `already_synced`。本輪未啟動抓價、快照重建或同步，保留現役資料與根目錄的未追蹤檔 `mcp_feature_task.md`。
+- **Verification**
+  - `env PYTHONDONTWRITEBYTECODE=1 STOCK_REPORT_STATE_DIR=/private/tmp/daily-stock-relay-pytest-20261207 .venv/bin/python -m pytest -q -p no:cacheprovider` → `1158 passed`。 `sh scripts/check_frontend.sh` → `36 pass, 0 fail`。
+  - `.venv/bin/stock-report-web check --settings=daily_stock_report.webapp.settings.test` → 0 issues，`.venv/bin/stock-report-web makemigrations --check --dry-run --settings=daily_stock_report.webapp.settings.test` → No changes detected，`uv build --out-dir /private/tmp/daily-stock-relay-dist-20261207` → wheel、sdist 成功。
+  - `env PYTHONDONTWRITEBYTECODE=1 STOCK_REPORT_STATE_DIR=/private/tmp/daily-stock-relay-http-final-20261207 STOCK_REPORT_SMOKE_PORT=8776 sh scripts/check_web_http.sh` → 11 項 passed。以 `scripts/prepare_web_smoke.py --synthetic-bundle` 建隔離環境，在本機瀏覽器核對預設連結 4 檔、返回 Minervini 草稿、無成分族群／交易所／類別均 0 檔，以及 `1e-7` 雙日期 RS 比較成功並與工具同為 4 檔。
+  - [GitHub Checks 47823238204](https://github.com/randychen1013/daily-stock-report/actions/runs/47823238204) 同 SHA 成功。Railway 正式 `web` 部署 `7f659a5b-1af8-41fb-8550-667dbb59c427` 為 `SUCCESS`、舊版已退出。正式 `GET /healthz/` → 200，`GET /login/` → 已核對完整 build SHA，無 Bearer 的 `POST /mcp/` → 404。
+  - 交接與對話紀錄最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`，Hermes 客戶端與正式站登入後的看盤流程尚未驗收。
+- **Next / Constraints** `027` 的 T008 是外部 Hermes 正式串接。待指定 Hermes 環境並啟用 Railway 的 `STOCK_REPORT_MCP_TOKEN` 後，以受控憑證驗證握手、八項工具和看盤連結。禁止併發啟動 Fugle／Massive 抓價或多個代理編輯同一工作樹。待審重構 `48ac4ec` 維持既有核准規則。
+
+---
+
+## Previous handoff · 2026-12-07T15:50+08:00
+
 - **Updated at** `2026-12-07T15:50+08:00`
 - **Last Agent** `Antigravity`
 - **Branch / Commit** `main` 功能提交並已推送部署 `ade72bf`（含 `ab20b58` `027` 雲端純唯讀 MCP Server、`891c9c8` `history-guard-v3` 有界法人改制重掛牌防線與 `ade72bf` 跨執行期深連結對齊及審視測試；`origin/main` = `ade72bf`）＋本交接與對話紀錄提交（純文件提交依規範不重推遠端避免無謂重部署）。
