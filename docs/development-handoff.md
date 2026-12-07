@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T21:50+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，前一提交 `63e719d`。最近驗證的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 使用者確認先前的 Fugle 行情 API 到期，詢問 Railway 儲存與 Mac 共用金鑰的安全性。現行正式抓價讀 private Volume 的 `market-data-credentials/keys.json`，Mac 同步與離線重建無須 Fugle 金鑰。建議更換時讓 Railway 正式服務獨用新行情金鑰，有直接開發測試需求再使用獨立金鑰（依 Fugle 帳戶可用設定）。若未來改為 Railway Sealed Variable，可降低介面與 API 端讀回風險，執行中的服務仍可讀取，現有程式未接入此機制。未有新的實作決策。
+- **Untracked `data/local/` state** 本機金鑰檔權限 `0600`，未列於 Git；僅查檔案中繼資料。沒有讀取、比對或更換任一行情金鑰，本輪未抓價、同步或重建。12/07 補跑受阻與 12/04 現役快照證據見下一份交接。
+- **Verification** `git check-ignore -v data/local/market-data-credentials/keys.json` → `.gitignore:18:data/local/`；`git ls-files -- data/local/market-data-credentials/keys.json` → 空白；`stat -f '%Sp' data/local/market-data-credentials/keys.json` → `-rw-------`。核對 `cloud_runtime.py`、`daily_inputs.py`、`market_data/daily_sync.py`、Mac 同步指南和 [Railway Variables](https://docs.railway.com/variables)、[Railway Security](https://docs.railway.com/enterprise/security)、[Fugle 行情 API](https://developer.fugle.tw/docs/data/http-api/getting-started/)。文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未確認兩端金鑰內容是否相同、未驗證新憑證或重跑測試。
+- **Next / Constraints** 待有效的 Fugle 行情金鑰由使用者經安全途徑提供或配置後，依先前流程驗證 `IX0001` 並補跑 12/07。Mac 維持由 Railway 同步；保持抓價單一執行點、保留現役快照與快取。Hermes 規劃與重構核准依前次交接。
+
+---
+
+## Previous handoff · 2026-12-07T21:44+08:00
+
 - **Updated at** `2026-12-07T21:44+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，前一提交 `14025dc`。Railway 正式程式版本 `34acd96`。
