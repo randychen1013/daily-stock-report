@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T22:00+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，前一提交 `07694de`。最近驗證的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 查核 Fugle 行情金鑰有無進入 GitHub。現有本機 Fugle 值在本機 `origin/main` 1,606 個及全部本機 refs 1,661 個可達 blob 精確比對均 0；部署紀錄確認經 SSH 搬入 Railway Volume。
+- **Untracked `data/local/` state** 未修改；記憶體比對，僅輸出計數，未抓價或重建。
+- **Verification** `git check-ignore -v data/local/market-data-credentials/keys.json` 顯示忽略；`git ls-files -- data/local/market-data-credentials/keys.json` 與 `git log --all --oneline -- data/local/market-data-credentials/keys.json` 均空。以 `git rev-list --objects --no-object-names` 加 `git cat-file` 精確比對；`git ls-remote origin HEAD` 因 DNS 失敗；未查 GitHub 線上設定、Actions 日誌或未同步 refs。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。
+- **Next / Constraints** 待有效 Fugle 金鑰配置後驗證 `IX0001` 並補跑 12/07。保留現役快照與本機快取，避免同工作樹並行修改及競爭 Fugle／Massive 下載。
+
+---
+
 - **Updated at** `2026-12-07T21:58+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，前一提交 `cc02fd2`。最近驗證的 Railway 正式程式版本 `34acd96`。
