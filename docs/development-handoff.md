@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-07T21:40+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪起點 `ef46acc`，上次確認的 Railway 股票站程式版本 `34acd96`。
+- **Completed scope** 使用者重視長期獨立發版。建議從 Hermes 首版起使用獨立 Git repo、CI 與部署，Railway 可沿用同一 workspace 下的獨立 Project。股票端保有行情、篩選與公開唯讀 MCP 契約。Hermes 端保有技能、Telegram、排程、題材、對話與持久狀態。雙方以 HTTPS MCP 與服務憑證串接，Hermes 使用工具提供的看盤網址。建議仍待使用者決定。
+- **Untracked `data/local/` state** 純架構討論，未讀寫市場快照、未抓取行情。保留快取與未追蹤筆記。12/07 台股更新診斷與後續條件見下方上一份交接。
+- **Verification** 核對 `mcp_server.py` 的協議協商、工具清單、輸出欄位與單次 100 檔限制，`mcp_views.py` 的 HTTP 邊界、027 T008、Hermes skill 範本、`.github/workflows/checks.yml` 與 [Hermes MCP 官方文件](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。未執行應用程式測試、開通正式 MCP 或建立 Git repo／雲端部署。
+- **Next / Constraints** 拍板後先定義 Hermes 首版使用的業務契約、合成資料與故障隔離驗收；固定已實測 Hermes 版本，分別測試股票端候選版和 Hermes 候選版對既有正式介面的相容性。正式 T008 與 Bearer 啟用仍待辦。抓價、同工作樹與待審重構沿用既有規則。
+
+---
+
+## Previous handoff · 2026-12-07T21:37+08:00
+
 - **Updated at** `2026-12-07T21:37+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，前一提交 `7e99394`。Railway 正式程式版本 `34acd96`。
