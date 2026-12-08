@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:24+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `149950b`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 查核 100 檔是首版前 N 摘要設計，未見數值 100 的效能推導。量測同一 RS 條件的全量回應體積，確認掃描先於截斷，主要增加序列化、傳輸及客戶端處理。僅評估。
+- **Untracked `data/local/` state** 唯讀 12/07 美股快照，未修改、抓價或重建；以記憶體模擬輸出。
+- **Verification** `git log --oneline -S 'MAX_SCREEN_LIMIT = 100' -- src/daily_stock_report/mcp_server.py` 定位 `ab20b58`；`git show 52c029e:specs/027-readonly-mcp-server/spec.md` 核對初始前 N 設計。用 `env PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 比對美股 1,736 檔範例，100 檔 JSON-RPC 77,514 bytes、全量同欄位 1,329,158 bytes、全量三欄 CSV 28,634 bytes。斷言模擬的前 100 筆與實際工具精確一致。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未測 HTTP 傳輸、Hermes 模型上下文或正式負載。
+- **Next / Constraints** 待確認 Hermes 全量輸出形式及快照一致性驗收，正式串接見 [027 T008](../specs/027-readonly-mcp-server/tasks.md)。台股盤後改善仍依前次紀錄等待確認。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:23+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `79a8449`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
