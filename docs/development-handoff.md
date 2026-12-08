@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:48+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `55fff38`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 說明正式 MCP 專用 Token 的 288 位元隨機強度、完整字串比對及外洩後兩端換值。僅更新交接與對話紀錄。
+- **Untracked `data/local/` state** 本輪未存取或改動，保留既有快照及行情快取。
+- **Verification** 查閱 Python `secrets` 文件。以 `python3 -` 斷言 `len(secrets.token_urlsafe(36)) == 48` 且解碼後長 36 位元組，只印尺寸。以 `rg -n 'MIN_MCP_TOKEN_LENGTH|_verify_bearer_token|compare_digest|Unauthorized' src/daily_stock_report/webapp/mcp_views.py` 核對完整 Bearer 比對。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未查正式金鑰及部署設定。
+- **Next / Constraints** 開通後依 [027 T008](../specs/027-readonly-mcp-server/tasks.md) 驗收實際 Hermes。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:46+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `ee3994e`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
