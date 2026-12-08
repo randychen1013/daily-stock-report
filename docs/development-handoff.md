@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:23+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `79a8449`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 確認 `compare_relative_strength` 最多回 100 檔且無分頁，無法透過一次 MCP 查詢交付全量命中名單給 Hermes。看盤頁會持同一查詢條件按開啟時快照重算，顯示總數並可逐步展開。討論一次取得完整 CSV 或供後續計算的結果參照，未定案或實作。
+- **Untracked `data/local/` state** 未存取或改動。保留既有快照及行情快取。
+- **Verification** 檢查 MCP 參數、看盤 RS 入口、前端切片與「顯示更多」。`env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_mcp_server.py -k test_mcp_rs_link_preserves_small_threshold_in_website_request` → 1 passed、21 deselected。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未重新測正式 HTTP、瀏覽器或 Hermes。
+- **Next / Constraints** 若確認 Hermes 必須取全量，先定義完整輸出形式與快照一致性驗收。既有正式串接驗收見 [027 T008](../specs/027-readonly-mcp-server/tasks.md)。台股盤後改善仍依前次紀錄等待確認。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:17+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `1b0d166`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
