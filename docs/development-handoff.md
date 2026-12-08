@@ -1,5 +1,20 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T21:23+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `7ba5966`。最近記錄的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 唯讀診斷 12/08 台股未發布。09:30 班於台北 10:49:48 成功發布台美 12/07。15:30、17:30 班各在 15:31:14、17:31:34 回 `acquisition_failed` / `unexpected_failure` / `previous_result_retained`。兩次 Fugle `IX0001` 原始快取皆有 12/08。17:31:03 至 17:31:33 的同條 HTTPS 連線目的位址符合櫃買中心 DNS，約 30 秒收尾即發生失敗，符合官方表讀取逾時。正在線日誌未保存實際例外及 HTTPS 路徑。事後從同一 Railway 容器驗證上市、上櫃、興櫃三張 12/08 官方表都可取得並解析，既有 2,723 檔母體缺漏 0。
+- **Untracked `data/local/` state** 本機及 Railway 已發布 SQLite 仍是台美 12/07，`daily-tw-2026-12-07-us-2026-12-07-9c6074924b3edd8e3b94`。保留 Railway 兩次已下載的 Fugle 指數快取。本輪沒有補跑、重建或同步，臨時 SSH 金鑰已撤銷。
+- **Verification**
+  - `railway logs --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --since 2026-12-08T01:20:00Z --lines 100 --filter '@schema:cloud-scheduler-v1' --json` → 09:30 成功，下午兩班抓取失敗。相同 Railway 範圍以 `--dns --since 2026-12-08T09:31:02Z --until 2026-12-08T09:31:05Z --lines 20 --json` 與 `--network --direction egress --since 2026-12-08T09:31:02Z --until 2026-12-08T09:31:35Z --lines 30 --json` 比對 TPEx DNS 與 30 秒連線。
+  - 正式機以 `railway ssh` 執行 `/opt/venv/bin/python -u -c` 查 SQLite `mode=ro`、`daily-update-status.json`、12/08 Fugle 索引及查三張官方公開表。`curl -fsS --max-time 12 -w '\nHTTP %{http_code}\n' https://web-production-19dd57b3.up.railway.app/healthz/` → 200。本機用 `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3 "SELECT * FROM meta WHERE key IN ('snapshot_id','as_of_TW','as_of_US');"` → 台美 12/07。
+  - `env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 用 mock 對 `_official_get` 的 `response.read()` 注入 `TimeoutError`、`ConnectionResetError`；兩者都在第一次嘗試向外拋出。文件最後編輯後跑 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未重跑完整更新或應用程式測試。
+- **Next / Constraints** 本輪只查因。下一次排程 12/09 09:30。日後若授權補跑或處理官方表的讀取逾時，需保持唯一抓價執行點，保留快取與已發布快照。避免多代理同時編輯同一工作樹。
+
+---
+
+## Previous handoff · 2026-12-08T21:18+08:00
+
 - **Updated at** `2026-12-08T21:18+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `999bb75`，最近記錄的已驗證 Railway 程式版本 `34acd96`。
