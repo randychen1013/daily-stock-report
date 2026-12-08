@@ -1,5 +1,20 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T21:50+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `a3541bd`。Railway 正式程式版本 `34acd96`。
+- **Completed scope** 使用者授權補資料至正式機與本機。Railway 用既有更新流程及鎖，停用通知，台北 21:39:24 開始，21:47:05 完成 `complete / published_local`。Mac 接著同步並離線重建。兩端快照 ID 相同，台股 `2026-12-08`、美股 `2026-12-07`，ID `daily-tw-2026-12-08-us-2026-12-07-d5a262401f6b2d21dc2d`。程式、部署和憑證沒有改動，臨時 SSH 金鑰均撤銷。
+- **Untracked `data/local/` state** Mac 同步 14 份檔案、重用 22 份，已重建 `outputs/daily-web-bundle.sqlite3` 及 `outputs/runs/20261208T134729530920Z/daily-screening-tw-2026-12-08-us-2026-12-07.xlsx`。保留新現役快照與正式機、Mac 原始快取。勿重抓 12/08 台股。
+- **Verification**
+  - 透過正式 `railway ssh` 執行 `/opt/venv/bin/python -u -c` 內的 `daily_update.main(['--config','/data/local/daily-update.json','--no-send'])`，使用 SQLite `mode=ro` 核對發布前後資料日期及 ID。`curl -fsS --max-time 12 -w '\nHTTP %{http_code}\n' https://web-production-19dd57b3.up.railway.app/healthz/` → 200。
+  - `env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m daily_stock_report.railway_sync --project-id 2eec6278-cad7-4bae-8278-70039455f96b --environment-id production --service-id web` → `synced`、`snapshot_match: true`、`temporary_key_revoked: true`。
+  - `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3` 檢查 `PRAGMA quick_check` → `ok`，比對 ID 並讀 `json_extract(series_json,'$[#-1]')` 確認 `2330`、`IX0001` 最後日 K 都為 12/08。`unzip -tq data/local/outputs/runs/20261208T134729530920Z/daily-screening-tw-2026-12-08-us-2026-12-07.xlsx` 完整性正常。未驗證正式登入頁內的個股流程。文件編輯後跑 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。
+- **Next / Constraints** 官方表重試、逾時日誌與按日期補跑仍為討論案，待使用者授權才改動。保持 Railway 單一抓價端，Mac 只同步；避免同工作樹併發修改。
+
+---
+
+## Previous handoff · 2026-12-08T21:35+08:00
+
 - **Updated at** `2026-12-08T21:35+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `584a53e`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
