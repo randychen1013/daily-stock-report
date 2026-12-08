@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-08T22:46+08:00｜Codex｜MCP Token 從哪裡取得
+
+- **使用者問題**「我的Token要去哪裡拿？」
+- **結論** 初次使用時由管理者在本機用 Python `secrets.token_urlsafe(36)` 產生專用金鑰。若之前已設定，沿用原本安全保存的同一值。值放在 Railway production 的 `web → Variables` 與 Hermes 的本機 `~/.hermes/.env` 或雲端 Secrets，兩端名稱皆為 `STOCK_REPORT_MCP_TOKEN`。Railway 需部署變更。聊天與 Git 不寫入金鑰實值。
+- **查核** 本輪比對專案設定指南、伺服器驗證程式及 Railway／Hermes 官方文件。沒有產生或讀取金鑰，也沒有變更任何環境設定。
+
+---
+
 ## 2026-12-08T22:42+08:00｜Codex｜Hermes 雲端串接的最小資訊
 
 - **使用者問題** Hermes 現在要接股票專案，未來搬到雲端，詢問要交給 Hermes 哪些必要資訊，希望愈少愈好。

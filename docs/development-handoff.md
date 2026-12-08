@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:46+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `ee3994e`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 回答專用 MCP token 由專案管理者產生或沿用既有值，並說明 Railway 與 Hermes 注入位置。僅更新交接與對話紀錄。
+- **Untracked `data/local/` state** 本輪未存取或改動，保留既有快照及行情快取。
+- **Verification** `rg -n 'STOCK_REPORT_MCP_TOKEN|_MIN_TOKEN|compare_digest' src/daily_stock_report/webapp/mcp_views.py docs/integrations/hermes-mcp-setup.md` 核對設定名稱與比對方式，查閱 Railway Variables 與 Hermes MCP 官方文件。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未查環境金鑰、未重測正式 HTTP 或 Hermes。
+- **Next / Constraints** 開通後依 [027 T008](../specs/027-readonly-mcp-server/tasks.md) 實際驗收 Hermes。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:42+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `e4afb9a`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
