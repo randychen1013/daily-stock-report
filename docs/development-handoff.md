@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T21:35+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `584a53e`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 量測 12,306 筆美股的兩種相對強度讀取成本。已存純個股有效 PR 可直接讀；任選兩交易日相對 QQQ 則需讀價、比較並快取。建議跨題材聚合只回彙總，固定週期可隨每日快照預算。本輪僅評估。
+- **Untracked `data/local/` state** 唯讀本機 12/07 快照，無抓價、同步或重建。排名標記 `blocked_incomplete`，`equity_eff_pr` 有效 4,701 筆、正式 `equity_pr` 0 筆。
+- **Verification** 以 `env PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 量測唯讀三欄 SQLite 查詢 18.1 ms、103 個模擬群組依均值聚合 0.4 ms。直接呼叫 MCP `compare_relative_strength` 比較 11/06 至 12/07、QQQ，首次 1.855 秒、同進程同參數命中快取 0.011 秒、外部回傳上限 100。另驗證底層 `load_bundle_rs_comparison` 有效 11,818 筆、6,350 檔跑贏 QQQ。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未驗收 Railway 負載、HTTP 或 Hermes。
+- **Next / Constraints** 確認動態題材採純個股 PR 或固定期間對 QQQ 的相對表現，再決定聚合工具；正式 Hermes 驗收仍見 [027 T008](../specs/027-readonly-mcp-server/tasks.md)。保持單一抓價端並避免同工作樹並行修改。
+
+---
+
 - **Updated at** `2026-12-08T21:32+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `c7dc01d`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
