@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T21:32+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `c7dc01d`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 評估美股萬筆下的前五強族群方案。官方分層排行可由現有工具一次讀取。Hermes 動態題材可先按唯一成分股分批及依快照快取；若名單長期涵蓋近全市場，建議另議股票端唯讀群組聚合工具。僅討論，未變更規格與功能。
+- **Untracked `data/local/` state** 唯讀本機台美 12/07 現役快照；未補跑、抓價、同步或重建。
+- **Verification** `env PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 確認美股候選 12,306 筆、`blocked_incomplete`，官方大／中／小類各回五筆且共用同一快照。另核對 `screen_stocks` 回傳上限及 HTTP 速率、請求大小限制。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未測正式 HTTP、吞吐或 Hermes。
+- **Next / Constraints** 正式 Bearer 就緒後完成 [027 T008](../specs/027-readonly-mcp-server/tasks.md)。大規模自訂排行待確認實際題材覆蓋與聚合口徑。任何 12/08 台股補跑照前次交接，保持單一抓價端並避免同工作樹並行修改。
+
+---
+
 - **Updated at** `2026-12-08T21:31+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `1d2eefe`，最近記錄的 Railway 正式程式版本 `34acd96`。
