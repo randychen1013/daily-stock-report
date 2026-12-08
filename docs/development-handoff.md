@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T21:31+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `1d2eefe`，最近記錄的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 討論恢復 12/08 收盤資料及避免再漏更。建議在 Railway 以現有鎖、正常抓價及停用通知單次補跑，確認正式 SQLite 台股行情日為 12/08、快照發布及 `/healthz/`。長期提案為官方表單次請求辨識暫時性逾時、斷線和不完整回應後有限重試，僅記錄來源、錯誤類型、次數與耗時；下午最後一班後若正式台股日期落後預期交易日，限定一次補跑，持續落後再告警。401 或完整性失敗維持專門處置與既有發布保護。使用者要求先討論，未確認新規格或實作。
+- **Untracked `data/local/` state** 未讀寫或補跑，保留 12/08 診斷時的台美 12/07 正式與本機快照及 12/08 原始快取。
+- **Verification** `rg -n 'DEFAULT_TAIPEI_SLOTS|def _official_get|except URLError|def fetch_tw_daily_batch|sources_ok|def _scheduler_loop|_safe_failure_reason|previous_result_retained' src/daily_stock_report/cloud_runtime.py src/daily_stock_report/market_data/tw_daily_batch.py src/daily_stock_report/daily_update.py scripts/cloud_entrypoint.py` 核對既有排程、重試區塊與保留舊版行為。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。本輪未重查正式環境或執行程式測試。
+- **Next / Constraints** 補跑及實作均待使用者選定。若確認變更，先對齊現役規格與測試，覆蓋首次逾時後成功、持續失敗保留舊版、已發布／休市跳過及無重複抓價。保持唯一抓價執行點，依既有規則避免同工作樹並行修改。
+
+---
+
+## Previous handoff · 2026-12-08T21:30+08:00
+
 - **Updated at** `2026-12-08T21:30+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `26ecd73`。最近記錄的 Railway 正式程式版本 `34acd96`。
