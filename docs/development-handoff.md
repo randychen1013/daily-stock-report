@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:49+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪起點 `9bd4d54`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 更新 [Hermes 交接](integrations/hermes-handoff.md)，釐清本機路徑僅供開發交接或選用離線 demo；雲端透過股票站 HTTPS `/mcp/` 和專用 Bearer Token 查詢。
+- **Untracked `data/local/` state** 未存取、同步或重建。保留既有快照及快取。
+- **Verification** 核對串接指南的 HTTPS 與 Bearer 設定；最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md docs/integrations/hermes-handoff.md`。未測試正式連線或執行應用程式測試。
+- **Next / Constraints** 正式憑證就緒後執行 027 T008。各 agent 使用自己的工作樹，避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:48+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `55fff38`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
