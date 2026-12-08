@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:27+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `3c9cee2`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 驗證 Hermes 已有股票到族群對照表時，可用現有 RS 工具按成分股取得有效與跑贏基準的總檔數，在 Hermes 端排序。回傳 100 檔上限不限制命中總數。大規模查詢仍可另議唯讀批次聚合。本輪僅評估。
+- **Untracked `data/local/` state** 唯讀本機美股 12/07 快照。未抓價、同步或重建。
+- **Verification** `env PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 對 6 個模擬族群、各 300 檔，以同快照 US／QQQ 查 11/06 至 12/07。每組 `limit=1`，`min_gain_pct=-100` 回有效數，省略門檻回嚴格跑贏數，以比例取前五。12 次直接工具呼叫均成功，未測正式 HTTP、Hermes 或真實族群表。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。
+- **Next / Constraints** 依 [027 T008](../specs/027-readonly-mcp-server/tasks.md) 驗收實際 Hermes，待確認排名視窗及覆蓋門檻再定案。台股盤後改善仍依前次紀錄等待確認。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:24+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `149950b`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
