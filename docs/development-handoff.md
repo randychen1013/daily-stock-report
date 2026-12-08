@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:17+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `1b0d166`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 驗證現有 `compare_relative_strength` 可單次掃描全市場的兩交易日相對表現，依最低 RS 增幅篩選，再回傳依增幅排序的前 N 檔、命中總數與看盤連結。不需新增工具。僅更新交接及對話紀錄。
+- **Untracked `data/local/` state** 唯讀本機美股 12/07 快照，未抓價、同步或重建。延續已核對的台股 12/08 資料已補發。
+- **Verification** 用 `env PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 直接呼叫現有工具，US／QQQ、11/06 至 12/07、`min_gain_pct=5`、`limit=20`，命中 1,736 檔，按 RS 降序回 20 檔。首次 2.210 秒，同進程同參數快取命中 0.004 秒。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未測正式 HTTP、並行負載或實際 Hermes。
+- **Next / Constraints** 正式 Bearer 就緒後完成 [027 T008](../specs/027-readonly-mcp-server/tasks.md)。台股盤後漏更改善仍依前次交接等待確認。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:02+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `2020620`，最近記錄的 Railway 正式程式版本 `34acd96`。
