@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:02+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `2020620`，最近記錄的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 檢討 12/08 收盤漏更及 12/09 復發風險。兩班皆取得 12/08 Fugle 指數。17:30 班對應櫃買中心的 HTTPS 連線約 30 秒後收尾，最符合讀取逾時；缺原始例外及 HTTP 路徑，無法證實精確端點或 15:30 同因。程式可重試部分 HTTP／`URLError`，但直接在讀取時拋出的 `TimeoutError`／連線中斷類例外可跳過重試。最後一班後只排明日，無以資料日期驗收的補救。正式 12/08 已補發，現行程式仍可能復發。
+- **Untracked `data/local/` state** 本輪未讀寫快照或行情快取；延續上一階段已核對的台股 12/08、美股 12/07 正式與本機一致狀態。
+- **Verification** 以 `sed -n '261,289p' src/daily_stock_report/market_data/tw_daily_batch.py`、`sed -n '428,458p' scripts/cloud_entrypoint.py`、`sed -n '73,99p' src/daily_stock_report/market_data/daily_sync.py` 核對讀取重試、排程迴圈及台股候選日期只判斷工作日的邊界。`rg --files tests` 確認有 `test_tw_daily_batch.py`、`test_cloud_scheduler.py`、`test_daily_update.py` 既有入口。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。本輪未重查正式環境或重跑測試。
+- **Next / Constraints** 建議優先修台股官方盤後表讀取的有限退避重試及脫敏結構化日誌；驗證首次逾時後成功、耗盡仍保留既有快照、401 直接回報。下一步加最後一班後按正式行情日期、可信交易日及既有鎖觸發最多一次補跑，休市／已發布跳過，仍落後一次告警；覆蓋服務重啟與並行。待使用者確認才動程式。暫以 12/09 最後一班後核對正式台股日期為人工應對，未安排監控。
+
+---
+
+## Previous handoff · 2026-12-08T21:50+08:00
+
 - **Updated at** `2026-12-08T21:50+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `a3541bd`。Railway 正式程式版本 `34acd96`。
