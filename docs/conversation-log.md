@@ -5,6 +5,13 @@
 
 ---
 
+## 2026-12-08T21:18+08:00｜Codex｜MCP 檔案位置與閱讀順序
+
+- **使用者問題**「我NCP的功能我放在哪里啊？我要怎么去读文件？」依對話上下文指 027 MCP。
+- **查核與答覆** 功能與參數先讀 `specs/027-readonly-mcp-server/spec.md` 第 3 節，再看 `src/daily_stock_report/mcp_server.py` 的 `TOOL_DEFINITIONS` 與個別工具實作；HTTP 入口在 `src/daily_stock_report/webapp/mcp_views.py`。Hermes 設定與 demo 步驟在 `docs/integrations/hermes-mcp-setup.md`。僅記錄檔案位置及閱讀順序。
+
+---
+
 ## 2026-12-08T21:16+08:00｜Codex｜盤點最近開發的 MCP 功能
 
 - **使用者問題**「我现在最近开发的 MCP功能主要是有哪几个功能？」
