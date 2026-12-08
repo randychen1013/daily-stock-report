@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:29+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `1c10263`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 說明上一輪測試的實際入口、兩種 `compare_relative_strength` 參數、六組輸出與排序口徑。只有一種工具共呼叫 12 次，直接用本機 Python 入口，未經 HTTP／Hermes。
+- **Untracked `data/local/` state** 本輪未存取或改動，保留既有快照及行情快取。
+- **Verification** `rg -n 'def call_tool|def _tool_compare_relative_strength|MAX_SCREEN_SYMBOLS|rs_pass' src/daily_stock_report/{mcp_server,rs}.py` 核對入口、批次上限與門檻行為。引用上一輪本機測試結果，本輪未重跑。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。
+- **Next / Constraints** 依 [027 T008](../specs/027-readonly-mcp-server/tasks.md) 驗收實際 Hermes；動態族群的排序期間與覆蓋門檻維持待確認。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:27+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `3c9cee2`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
