@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T22:42+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `e4afb9a`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 整理 Hermes 雲端串接最小交接：正式 HTTPS MCP URL、Streamable HTTP 及以環境變數引用的 Bearer token。連線後由 `tools/list` 取得工具和參數，先用 `get_pipeline_status` 驗收。自訂族群表由 Hermes 持有。
+- **Untracked `data/local/` state** 本輪未存取或改動，保留既有快照及行情快取。
+- **Verification** 比對 `docs/integrations/hermes-mcp-setup.md`、027 規格、MCP 程式與 Hermes 官方設定參考。無憑證執行 `curl -sS --max-time 10 -o /dev/null -w '%{http_code}\n' -X POST https://web-production-19dd57b3.up.railway.app/mcp/ -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` 回 `404`，符合預設關閉行為。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未修改正式服務設定、未做經驗證的 HTTP 或實際 Hermes 測試。
+- **Next / Constraints** 決定開通後，在 Railway web 與 Hermes 執行環境分別配置相同專用 token，執行 [027 T008](../specs/027-readonly-mcp-server/tasks.md)。族群排行期間與最小覆蓋門檻待確認。各 agent 使用獨立工作樹並避免競爭行情下載。
+
+---
+
 - **Updated at** `2026-12-08T22:29+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `1c10263`。最近記錄的已驗證 Railway 程式版本 `34acd96`。

@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-08T22:42+08:00｜Codex｜Hermes 雲端串接的最小資訊
+
+- **使用者問題** Hermes 現在要接股票專案，未來搬到雲端，詢問要交給 Hermes 哪些必要資訊，希望愈少愈好。
+- **結論** 提供 Railway 的正式 HTTPS `/mcp/` URL、Streamable HTTP 設定及 Bearer token 的環境變數名稱。實值透過 Hermes 執行環境的 Secret 提供，須與 Railway web 的 `STOCK_REPORT_MCP_TOKEN` 相同。Hermes 透過 `tools/list` 探索工具與參數，用 `get_pipeline_status` 驗證。若要做自訂族群前五，沿用 Hermes 的代碼與族群表，日期、基準和排行口徑另依查詢需求指定。
+- **查核** 正式端點無憑證 POST 回 `404`，符合尚未開通的預設行為。依 Hermes 官方設定參考確認 `${VAR}` 與 `skip_preflight`，後者適用於只處理 POST 的端點。僅更新交接與對話紀錄，未變更服務與憑證，T008 尚待實際驗收。
+
+---
+
 ## 2026-12-08T22:29+08:00｜Codex｜說明自訂族群測試的 MCP 呼叫細節
 
 - **使用者問題**「那你你是怎么呼，你呼叫了哪几个 NCP？呼叫的细节是什么？」
