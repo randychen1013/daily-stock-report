@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T21:30+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `26ecd73`。最近記錄的 Railway 正式程式版本 `34acd96`。
+- **Completed scope** 核對 027 MCP 能提供動態題材排行所需的逐股資料。官方族群工具不讀 Hermes 題材表，跨題材聚合與強勢定義由 Hermes 負責。本輪僅評估，未確認新產品規則或改功能。
+- **Untracked `data/local/` state** 唯讀本機現役 SQLite，台股快照 12/07，`ranking_status=blocked_incomplete`。未抓價、同步或重建。
+- **Verification** `env PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 直接呼叫 `screen_stocks`，以 5 批確認 420 個代碼完整回傳且共用快照，用 9 個模擬題材做本機前五名聚合。未測 HTTP、Railway 負載、實際 Hermes 或使用者題材表。文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。
+- **Next / Constraints** 正式 Bearer 就緒後，依 [027 T008](../specs/027-readonly-mcp-server/tasks.md) 驗收實際 Hermes。動態排行需確認強勢定義與缺資料處理，再於 Hermes 專案實作及驗收。各 agent 使用獨立工作樹，避免競爭 Fugle／Massive 下載。
+
+---
+
 - **Updated at** `2026-12-08T21:23+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `7ba5966`。最近記錄的 Railway 正式程式版本 `34acd96`。
