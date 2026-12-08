@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-08T21:16+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `18390e3`，最近記錄的已驗證 Railway 程式版本 `34acd96`。
+- **Completed scope** 核對並說明 027 唯讀 MCP 已實作的 8 個工具與三個應用情境，並查明 Hermes 正式串接狀態。僅更新交接與對話紀錄。
+- **Untracked `data/local/` state** 未存取或更新，保留現役快照及快取。
+- **Verification** 核對 `mcp_server.py` 的工具定義與分派、027 規格、待辦與 Hermes 交接。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`，無空白錯誤。未執行應用程式測試或重查正式 MCP 端點。
+- **Next / Constraints** 依 [Hermes 新專案交接](integrations/hermes-handoff.md) 先以合成資料驗收。正式 Bearer 就緒後完成 [027 T008](../specs/027-readonly-mcp-server/tasks.md)，再接 Telegram。各 agent 使用獨立工作樹，避免競爭 Fugle／Massive 下載。
+
+---
+
 - **Updated at** `2026-12-07T22:40+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪起點 `97c673c`，最近驗證的 Railway 正式程式版本 `34acd96`。

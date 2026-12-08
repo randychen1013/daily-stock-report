@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-08T21:16+08:00｜Codex｜盤點最近開發的 MCP 功能
+
+- **使用者問題**「我现在最近开发的 MCP功能主要是有哪几个功能？」
+- **查核** 027 已實作 8 個唯讀工具。選股、看盤與研究包含 `describe_screener_schema`、`get_top_sectors`、`get_stock_detail`、`screen_stocks`、`compare_relative_strength`、`get_stock_candles`。外部題材可用 `resolve_stocks` 對齊股票代碼並將名單交給選股工具。維運可用 `get_pipeline_status` 查看快照、交易日與每日更新狀態。選股結果可用深連結帶回看盤。既有應用情境包含自然語言選股、Hermes 題材名單協作、KOL 提及標的查核及排程診斷。
+- **狀態** 依現有待辦，正式 Bearer 與實際 Hermes 客戶端的端到端驗收（T008）仍待完成，Telegram 由 Hermes 專案後續整合。本輪只讀取 Git、規格、實作與交接資料，未改程式、快照或部署，也未執行正式查詢。
+
+---
+
 ## 2026-12-07T22:40+08:00｜Codex｜Hermes 新專案交接與合作方式
 
 - **使用者問題** 要另開 Hermes 專案串接「NCP」，未來接 Telegram，詢問是否應從股票專案準備待辦交接，以及如何讓 Hermes 知道怎麼合作。依現有 027 上下文將「NCP」理解為 MCP。
