@@ -1,5 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-12T15:27+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `6366f51`。
+- **Completed scope** 依使用者要求先討論缺 K 線的 PR 與均線行為。確認 `rs.py` 的 PR 需要固定收盤端點，但目前檢查整段連續性；`verification.py`、`technical_indicators.py` 與前端圖表需要完整均線視窗。方案和本機覆蓋數列於 [對話紀錄](conversation-log.md)，待使用者決定均線口徑，本輪僅更新交接文件。
+- **Untracked `data/local/` state** 唯讀核對台股 12/11、美股 12/10 的本機 SQLite 及 6865 的既有 Fugle 原始檔。保留快照及快取，未補抓、重建或同步。根目錄未追蹤的 `mcp_feature_task.md` 保留。
+- **Verification** `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3` 核對日期及排名狀態。`python3 -B -` 以唯讀 SQLite 計數固定端點皆有收盤但無樣本 PR 者，台股 380、美股 295，並核對原始快取確實沒回 6865 的 10 個日期。文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未查官方成交、正式站或瀏覽器，未執行應用程式測試。
+- **Next / Constraints** 確認 PR 端點與均線停牌口徑後，先更新需求摘要與 025／026 驗收，再加測試及實作。先用缺日清單驗 6865 的 06/09、10/13，依來源查得的真實成交或停牌證據處理。各 agent 使用獨立工作樹，避免同時啟動競爭的 Fugle／Massive 下載。
+
+---
+
 - **Updated at** `2026-12-08T22:49+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪起點 `9bd4d54`。最近記錄的已驗證 Railway 程式版本 `34acd96`。
