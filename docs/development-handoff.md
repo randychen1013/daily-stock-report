@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-12T15:32+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `a97c9c1`。
+- **Completed scope** 提供 Daily Stock Report 三頁面試介紹建議，含看盤使用流程、每日更新與 SQLite 發布流程、12/08 漏更復原，並提供各頁版面與講稿。僅更新交接和對話紀錄。
+- **Untracked `data/local/` state** 未存取。保留快照及快取，無同步或重抓。保留未追蹤的 `mcp_feature_task.md`。
+- **Verification** `sed -n '260,326p' src/daily_stock_report/daily_update.py` 核對發布門檻、原子替換和回讀；比對 README、025／026 規格、網站操作及 12/08 復原紀錄。文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未重跑應用測試、查網站或擷取畫面。
+- **Next / Constraints** 如製作投影片，使用遮蔽私密資訊的看盤截圖並確認個人分工。缺 K 線的 PR 與均線口徑仍待確認；後續依下列前次交接處理。各 agent 使用獨立工作樹，避免競爭 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-12T15:27+08:00
+
 - **Updated at** `2026-12-12T15:27+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `6366f51`。
