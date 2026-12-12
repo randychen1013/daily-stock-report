@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-12T18:15+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `d30e71d`。
+- **Completed scope** 依使用者補充的五分鐘時限，建議三頁主講、4 分 25 秒及轉場緩衝。明確說明可壓成兩頁及可用第四頁作備用的情況。更新 `docs/conversation-log.md` 及本交接。
+- **Untracked `data/local/` state** 未存取。保留既有快照及快取。保留工作樹已有的 `.gitignore` 修改與未追蹤的 `mcp_feature_task.md`。
+- **Verification** 讀取前一輪面試建議及交接，核對 `50 + 100 + 115 = 265` 秒。文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`。未重跑應用測試或操作網站。
+- **Next / Constraints** 尚無投影片製作要求。缺 K 線的相關決策仍待確認；依下方交接處理。各 agent 使用獨立工作樹，避免競爭 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-12T15:32+08:00
+
 - **Updated at** `2026-12-12T15:32+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `a97c9c1`。
