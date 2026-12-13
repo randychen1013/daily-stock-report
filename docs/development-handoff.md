@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T19:24+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `52833db`。
+- **Completed scope** 依實際依賴、前端、每日更新和部署程式整理五分鐘面試的網站技術棧。重點為 Django 模板搭配原生 JavaScript／Canvas 2D、兩個用途分離的 SQLite 檔、驗證後原子切換行情快照及 CI/CD。提供第二頁濃縮版與口頭講法，本輪僅更新交接及對話紀錄。
+- **Untracked `data/local/` state** 未存取或重建。保留現役快照與原始快取，以及既有的 `.gitignore` 修改和未追蹤的 `mcp_feature_task.md`。
+- **Verification** 以 `nl -ba pyproject.toml`、`nl -ba Dockerfile`、`nl -ba .github/workflows/checks.yml`、`nl -ba src/daily_stock_report/daily_update.py | sed -n '267,326p'` 及 `rg -n 'canvas|getContext' src/daily_stock_report/webapp/static/webapp/chart-renderer.mjs` 核對實作。文件編輯後以 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 及 `git diff -- docs/development-handoff.md docs/conversation-log.md` 檢查，並以 `git diff --cached --check` 查暫存差異。未執行應用測試或驗證正式站／瀏覽器。
+- **Next / Constraints** 面試沿用三頁主講，正式 Hermes 串接驗收仍列為 027 T008 待辦。缺 K 線的指標口徑仍待決策。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-12T18:15+08:00
+
 - **Updated at** `2026-12-12T18:15+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `d30e71d`。

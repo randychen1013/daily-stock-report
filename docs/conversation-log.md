@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-13T19:24+08:00｜Codex｜面試用網站技術棧與講法
+
+- **使用者問題**「现在我写的这个網站，它有用到什么技术跟框架？帮我总结，面试的时候要提的」
+- **查核結果** Python 3.14、Django 5.2 與 Django 模板伺服器端渲染、HTML/CSS、原生 JavaScript ES modules、Fetch 與 Canvas 2D 雙窗同步繪圖。後端用 Django URL／views 提供 JSON、Django Auth／Session／CSRF 及 django-axes 登入失敗保護。Django 會員 SQLite 保存帳號、自選與條件，獨立 SQLite 行情快照供網站唯讀查詢。
+- **資料與部署** Python 排程盤後增量更新與計算 PR／RS、均線等指標，台股使用 TWSE／TPEx 和 Fugle，美股使用 Massive。新快照通過資料日期、完整性與歷史覆蓋檢查後以原子替換發布，未通過則保留舊版。Docker、Gunicorn、Caddy、Railway Volume，GitHub Actions 配合 Wait for CI。uv、pytest／pytest-django、Node.js 前端檢查與 HTTP 冒煙作為追問素材，openpyxl 用於另一路 Excel 驗證輸出。
+- **面試取捨** 把架構技術放在第二頁，口頭主講互動圖表與每日快照發布。可用 12/08 補跑後比對 Railway 與 Mac 的快照 ID 說明驗證。另有唯讀 MCP 介面可供追問，正式 Hermes 驗收仍待完成。沒有新產品需求或程式變更。
+
+---
+
 ## 2026-12-12T18:15+08:00｜Codex｜五分鐘面試的頁數與配速
 
 - **使用者問題**「你覺得三頁夠嗎 還是太少 還是可以更少 我大概可以講五分鐘」
