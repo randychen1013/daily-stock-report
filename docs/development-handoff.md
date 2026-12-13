@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T21:17+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `66307e1`。
+- **Completed scope** 依實際交付回顧四個里程碑：003 離線篩選 CLI、025 行情校驗與獨立 XLSX、026 網站與每日快照、027 唯讀 MCP。區別各有操作或測試入口且可分別驗證，與正式環境共同部署的邊界。003 為歷史交付，舊 CLI 已移除，RS 邏輯仍在；026 網站讀取已發布快照，027 可獨立 stdio demo，正式 HTTP 走同一 Django。
+- **Untracked `data/local/` state** 未存取、抓價或重建。測試使用合成資料與暫存，保留現役快照、既有 `.gitignore` 修改及未追蹤的 `mcp_feature_task.md`。
+- **Verification** `env PYTHONPATH=src .venv/bin/python -B -m pytest -q -p no:cacheprovider tests/test_rs.py tests/test_workbook_xlsx.py tests/test_screener_web.py::test_screener_and_chart_serve_verification_daily_bundle_when_debug tests/test_daily_update.py::test_no_send_publishes_without_any_external_transport` 回 `36 passed`。以 `env PYTHONPATH=src .venv/bin/python -B -` 驅動 `python -B -m daily_stock_report.mcp_server --demo`，`tools/list` 八項、`get_pipeline_status` 的 `is_demo=true`。文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`、檢閱差異與檢查暫存。未重跑早期 CLI、完整測試、localhost HTTP、瀏覽器或正式 Hermes。
+- **Next / Constraints** 正式 Hermes 依 027 T008 驗收，缺 K 線指標口徑仍待決策。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T19:57+08:00
+
 - **Updated at** `2026-12-13T19:57+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `9f9aaef`。
