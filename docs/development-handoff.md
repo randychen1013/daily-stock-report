@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T21:21+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `ca402d1`。
+- **Completed scope** 回答各階段是否足以交付使用者。003 是可執行的技術驗證；11/14 025 曾實際寄出明示資料範圍的 Excel MVP；026 於 11/17 在 Railway 使用真實行情快照，後續驗證日更發布，形成主要日用產品；027 是既有產品的 AI 查詢入口，正式 Hermes T008 仍待驗收。
+- **Untracked `data/local/` state** 未存取、下載或重建；保留既有行情資料、`.gitignore` 修改及未追蹤的 `mcp_feature_task.md`。
+- **Verification** 核對 `git show 692cc56:specs/003-offline-screening-core/validation.md`、`git show 87a8850:specs/025-full-market-verification/mvp-delivery.md`、025／027 任務及 11/17 起的 Railway 上線、發布紀錄。文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`、檢閱差異與檢查暫存。未重跑應用測試或連線正式環境。
+- **Next / Constraints** 027 T008 正式 Hermes 驗收與缺 K 線指標口徑決策仍待完成。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T21:17+08:00
+
 - **Updated at** `2026-12-13T21:17+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `66307e1`。
