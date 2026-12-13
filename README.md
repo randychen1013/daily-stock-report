@@ -8,6 +8,7 @@
 - 主力網站與每日更新規格：[specs/026-daily-screener-website/spec.md](specs/026-daily-screener-website/spec.md)
 - 全市場驗證計算規格：[specs/025-full-market-verification/spec.md](specs/025-full-market-verification/spec.md)
 - 本機看盤網站操作：[docs/integrations/daily-screener-web.md](docs/integrations/daily-screener-web.md)
+- 股票 MCP 使用者指南與十個提問範例：[docs/integrations/stock-mcp-user-guide.md](docs/integrations/stock-mcp-user-guide.md)
 - 雲端部署（Railway / VPS）：[docs/integrations/cloud-deployment.md](docs/integrations/cloud-deployment.md)
 - 本機 Mac 每日自動化：[docs/integrations/daily-automation-mac.md](docs/integrations/daily-automation-mac.md)
 - 最新交接狀態：[docs/development-handoff.md](docs/development-handoff.md)

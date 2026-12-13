@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T19:28+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，最新前置提交 `92c77a6`。指南與本交接同一提交。
+- **Completed scope** 新增 `docs/integrations/stock-mcp-user-guide.md` 並加入 README 入口。指南整理八個唯讀工具、日期與缺值、查詢上限、RS 口徑、看盤連結和十個可直接問的問題。這一輪是現有功能文件，沒有需求或程式變更。
+- **Untracked `data/local/` state** 唯讀查詢現役 `outputs/daily-web-bundle.sqlite3` 與同目錄的更新狀態，台股與美股交易日皆為 `2026-12-11`。未抓價、重建、同步或改寫，保留現役快照及快取，以及既有的 `.gitignore` 修改和未追蹤的 `mcp_feature_task.md`。
+- **Verification** `env PYTHONPATH=src .venv/bin/python -B -` 以 `ReadOnlyStockMcpServer.call_tool` 核對同一現役快照的十個情境，涵蓋全八個工具。21 個交易日 RS 範例查得 3,920 筆符合、回傳 10 筆。代理另用 `env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -` 驅動 `--demo` stdio，確認工具清單及九次查詢成功。`.venv/bin/python -B -` 檢查指南十題、八個工具列及相對連結。最後以 `git diff --check`、`git diff --cached --check` 及檔案差異完成文件驗證。未執行完整應用測試、正式 HTTP、Hermes 或瀏覽器驗收。
+- **Next / Constraints** 正式 Hermes 串接仍按 027 T008 驗收。缺 K 線指標口徑仍待決策。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T19:26+08:00
+
 - **Updated at** `2026-12-13T19:26+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `fcce4af`。
