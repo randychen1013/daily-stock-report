@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T19:57+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `9f9aaef`。
+- **Completed scope** 為測試投影片選出三個面試案例。MCP 看盤連結 `34acd96` 對應 AI 協作的回歸保護與規格驗收。GitHub Actions 啟動失敗及 Railway 跳過部署、修復 `b4ff49a` 後自動部署，說明部署閘門。IVEA 零量 K 線修復 `ca6bc47` 說明正式故障轉成可重現測試。
+- **Untracked `data/local/` state** 未讀取、下載或重建。保留既有行情資料及 `.gitignore` 修改和未追蹤的 `mcp_feature_task.md`。
+- **Verification** 核對 `git show --stat --oneline 34acd96 b4ff49a a6d5b58 ca6bc47`、`git show 34acd96 -- tests/chart_model.test.mjs`、`git show b4ff49a -- tests/test_ci_smoke_setup.py`、GitHub Actions 工作流程、HTTP 冒煙腳本及快照測試。文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異及檢查暫存。未重跑應用測試或查線上部署。
+- **Next / Constraints** 027 T008 正式 Hermes 客戶端驗收與缺 K 線指標口徑決策仍待完成。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T19:53+08:00
+
 - **Updated at** `2026-12-13T19:53+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `2ba70ee`。
