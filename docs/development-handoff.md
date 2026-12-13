@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T19:46+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `b90aa57`。
+- **Completed scope** 回答正式 MCP Tool 原始碼位置。`src/daily_stock_report/mcp_server.py` 的 `TOOL_DEFINITIONS` 是八個工具名稱、說明及 `inputSchema` 的來源。`tools/list` 直接回傳此清單，`call_tool` 分派至各 `_tool_*`。正式 HTTP 入口由 `webapp/urls.py` 路由至 `webapp/mcp_views.py` 的 `mcp_endpoint`。僅更新交接與對話紀錄。
+- **Untracked `data/local/` state** 未存取、抓價或重建。保留現役快照、快取及既有 `.gitignore` 修改和未追蹤的 `mcp_feature_task.md`。
+- **Verification** `rg -n` 和 `sed -n '836,901p' src/daily_stock_report/mcp_server.py` 核對位置。`env PYTHONPATH=src .venv/bin/python -B -` 直接向 `handle_message` 查 `tools/list`，回應與 `TOOL_DEFINITIONS` 一致，共八項。`git diff --stat 34acd96 HEAD -- src/daily_stock_report/mcp_server.py src/daily_stock_report/webapp/mcp_views.py src/daily_stock_report/webapp/urls.py` 無差異。文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱暫存差異。未測正式 HTTP、Hermes 或瀏覽器。
+- **Next / Constraints** 正式 Hermes 串接依 027 T008 驗收。缺 K 線指標口徑仍待決策。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T19:30+08:00
+
 - **Updated at** `2026-12-13T19:30+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，最新前置提交 `327231f`。

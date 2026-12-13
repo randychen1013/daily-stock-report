@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-13T19:46+08:00｜Codex｜正式 MCP Tool 原始碼入口
+
+- **使用者問題**「我是要看正式的MCP Tool要在哪裡看，那個程式吧。」
+- **回答** 工具的正式程式定義在 `src/daily_stock_report/mcp_server.py` 的 `TOOL_DEFINITIONS`。同檔的 `tools/list` 回傳這個表，`call_tool` 將工具請求交給對應 `_tool_*` 方法。網站入口是 `src/daily_stock_report/webapp/mcp_views.py` 的 `mcp_endpoint`，接受帶 Bearer 憑證的 `POST /mcp/`。
+- **驗證與範圍** 呼叫本機 JSON-RPC handler 的 `tools/list`，確認八個工具和 schema 定義一致，未讀取行情快照或連線正式站。交付原始碼的可點擊行號，只有紀錄更新。
+
+---
+
 ## 2026-12-13T19:30+08:00｜Codex｜查核網站與 MCP 的族群資料來源
 
 - **使用者問題**「那我的官方族群是從哪裡來的。」
