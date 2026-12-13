@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T19:53+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `2ba70ee`。
+- **Completed scope** 依主線歷史及規格回顧專案從離線選股核心、台美行情驗證和 Excel、每日看盤網站與上線維運，到八個唯讀 MCP 工具。開發流程以規格和驗收情境帶動，部分核心及修復有先紅後綠的 TDD 證據。提供可用於面試的說法，細節見 `docs/conversation-log.md`。
+- **Untracked `data/local/` state** 未存取、下載或重建。保留既有行情資料及 `.gitignore` 修改和未追蹤的 `mcp_feature_task.md`。
+- **Verification** 查閱 `git log --first-parent --reverse --date=short --format='%h %ad %s' main`、`git show d14630e:specs/003-offline-screening-core/progress.md`，對照 025／026／027 及 11/30 修復紀錄。文件最後編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`、檢閱差異及檢查暫存。沒有重跑應用程式、HTTP、瀏覽器或正式端點測試。
+- **Next / Constraints** 027 T008 仍待用正式 Hermes 客戶端驗收，缺 K 線指標口徑仍待決策。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T19:46+08:00
+
 - **Updated at** `2026-12-13T19:46+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `b90aa57`。
