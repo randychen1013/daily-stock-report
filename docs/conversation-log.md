@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-13T19:26+08:00｜Codex｜Caddy 在股票網站的角色
+
+- **使用者問題**「caddy是啥」
+- **回答** Caddy 是 Web Server 和反向代理。Railway 對外接收 HTTPS。在容器內，Caddy 直接提供 `/static/*` 的 CSS、JavaScript 等靜態檔，支援 gzip／zstd 壓縮，其他請求轉送給在 `127.0.0.1:8001` 上跑 Django 的 Gunicorn。Railway 配置關閉 Caddy 自動 HTTPS，VPS 配置可由 Caddy 處理 HTTPS。
+- **範圍** 查核設定檔和程序啟動程式，僅更新交接與對話紀錄。
+
+---
+
 ## 2026-12-13T19:24+08:00｜Codex｜面試用網站技術棧與講法
 
 - **使用者問題**「现在我写的这个網站，它有用到什么技术跟框架？帮我总结，面试的时候要提的」

@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T19:26+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，查核基準 `fcce4af`。
+- **Completed scope** 說明 Caddy 是網站伺服器與反向代理。在此專案的 Railway 容器直接供應靜態檔、壓縮回應，並將應用程式請求轉給 Gunicorn／Django。補充 Railway 對外 HTTPS 和容器內代理的分工，供面試追問。
+- **Untracked `data/local/` state** 未存取。保留現役快照、原始快取，以及既有的 `.gitignore` 修改和未追蹤的 `mcp_feature_task.md`。
+- **Verification** `nl -ba deploy/Caddyfile`、`nl -ba deploy/Caddyfile.vps`、`nl -ba scripts/cloud_entrypoint.py | sed -n '509,531p'` 查核路由與程序。文件編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`、`git diff -- docs/development-handoff.md docs/conversation-log.md` 與 `git diff --cached --check`。未執行應用測試、正式站或瀏覽器驗證。
+- **Next / Constraints** 面試維持三頁主講，正式 Hermes 驗收和缺 K 線指標口徑仍待處理。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T19:24+08:00
+
 - **Updated at** `2026-12-13T19:24+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，查核基準 `52833db`。
