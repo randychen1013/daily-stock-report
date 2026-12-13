@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-13T23:30+08:00｜Codex｜Hermes 如何連線及取得股票工具
+
+- **使用者問題**「请问我是怎么让 Hermes 知道？我是怎么去串，让 Hermes 可以去串的 MCP的。我这边有说明吗？」
+- **回答** 專案有 `docs/integrations/hermes-mcp-setup.md` 串接指南與 `hermes-handoff.md` 交接。Hermes 在 `config.yaml` 設 `mcp_servers.daily_stock`，使用股票站公開 HTTPS `/mcp/` 與相同的 Bearer 專用憑證。連線後請求 `tools/list` 取得八個工具定義，實際查詢走 `tools/call`，股票專案維護快照和工具實作。
+- **交付與驗證** 更新串接指南的環境變數引用、`skip_preflight` 和首次驗收方式。用 Hermes 官方文件核對設定，用 Ruby 解析 YAML，並驗證本機工具清單。未讀取或設定正式秘密、未嘗試部署或正式連線。正式 Hermes 驗收仍依 027 T008。
+
+---
+
 ## 2026-12-13T23:17+08:00｜Codex｜面試單頁：Railway 上線後的問題與處置
 
 - **使用者問題**「推上 Railway 之後，有出現過幾次問題，後來是怎麼處理的，幫我總結成一張投影片的內容，然後給我，看能不能給我三個例子。如果沒有那麼多的話，也不用一定要到三個，反正就是要精要。」

@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T23:30+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `7b3222d`。
+- **Completed scope** 回答 Hermes 如何連上股票 MCP 及取得工具。補上 `docs/integrations/hermes-mcp-setup.md` 第 3 節的環境變數引用、POST-only 端點的 `skip_preflight`、`hermes mcp test daily_stock` 與 `get_pipeline_status` 首次查詢。技能範本供研究流程選用。只有文件變更。
+- **Untracked `data/local/` state** 未存取、下載或重建。保留現役快照、既有 `.gitignore` 修改及未追蹤的 `mcp_feature_task.md`。
+- **Verification** 核對 `mcp_views.py`、`mcp_server.py` 與 Hermes 官方 MCP 設定及操作文件。`ruby -ryaml` 解析指南的 YAML 範例並比對端點、布林值與憑證引用。`env PYTHONPATH=src .venv/bin/python -B -` 直接查本機 `tools/list`，確認八個名稱與 `inputSchema`。最後執行 `git diff --check -- docs/integrations/hermes-mcp-setup.md docs/development-handoff.md docs/conversation-log.md`，檢閱差異並檢查暫存。未測正式 HTTP 或 Hermes，未讀取秘密設定。
+- **Next / Constraints** 正式 Hermes 串接按 027 T008 驗收。缺 K 線指標口徑和 12/08 長期處置依既有範圍待辦。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T23:17+08:00
+
 - **Updated at** `2026-12-13T23:17+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `469daeb`。

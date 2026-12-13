@@ -41,17 +41,19 @@
 1. **獨立容器與持久化磁碟**：
    - 請在**獨立的第二個 Railway Service 或獨立雲端 VPS** 部署官方映像 `nousresearch/hermes-agent:latest`（切勿塞入股票網站同一容器，避免爭搶記憶體或 `/data` 5GB 磁碟空間）。
    - 務必掛載獨立 Persistent Volume 至容器內的 **`/opt/data`**，確保設定、Telegram 綁定、記憶庫與自訂題材檔重啟不遺失。
-2. **掛載遠端 MCP Server（`~/.hermes/config.yaml` 或 `/opt/data/config.yaml`）**：
+2. 在 Hermes 的執行環境設定 `STOCK_REPORT_MCP_TOKEN`，值與 Railway 股票站 `web` 的設定相同。本機可放在 `~/.hermes/.env`，雲端可用部署平台的秘密變數。
+3. 在 `~/.hermes/config.yaml`（本指南的容器部署為 `/opt/data/config.yaml`）的 `mcp_servers` 下加入 `daily_stock`。
    ```yaml
    mcp_servers:
      daily_stock:
        url: "https://<你的Railway公開網域>/mcp/"
+       skip_preflight: true
        headers:
-         Authorization: "Bearer <你的STOCK_REPORT_MCP_TOKEN>"
+         Authorization: "Bearer ${STOCK_REPORT_MCP_TOKEN}"
    ```
-3. **安裝隨附的股票研究技能（`SKILL.md`）**：
-   - 將本倉庫的 [SKILL.md](hermes-skill-daily-stock/SKILL.md) 複製至 Hermes 的 `~/.hermes/skills/daily-stock-research/SKILL.md`（容器內對應 `/opt/data/skills/daily-stock-research/SKILL.md`）。
-   - 重啟 Hermes 後輸入 `/tools` 確認 `daily_stock` 旗下 8 個工具就緒，即可在 CLI 或透過 `hermes gateway setup` 綁定 Telegram 使用。
+   股票 MCP 只接受 POST。`skip_preflight` 讓 Hermes 略過 HEAD／GET 探測，正式請求仍帶 Bearer 憑證。連上後，Hermes 透過 `tools/list` 取得八個工具的名稱、說明及參數定義。[Hermes MCP 設定參考](https://hermesagent.com/docs/reference/mcp-config-reference)
+4. 執行 `hermes mcp test daily_stock` 確認工具清單，然後開啟新的 Hermes 工作階段，請它用 `get_pipeline_status` 回報台股和美股的最新資料交易日。[Hermes MCP 操作說明](https://hermesagent.com/docs/user-guide/features/mcp)
+5. 如需研究流程的提示，可以將 [股票研究技能範本](hermes-skill-daily-stock/SKILL.md) 複製到 `~/.hermes/skills/daily-stock-research/SKILL.md`（容器內對應 `/opt/data/skills/daily-stock-research/SKILL.md`）。工具清單由 MCP 連線自動取得。
 
 ---
 
