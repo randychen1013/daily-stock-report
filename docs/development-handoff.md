@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T23:32+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `131c9a8`。
+- **Completed scope** 說明 MCP 服務與 Agent 的分工。`initialize` 交付使用提示，`tools/list` 交付工具說明與輸入 schema，`tools/call` 由股票端驗證參數、查詢快照、執行篩選等規則並回傳結果。Agent 負責理解自然語言、選工具、填參數及呈現結果。只更新交接與對話紀錄。
+- **Untracked `data/local/` state** 未存取、下載或重建。離線展示使用臨時合成快照。保留現役快照、既有 `.gitignore` 修改及未追蹤的 `mcp_feature_task.md`。
+- **Verification** `nl -ba src/daily_stock_report/mcp_server.py | sed -n '836,877p;1102,1167p'` 核對流程。`env PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -` 驅動 stdio `--demo`，驗證握手提示、八個工具定義、選股結果及無效市場錯誤。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`、檢閱差異並檢查暫存。未測正式 HTTP 或 Hermes。
+- **Next / Constraints** 正式 Hermes 串接按 027 T008 驗收。缺 K 線指標口徑和 12/08 長期處置依既有範圍待辦。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T23:30+08:00
+
 - **Updated at** `2026-12-13T23:30+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `7b3222d`。
