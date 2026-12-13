@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-13T19:30+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，最新前置提交 `327231f`。
+- **Completed scope** 回答網站及 MCP 所稱「官方族群」來源。台股以櫃買中心產業價值鏈及交易所產業代碼，美股以 Massive 個股資訊的 SEC SIC 與公司描述為輸入。程式以規則整理小類，另自訂大類／中類導航，可多重歸類。ETF 有單獨分類規則。僅更新對話及交接文件。
+- **Untracked `data/local/` state** 唯讀查詢台美皆為 2026-12-11 的現役 SQLite，未抓價、更新快取、重建或同步。保留既有 `.gitignore` 修改及未追蹤的 `mcp_feature_task.md`。
+- **Verification** 查核 `nl -ba src/daily_stock_report/verification_runner.py | sed -n '333,403p'`、`nl -ba src/daily_stock_report/market_data/sector_taxonomy.py | sed -n '277,470p'`、`nl -ba src/daily_stock_report/sector_hierarchy.py | sed -n '1,175p'` 及對應官方資料文件。以 `sqlite3 -readonly data/local/outputs/daily-web-bundle.sqlite3` 查 `meta` 和 `stock_details.sector_paths_json`，確認台股與美股 taxonomy 版本及 2330、8299、MU、VRT、NVDA 分類。編輯後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md`、檢視差異並以 `git diff --cached --check` 驗證。未執行應用測試、正式 HTTP 或瀏覽器驗收。
+- **Next / Constraints** 正式 Hermes 串接仍按 027 T008 驗收。缺 K 線指標口徑仍待決策。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T19:28+08:00
+
 - **Updated at** `2026-12-13T19:28+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，最新前置提交 `92c77a6`。指南與本交接同一提交。
