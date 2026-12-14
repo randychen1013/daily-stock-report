@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-14T08:48+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本輪查核基準 `49a112f`。Railway 現役版本為 `34acd96`。
+- **Completed scope** 唯讀查核 Railway 正式 `web`。部署 `f935c7fb` 為 `SUCCESS`，單一實例 `RUNNING`，`/healthz/` 回 200。`stock-data` 掛載於 `/data`，狀態 `READY`，已用 2,476.77 MB／5,000 MB（49.54%），餘 2,523.23 MB。目前空間充足。12/12 11:09 發布台美 12/11 快照，週末排程順利保留。12/09–12/11 的 15:30 班有 `acquisition_failed`，各日 17:30 班皆成功發布。
+- **Untracked `data/local/` state** 本機未讀取或修改。正式僅讀平台狀態、日誌與公開 HTTP，未補跑、重抓、清理、擴容或部署。保留 `.gitignore` 既有修改及未追蹤 `mcp_feature_task.md`。
+- **Verification** `railway status --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --json` 確認部署、實例與卷用量。`railway logs f935c7fb-226e-4fc6-9fc9-00588c6cad67 --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --lines 220 --json` 以 `jq` 擷取排程欄位。`curl -fsS --max-time 12 -w '\nHTTP %{http_code}, %{time_total}s\n' https://web-production-19dd57b3.up.railway.app/healthz/` → 200；`curl -fsS --max-time 12 -o /dev/null -L -w 'HTTP %{http_code}, %{num_redirects} redirect(s), %{time_total}s\n' https://web-production-19dd57b3.up.railway.app/screener/` → 一次轉址後 200。最後執行 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 並檢閱差異。未登入或直接驗證正式 SQLite、MCP 及執行容器內磁碟檢查。
+- **Next / Constraints** 當時日誌下一班為 12/14 09:30（台北）。15:30 班的抓取失敗原因尚未核實，12/08 長期處置與 027 T008 依既有範圍待辦。各 agent 使用獨立工作樹，避免並行 Fugle／Massive 下載。
+
+---
+
+## Previous handoff · 2026-12-13T23:32+08:00
+
 - **Updated at** `2026-12-13T23:32+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `131c9a8`。
