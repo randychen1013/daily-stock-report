@@ -18,3 +18,7 @@
 - [x] T018 Implement and schedule Railway→Mac synchronized daily data replication (`railway_sync` + `daily_schedule --kind sync` + Mac `launchd`), deploy to Railway, execute live Railway daily update, and verify identical Mac/Railway `snapshot_id`.
 
 > Note: Legacy T007/T008 mandatory Gmail/LINE/Notion external verification tasks were superseded by `delivery_mode: "web_only"` (optional notification channels).
+
+- [ ] T019 Cover and implement custom close highs and non-overlapping volatility comparisons with versioned daily inputs (acceptance 9–11).
+- [ ] T020 Integrate both filters with desktop/mobile, authenticated queries, private presets and draft/reset/refresh behavior, verify failures and regressions (acceptance 12).
+- [ ] T021 Review momentum workflow and data quality, record prioritized findings and distinguish proposals from implemented behavior.

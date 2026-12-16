@@ -1,6 +1,6 @@
 # Responsive daily stock screener
 
-Date: 2026-12-07. Status: active production baseline (`web_only` on Railway + local loopback).
+Date: 2026-12-16. Status: active production baseline (`web_only` on Railway + local loopback).
 
 ## Confirmed behavior
 
@@ -29,3 +29,12 @@ Date: 2026-12-07. Status: active production baseline (`web_only` on Railway + lo
 6. `daily_update` publishes atomically in `web_only` mode without notification credentials, isolates channel failures when notifications are enabled, blocks unsafe/missing inputs before network fetches, survives isolated scheduler cycle errors, and never leaks secrets or host paths in status JSON or logs.
 7. Observed-history publication guard blocks active-stock bar truncation, benchmark loss, unbounded `listed_on` resets, and abnormal bulk/per-kind drops with safe `regression_summary` diagnostics while permitting verified adjustments, bounded verified corporate relistings (`new_listed_on > old_listed_on`, `<= 5` per market, zero missing bars `>= new_listed_on`), and bounded clean full-market delistings; cross-day US exchange/CIK/FIGI metadata changes refresh per-symbol overrides without weakening same-day conflict rejection.
 8. Local Mac sync (`railway_sync`) pulls only delta raw sources from Railway via ephemeral SSH keys with verified GraphQL deletion, never overwrites `web/db.sqlite3` or credentials, rejects unsafe archive paths/symlinks, only marks a remote snapshot synced after offline rebuild completes cleanly, and produces a local SQLite bundle matching Railway's `snapshot_id`.
+
+## Momentum filters · 2026-12-16
+
+Requested for the TW/US daily website: selectable closing-high lookback and configurable volatility contraction between two user-defined periods. The following conventions and defaults are implementation choices. Both start off. No changes to ranking, alerts, workbook or MCP tools are requested.
+
+9. Given k = 2–1000 completed market sessions including today, a close qualifies only if it strictly exceeds every previous adjusted close in that window, before display rounding. Ties fail. Retain the existing 20/60/252 selectors, including false and unknown. Exclude known zero-volume bars, missing closes and pre-listing dates from valid windows. Never skip a missing day to fill a window.
+10. Given a recent length, an earlier baseline length (each ≥2), a gap and a trailing offset (both ≥0), compare non-overlapping market sessions spanning at most 252 dates in total. Offset 0 includes today, 1 ends yesterday. Default 5 versus the preceding 20, gap 0, offset 1, minimum reduction 30%. Show actual dates, the matched values and reduction. Require recent ≤ baseline × (1 − minimum / 100), with integer minimum 1–100. No overlap or look-ahead.
+11. Choose mean intraday range (100 × (high − low) / close, verified OHLC only) or sample standard deviation of adjusted daily log returns (in %, unannualized, requiring each previous close). Incomplete windows and zero baseline are unknown. Synthetic flat OHLC cannot supply range evidence. No filling across gaps. A missing day wholly outside both input windows has no effect.
+12. Combine with other active conditions using AND, preserve in drafts and private presets, clear both, and recalculate on market or snapshot change. Reject malformed inputs, unauthorized reads and stale sources. While results are pending or unavailable, show status and prevent an unfiltered list or canceled response from appearing as a match. Legacy bundles require offline rebuild for the new data. The demo is clearly labeled synthetic.
