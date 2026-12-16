@@ -10,12 +10,14 @@ from daily_stock_report.candles import demo_candles
 from daily_stock_report.demo import demo_snapshot
 from daily_stock_report.market_data import DataSourceError
 from daily_stock_report.models import Snapshot
+from daily_stock_report.momentum import Contraction, daily_volatility
 from daily_stock_report.sector_hierarchy import enrich_hierarchy
 from daily_stock_report.technical_indicators import compute_daily_indicators
 from daily_stock_report.verification import build_verification_export, sample_rankings
 from daily_stock_report.web_bundle import (
     BundleSourceChangedError,
     load_bundle_chart_payload,
+    load_bundle_contraction,
     load_screener_overview,
     load_screener_shell_summary,
     load_screener_version,
@@ -149,6 +151,7 @@ def load_screener_overview_for_web(market: str) -> dict[str, object]:
             m_obj.prices(row.symbol) or {},
             {},
             benchmark_prices=benchmark_prices,
+            listed_on=m_obj.instrument(row.symbol).listed_on,
         )
         for period in (50, 150, 200):
             average = getattr(ma, f"sma{period}")
@@ -302,3 +305,24 @@ def chart_payload(source, name, symbol=None, benchmark=None):
             "coverage": {"stock_missing_sessions": stock_missing, "benchmark_missing_sessions": benchmark_missing,
                          "stock_not_listed_sessions": not_listed,
                          "benchmark_not_listed_sessions": benchmark_not_listed}}
+
+
+def load_contraction_for_web(market: str, rule: Contraction, source_id: str) -> dict:
+    if bundle_mode_enabled():
+        return load_bundle_contraction(resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR), market, rule, source_id)
+    source = load_chart_source()
+    if source.snapshot.snapshot_id != source_id:
+        raise BundleSourceChangedError("Snapshot changed since overview loaded.")
+    data = chart_market(source, market)
+    sessions = [s.date for s in data.sessions]
+
+    def demo_rows():
+        for inst in data.universe:
+            if inst.kind == "index":
+                continue
+            raw = {bar.date.isoformat(): (float(bar.open), float(bar.high), float(bar.low), float(bar.close), None)
+                   for bar in source.candles[market][inst.symbol]}
+            ranges, returns = daily_volatility(sessions, data.prices(inst.symbol) or {}, raw, inst.listed_on)
+            yield inst.symbol, ranges if rule.metric == "range" else returns
+
+    return rule.screen([d.isoformat() for d in sessions], demo_rows())

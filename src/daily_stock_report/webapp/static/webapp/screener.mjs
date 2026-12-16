@@ -3,6 +3,8 @@ import {
   adaptConfigForMarket,
   adjacentSymbols,
   alignSeries,
+  closeHigh,
+  validContraction,
   computeRSLine,
   computeSMA,
   computeVolumeSMA,
@@ -18,8 +20,8 @@ import {
   screenerValue,
   sortScreenerStocks,
   tradingViewUrl,
-} from './chart-model.mjs?v=20261207b';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261207b';
+} from './chart-model.mjs?v=20261216a';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261216a';
 
 const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);
@@ -350,6 +352,34 @@ async function fetchJson(url, options = {}) {
   return resp.json();
 }
 
+export function createContractionRequest(fetcher) {
+  let active = null;
+  function cancel() {
+    active?.abort();
+    active = null;
+  }
+  return {
+    cancel,
+    async run(url, market, sourceId) {
+      cancel();
+      const controller = new AbortController();
+      active = controller;
+      try {
+        const result = await fetcher(url, {signal: controller.signal});
+        if (controller.signal.aborted) return null;
+        if (result?.source_id !== sourceId || result.market !== market || !result.matches ||
+            typeof result.matches !== 'object' || Array.isArray(result.matches) || !Number.isInteger(result.known_count)) {
+          throw new ScreenerError('波動資料與目前快照不符，請重新整理。');
+        }
+        return result;
+      } catch (error) {
+        if (controller.signal.aborted) return null;
+        throw error;
+      }
+    },
+  };
+}
+
 async function initialize() {
   const market = app.dataset.market;
   let overview = await fetchJson(app.dataset.overviewUrl);
@@ -382,6 +412,11 @@ async function initialize() {
     sortBy: 'strong_pr',
     filters: [],
     extraFilters: [],
+    highDays: null,
+    contraction: null,
+    contractionResult: null,
+    momentumInvalid: false,
+    momentumMessage: '',
     limit: 150,
     filtered: [],
     upper: app.dataset.initialSymbol || stocks[0]?.symbol || '',
@@ -403,6 +438,8 @@ async function initialize() {
     swing: null,
     rsCompare: null,
     rsCompareDraft: null,
+    rsMessage: '',
+    stockVisible: false,
   };
 
   const controller = createSyncChartController({
@@ -471,6 +508,8 @@ async function initialize() {
       bars,
       sub_mode: $('subpane-mode').value,
       filters: state.filters,
+      high_days: state.highDays,
+      contraction: state.contraction,
       rs_compare: rsSrc,
     });
   }
@@ -485,7 +524,7 @@ async function initialize() {
   }
 
   function saveLocalDraft() {
-    if (!hydrated || state.externalUrlActive) return;
+    if (!hydrated || state.externalUrlActive || state.momentumInvalid) return;
     try {
       let prevOverrides = {};
       try {
@@ -576,7 +615,7 @@ async function initialize() {
       : `清單切換${state.active === 'upper' ? '上方' : '下方'}標的`;
   }
 
-  function activate(pane) {
+  function activate(pane, { skipSave = false } = {}) {
     state.active = pane;
     if (pane === 'lower' && state.lockLower) {
       state.lockLower = false;
@@ -589,7 +628,7 @@ async function initialize() {
     }
     updatePaneHint();
     syncActiveListItem();
-    saveLocalDraft();
+    if (!skipSave) saveLocalDraft();
   }
 
   function setLockLower(locked, { skipSave = false } = {}) {
@@ -615,7 +654,7 @@ async function initialize() {
     $('mode-dual').classList.toggle('active', dual);
     $('mode-single').setAttribute('aria-pressed', String(!dual));
     $('mode-dual').setAttribute('aria-pressed', String(dual));
-    if (!dual) activate('upper');
+    if (!dual) activate('upper', { skipSave: true });
     controller.updateOptions({ showSubPane: dual });
     if (!skipSave) saveLocalDraft();
   }
@@ -644,6 +683,97 @@ async function initialize() {
     return [[50, '#efb46c'], [150, '#85acf1'], [200, '#c19bea']]
       .filter(([n]) => $(`toggle-sma${n}`).checked)
       .map(([n, color]) => ({ label: `SMA${n}`, color, values: currentChart.smas[n], width: 1.4 }));
+  }
+
+  const contractionRequest = createContractionRequest(fetchJson);
+  const scheduleContraction = createDebounced(loadContraction, 220);
+  const defaults = {metric: 'range', recent: 5, prior: 20, gap: 0, offset: 1, min_pct: 30};
+  const highHelp = $('high-status').textContent;
+
+  function restoreMomentum(cfg = {}) {
+    $('high-days').value = cfg.high_days ?? '';
+    $('contraction-on').checked = Boolean(cfg.contraction);
+    for (const [key, value] of Object.entries(cfg.contraction || defaults)) {
+      $(`contraction-${key}`).value = value;
+    }
+    if (cfg.high_days || cfg.contraction) $('momentum-panel').open = true;
+    readMomentum(true);
+  }
+
+  function readMomentum(force = false) {
+    const input = $('high-days');
+    const days = input.value === '' ? null : input.valueAsNumber;
+    const highError = !input.validity.valid;
+    state.highDays = highError ? null : days;
+    let highStatus = highHelp;
+    if (highError) highStatus = '請輸入 2–1000 的整數，或清空取消。';
+    else if (days !== null) {
+      const known = stocks.filter(row => closeHigh(row, days) !== null).length;
+      highStatus = `含今天，平高不算。本次可判斷 ${known.toLocaleString()} / ${stocks.length.toLocaleString()} 檔。`;
+      if (!known) {
+        const available = stocks.reduce((n, row) => Math.max(n, row.indicators?.close_valid_span ?? 0), 0);
+        highStatus = `沒有標的具備完整 ${days} 日資料，本次最長連續有效收盤為 ${available} 日。`;
+      }
+      if (stocks.length && !stocks.some(row => Number.isInteger(row.indicators?.close_valid_span))) {
+        highStatus = '此快照缺少自訂新高資料，請更新每日快照。';
+      }
+    }
+    $('high-status').textContent = highStatus;
+    $('high-status').classList.toggle('invalid', highError);
+    for (const chip of $('momentum-panel').querySelectorAll('[data-high]')) {
+      const selected = !highError && chip.dataset.high === input.value;
+      chip.classList.toggle('active', selected);
+      chip.setAttribute('aria-pressed', String(selected));
+    }
+    const enabled = $('contraction-on').checked;
+    $('contraction-settings').hidden = !enabled;
+    const rule = {};
+    for (const key of Object.keys(defaults)) {
+      const field = $(`contraction-${key}`);
+      rule[key] = key === 'metric' ? field.value : field.valueAsNumber;
+    }
+    const invalid = enabled && !validContraction(rule);
+    state.momentumInvalid = invalid || highError;
+    const next = enabled && !invalid ? rule : null;
+    const count = Number(days !== null || highError) + Number(enabled);
+    $('momentum-badge').hidden = !count;
+    $('momentum-badge').textContent = `${count} 項啟用`;
+    $('contraction-help').textContent = rule.metric === 'range'
+      ? '各日（最高 − 最低）÷ 收盤，取區間平均。缺少實際高低價的交易日不補值。'
+      : '計算每日還原收盤對數報酬的樣本標準差，未年化。每段需多一個前日收盤。';
+    if (!force && !invalid && JSON.stringify(next) === JSON.stringify(state.contraction)
+        && !$('contraction-status').classList.contains('invalid')) return;
+    scheduleContraction.cancel();
+    contractionRequest.cancel();
+    state.contraction = next;
+    state.contractionResult = null;
+    $('retry-contraction').hidden = true;
+    $('contraction-status').classList.toggle('invalid', invalid);
+    state.momentumMessage = invalid
+      ? '請填整數。兩段各至少 2 日，間隔及略過天數不可為負，合計最多 252 日。收縮幅度為 1–100%。'
+      : next ? '正在計算波動收縮…' : '';
+    $('contraction-status').textContent = state.momentumMessage;
+    if (next) scheduleContraction.call();
+  }
+
+  async function loadContraction() {
+    const url = new URL(app.dataset.contractionUrl, location.origin);
+    url.search = new URLSearchParams({market, source_id: sourceId, ...state.contraction});
+    try {
+      const result = await contractionRequest.run(url, market, sourceId);
+      if (!result) return;
+      const dates = pair => pair.length ? pair.join(' 至 ') : '歷史不足';
+      const windows = `前期 ${dates(result.prior_dates)}，近期 ${dates(result.recent_dates)}`;
+      $('contraction-status').textContent = `${windows}。本次可判斷 ${result.known_count.toLocaleString()} / ${stocks.length.toLocaleString()} 檔。`;
+      state.contractionResult = result;
+      state.momentumMessage = '';
+    } catch (error) {
+      state.momentumMessage = error instanceof ScreenerError ? error.message : '波動資料讀取失敗，請重試。';
+      $('contraction-status').textContent = state.momentumMessage;
+      $('contraction-status').classList.add('invalid');
+      $('retry-contraction').hidden = false;
+    }
+    updateList({skipDraftSave: true});
   }
 
   function buildControls() {
@@ -933,6 +1063,11 @@ async function initialize() {
 
   function renderMeta() {
     const row = bySymbol(state.upper);
+    state.stockVisible = Boolean(row);
+    if (!row) {
+      $('tv-link').removeAttribute('href');
+      syncStarButtons();
+    }
     $('upper-symbol').value = state.upper;
     $('lower-symbol').value = state.lower;
     const upperLabel = rowName(state.upper);
@@ -998,7 +1133,7 @@ async function initialize() {
       }
 
       if (screenerValue(row, 'rs_new_high') === true) {
-        $('active-metrics').append(el('span', 'metric-tag tag-ok', 'RS 創高'));
+        $('active-metrics').append(el('span', 'metric-tag tag-ok', `63 日內 RS 創年高 ${row.rs_high_date || ''}`));
       }
       const atrPct = screenerValue(row, 'atr14_pct');
       if (typeof atrPct === 'number' && Number.isFinite(atrPct)) {
@@ -1102,7 +1237,8 @@ async function initialize() {
     if (!['summary', 'compact', 'full'].includes(mode)) return;
     state.detailDensity = mode;
     try { localStorage.setItem(DENSITY_KEY, mode); } catch {}
-    renderMeta();
+    if (state.stockVisible) renderMeta();
+    else syncDensityButtons();
   }
 
   function activeWatchlist() {
@@ -1114,7 +1250,9 @@ async function initialize() {
   }
 
   function syncStarButtons() {
-    const starred = Boolean(state.upper) && activeWatchlistSymbols().has(state.upper);
+    const starred = state.stockVisible && activeWatchlistSymbols().has(state.upper);
+    $('toggle-watchlist-btn').disabled = !state.stockVisible;
+    $('sticky-watchlist-btn').disabled = !state.stockVisible;
     if ($('toggle-watchlist-btn')) {
       $('toggle-watchlist-btn').classList.toggle('active', starred);
       $('toggle-watchlist-btn').setAttribute('aria-pressed', String(starred));
@@ -1257,7 +1395,7 @@ async function initialize() {
 
   async function toggleUpperWatchlistItem() {
     const sym = state.upper;
-    if (!sym || !app.dataset.watchlistsUrl) return;
+    if (!state.stockVisible || !sym || !app.dataset.watchlistsUrl) return;
     try {
       const cur = await ensureActiveWatchlist();
       const exists = (cur.items || []).some(i => i.symbol === sym);
@@ -1320,7 +1458,8 @@ async function initialize() {
 
     if (!state.filtered.length) {
       const empty = el('div', 'list-empty');
-      empty.append(el('strong', null, '沒有符合條件的標的'), el('span', null, '調整條件或查看資料不足的股票。'));
+      empty.append(el('strong', null, momentumNotice() || '沒有符合條件的標的'),
+        el('span', null, momentumNotice() ? '請查看篩選條件。' : '調整條件或查看資料不足的股票。'));
       list.append(empty);
     }
     const wlSet = activeWatchlistSymbols();
@@ -1359,6 +1498,15 @@ async function initialize() {
       }
       sub.append(el('span', null, `${row.exchange || market}${eqSub}${vrSub}`), rightSub);
       item.append(top, sub);
+      const evidence = state.contractionResult?.matches?.[row.symbol];
+      const notes = [];
+      if (state.highDays) notes.push(`${state.highDays} 日新高`);
+      if (evidence) {
+        const metric = state.contraction.metric === 'range' ? '均幅' : '標準差';
+        notes.push(`${metric} ${num(evidence.prior)}% → ${num(evidence.recent)}%（縮 ${num(evidence.reduction, 1)}%）`);
+      }
+      if (evidence && !row.indicators?.close_valid_span) notes.push('今日缺有效收盤');
+      if (notes.length) item.append(el('span', 'stock-momentum', notes.join(' · ')));
       item.addEventListener('click', () => {
         selectSymbol(row.symbol);
         if (matchMedia('(max-width: 800px)').matches) mobileChart();
@@ -1379,9 +1527,15 @@ async function initialize() {
     $('external-filter-text').textContent = `📌 正在檢視：${tag}（${scopeNote}目前符合 ${state.filtered.length.toLocaleString()} 檔，不覆蓋原草稿）`;
   }
 
+  function momentumNotice() {
+    return state.momentumInvalid ? '請修正動能選股參數' : state.momentumMessage || state.rsMessage;
+  }
+
   function updateList({ skipDraftSave = false } = {}) {
     syncKindButtons();
-    let pool = filterScreenerStocks(stocks, {
+    let pool = filterScreenerStocks(state.momentumInvalid ? [] : stocks, {
+      highDays: state.highDays,
+      contractionMatches: state.contraction ? (state.contractionResult?.matches || {}) : null,
       kind: state.kind,
       mode: state.mode,
       sectorId: state.sectorId,
@@ -1394,6 +1548,7 @@ async function initialize() {
       const wlSet = activeWatchlistSymbols();
       pool = pool.filter(r => wlSet.has(r.symbol));
     }
+    if (state.rsMessage) pool = [];
     if (state.rsCompare) pool = pool.filter(r => state.rsCompare.matches?.[r.symbol] === true);
     if (state.swing) pool = pool.filter(r => state.swing[r.symbol] === true);
     state.filtered = sortScreenerStocks(pool, state.sortBy, state.rsCompare?.rs_gains || null, {
@@ -1406,19 +1561,29 @@ async function initialize() {
       button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
     }
 
-    const count = state.filters.length + (state.rsCompare ? 1 : 0) + (state.swing ? 1 : 0);
+    const count = state.filters.length + Number(state.highDays !== null) + Number(Boolean(state.contraction))
+      + (state.rsCompare || state.rsMessage ? 1 : 0) + (state.swing ? 1 : 0);
     $('filter-count').textContent = count;
     syncFilterGroupBadges();
     renderExternalBanner();
-    $('filter-summary').textContent = count
+    $('filter-summary').textContent = momentumNotice() || (count
       ? `已啟用 ${count} 個條件，符合 ${state.filtered.length.toLocaleString()} 檔。條件缺少資料時不列為符合。`
-      : '尚未啟用進階條件。';
+      : '尚未啟用進階條件。');
 
     if (!state.filtered.length) {
       activeAbort?.abort();
       currentChart = null;
-      controller.clear('沒有符合條件的標的');
-      $('active-stock-title').textContent = '沒有符合條件的標的';
+      const notice = momentumNotice() || '沒有符合條件的標的';
+      controller.clear(notice);
+      $('active-stock-title').textContent = notice;
+      $('sticky-stock-title').textContent = notice;
+      $('sticky-stock-meta').textContent = '';
+      $('dock-stock-name').textContent = '—';
+      $('upper-symbol').value = '';
+      $('upper-name').textContent = '';
+      $('tv-link').removeAttribute('href');
+      state.stockVisible = false;
+      syncStarButtons();
       $('active-stock-subtitle').textContent = '';
       $('active-metrics').replaceChildren();
       $('active-sectors').replaceChildren();
@@ -1595,6 +1760,7 @@ async function initialize() {
     }
   }
 
+  let rsAbort = null;
   async function applyRsCompare({ skipDraftSave = false } = {}) {
     const benchmark = $('rs-compare-benchmark').value.trim() || overview.benchmark || '';
     const first = $('rs-compare-first').value;
@@ -1618,10 +1784,18 @@ async function initialize() {
     if (minGain !== '') url.searchParams.set('min_gain_pct', minGain);
     if (nonDecline) url.searchParams.set('non_decline', '1');
 
+    rsAbort?.abort();
+    const controller = new AbortController();
+    rsAbort = controller;
     $('apply-rs-compare').disabled = true;
-    $('rs-compare-status').textContent = '正在比較兩日大盤相對 RS…';
+    state.rsMessage = '正在比較兩日大盤相對 RS…';
+    $('rs-compare-status').textContent = state.rsMessage;
+    updateList({skipDraftSave: true});
     try {
-      const result = await fetchJson(url);
+      const result = await fetchJson(url, {signal: controller.signal});
+      if (controller.signal.aborted) return false;
+      if (result.source_id !== sourceId || result.market !== market) throw new ScreenerError('RS 快照已更新，請重新整理。');
+      state.rsMessage = '';
       const minGainNum = minGain === '' ? null : Number(minGain);
       const params = {
         benchmark,
@@ -1646,14 +1820,20 @@ async function initialize() {
       updateList({ skipDraftSave });
       return true;
     } catch (err) {
+      if (controller.signal.aborted) return false;
+      state.rsMessage = 'RS 比較未完成，請重試或取消比較。';
       $('rs-compare-status').textContent = err.message;
+      updateList({skipDraftSave: true});
       return false;
     } finally {
-      $('apply-rs-compare').disabled = false;
+      if (!controller.signal.aborted) $('apply-rs-compare').disabled = false;
     }
   }
 
   function clearRsCompare({ skipDraftSave = false } = {}) {
+    rsAbort?.abort();
+    $('apply-rs-compare').disabled = false;
+    state.rsMessage = '';
     state.rsCompare = null;
     state.rsCompareDraft = null;
     $('rs-compare-first').value = '';
@@ -1704,6 +1884,7 @@ async function initialize() {
       state.mode = cfg.mode;
       state.sortBy = cfg.sort_by;
       populateFilterControlsFromConfig(cfg);
+      restoreMomentum(cfg);
       if (applySector) {
         const nextSector = fromUrl ? cfg.sector_id : resolveAppliedSectorId(
           state.sectorId,
@@ -1716,6 +1897,10 @@ async function initialize() {
           renderHierarchy();
         }
       }
+      rsAbort?.abort();
+      $('apply-rs-compare').disabled = false;
+      state.rsCompare = null;
+      state.rsMessage = cfg.rs_compare && runRemote ? '正在比較兩日大盤相對 RS…' : '';
       state.rsCompareDraft = cfg.rs_compare;
       if (cfg.rs_compare) {
         $('rs-compare-benchmark').value = cfg.rs_compare.benchmark || overview.benchmark || '';
@@ -1726,7 +1911,7 @@ async function initialize() {
           : '';
         $('rs-compare-non-decline').checked = Boolean(cfg.rs_compare.require_non_decline);
       } else {
-        state.rsCompare = null;
+        $('rs-compare-status').textContent = '尚未啟用兩日 RS 比較。';
         $('rs-compare-first').value = '';
         $('rs-compare-second').value = '';
         $('rs-compare-min-gain').value = '';
@@ -1735,7 +1920,7 @@ async function initialize() {
       readFilters({ skipDraftSave: true });
       if (runRemote && cfg.rs_compare) {
         const ok = await applyRsCompare({ skipDraftSave: true });
-        if (!ok) {
+        if (!ok && state.rsCompareDraft === cfg.rs_compare) {
           $('rs-compare-status').textContent += '（若跨市場日期為休市日，請微調 T1 / T2）';
         }
       }
@@ -1801,6 +1986,10 @@ async function initialize() {
         sectors = next.sectors || [];
         sourceId = next.source_id;
         chartCache.clear();
+        readMomentum(true);
+        rsAbort?.abort();
+        $('apply-rs-compare').disabled = false;
+        state.rsMessage = state.rsCompareDraft ? '正在比較兩日大盤相對 RS…' : '';
         state.swing = null;
         state.rsCompare = null;
         const savedControls = [...$('filter-fields').querySelectorAll('input,select')].map(c => ({
@@ -1916,9 +2105,27 @@ async function initialize() {
   $('screener-zoom-out').addEventListener('click', () => controller.zoomOut());
   $('screener-reset').addEventListener('click', () => controller.reset(bars));
 
+  $('momentum-panel').addEventListener('input', () => {
+    readMomentum();
+    updateList();
+  });
+  $('momentum-panel').addEventListener('click', event => {
+    const chip = event.target.closest('[data-high]');
+    if (chip) {
+      $('high-days').value = chip.dataset.high;
+      readMomentum();
+      updateList();
+    }
+  });
+  $('retry-contraction').addEventListener('click', () => {
+    readMomentum(true);
+    updateList();
+  });
+
   // Filter drawer, clear, and mobile dock
   $('toggle-filters').addEventListener('click', () => toggleFilters());
   $('clear-filters').addEventListener('click', () => {
+    restoreMomentum();
     resetFilterControlsDom();
     state.kind = '';
     state.mode = 'all';
@@ -2119,6 +2326,10 @@ async function initialize() {
   });
 
   $('save-new-preset').addEventListener('click', async () => {
+    if (state.momentumInvalid) {
+      $('preset-status').textContent = '請先修正動能選股參數。';
+      return;
+    }
     const name = $('preset-name').value.trim();
     if (!name) {
       $('preset-status').textContent = '請先輸入條件組合名稱。';
@@ -2137,6 +2348,10 @@ async function initialize() {
   });
 
   $('update-preset').addEventListener('click', async () => {
+    if (state.momentumInvalid) {
+      $('preset-status').textContent = '請先修正動能選股參數。';
+      return;
+    }
     if (!state.activePresetId) return;
     const current = presets.find(p => p.id === state.activePresetId);
     if (!current) return;
@@ -2188,6 +2403,9 @@ async function initialize() {
     document.removeEventListener('visibilitychange', onVisibilityChange);
     debouncedReadFilters.cancel();
     debouncedSearch.cancel();
+    scheduleContraction.cancel();
+    contractionRequest.cancel();
+    rsAbort?.abort();
     if (prefetchTimer) clearTimeout(prefetchTimer);
     activeAbort?.abort();
     controller.destroy();
@@ -2201,6 +2419,7 @@ async function initialize() {
 
   updateSourceSummary();
   buildControls();
+  restoreMomentum();
   refreshInstrumentOptions();
   renderHierarchy();
   updatePaneHint();
@@ -2260,6 +2479,7 @@ async function initialize() {
       applyConfig,
       renderFallback: () => {
         resetFilterControlsDom();
+        restoreMomentum();
         state.sectorId = '';
         state.mode = 'all';
         state.kind = '';

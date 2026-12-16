@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from .market_data.acquisition_io import DataSourceError
 from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
+from .momentum import Contraction, daily_volatility
 from .rs import MIXED_EXCLUDED_KINDS, compare_two_date_rs
 from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member, rank_market_sectors
 from .verification import (
@@ -33,7 +34,7 @@ from .verification import (
 from .technical_indicators import INDICATOR_VERSION, compute_daily_indicators
 from .sector_hierarchy import HIERARCHY_VERSION, enrich_hierarchy, sector_path
 
-WEB_BUNDLE_VERSION = "web-bundle-v2"
+WEB_BUNDLE_VERSION = "web-bundle-v3"
 WEB_BUNDLE_FILENAME = "daily-web-bundle.sqlite3"
 
 
@@ -440,6 +441,7 @@ def _build_web_stock_record(
         raw_symbol_map,
         benchmark_prices=benchmark_prices,
         market_cap=info.get("market_cap"),
+        listed_on=listed_on,
     )
     # Verification or authoritative history bounds own MA and RS eligibility;
     # display rounding must never redefine a flag.
@@ -677,6 +679,13 @@ def export_web_bundle(
                     series_json TEXT NOT NULL,
                     PRIMARY KEY (market, symbol)
                 );
+                CREATE TABLE volatility (
+                    market TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    ranges_json TEXT NOT NULL,
+                    returns_json TEXT NOT NULL,
+                    PRIMARY KEY (market, symbol)
+                );
                 CREATE TABLE stock_details (
                     market TEXT NOT NULL,
                     symbol TEXT NOT NULL,
@@ -763,6 +772,13 @@ def export_web_bundle(
                         continue
                     info = m_meta.get(sym) or {}
                     venue_raw = str(info.get("venue") or "")
+                    prices = sm.prices(sym) or {}
+                    raw = m_raw.get(sym, {})
+                    ranges, returns = daily_volatility(sessions_dates, prices, raw, inst.listed_on)
+                    conn.execute("INSERT INTO volatility VALUES (?,?,?,?)", (
+                        m_code, sym, json.dumps(ranges, separators=(",", ":")),
+                        json.dumps(returns, separators=(",", ":")),
+                    ))
                     stock_row, detail_row = _build_web_stock_record(
                         m_code=m_code,
                         sym=sym,
@@ -778,8 +794,8 @@ def export_web_bundle(
                         sec_ids=list(tax.resolve_sectors(sym)),
                         sec_names_map=tax.sector_names,
                         sessions_dates=sessions_dates,
-                        stock_prices=sm.prices(sym) or {},
-                        raw_symbol_map=m_raw.get(sym, {}),
+                        stock_prices=prices,
+                        raw_symbol_map=raw,
                         benchmark_prices=benchmark_prices,
                         as_of=vm.as_of,
                         info=info,
@@ -1380,5 +1396,35 @@ def load_bundle_rs_comparison(
             "rs_gains": rs_gains,
             "stock_changes": stock_changes,
         }
+    finally:
+        conn.close()
+
+
+def load_bundle_contraction(bundle_path: Path, market: str, rule: Contraction, expected_source_id: str) -> dict:
+    """Stream a single metric from the same immutable snapshot as the overview."""
+    if market not in ("TW", "US"):
+        raise ValueError("Invalid market")
+    conn = _connect_readonly(bundle_path)
+    try:
+        meta = _load_meta(conn)
+        if expected_source_id != meta["snapshot_id"]:
+            raise BundleSourceChangedError("Snapshot changed since overview loaded.")
+        sessions = json.loads(meta[f"sessions_{market}"])
+        if not isinstance(sessions, list) or not sessions or sessions[-1] != meta[f"as_of_{market}"]:
+            raise DataSourceError("data_unavailable", "Invalid market calendar.")
+
+        def observations():
+            column = "ranges_json" if rule.metric == "range" else "returns_json"
+            for symbol, payload in conn.execute(f"SELECT symbol, {column} FROM volatility WHERE market=?", (market,)):
+                try:
+                    values = json.loads(payload)
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(values, list):
+                    yield symbol, values
+
+        return rule.screen(sessions, observations())
+    except (sqlite3.Error, KeyError, json.JSONDecodeError) as exc:
+        raise DataSourceError("data_unavailable", "Volatility inputs unavailable.") from exc
     finally:
         conn.close()

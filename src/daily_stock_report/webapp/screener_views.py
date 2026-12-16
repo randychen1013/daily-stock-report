@@ -14,10 +14,12 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from daily_stock_report.market_data import DataSourceError
+from daily_stock_report.momentum import Contraction
 
 from .chart_source import (
     ChartSelectionError,
     bundle_mode_enabled,
+    load_contraction_for_web,
     load_screener_overview_for_web,
     load_screener_shell_for_web,
     load_screener_version_for_web,
@@ -260,3 +262,27 @@ def watchlist_manager_view(request):
             "overview_url": reverse("screener-data") + "?" + urlencode({"market": market}),
         },
     )
+
+
+@require_GET
+def screener_contraction(request):
+    """Require a bounded comparison and the snapshot already displayed by the caller."""
+    numbers = {"recent", "prior", "offset", "gap", "min_pct"}
+    params = request.GET
+    market, source_id = params.get("market"), params.get("source_id", "")
+    try:
+        if (set(params) != numbers | {"metric", "market", "source_id"}
+                or any(len(params.getlist(k)) != 1 for k in params)
+                or market not in ("TW", "US") or not source_id or len(source_id) > 200
+                or any(not re.fullmatch(r"[0-9]{1,3}", params[k]) for k in numbers)):
+            raise ValueError("Invalid selection")
+        rule = Contraction(metric=params["metric"], **{k: int(params[k]) for k in numbers})
+    except ValueError:
+        return JsonResponse({"error": "invalid_selection", "message": "請檢查波動算法、交易日區間與收縮幅度。"}, status=400)
+    try:
+        result = load_contraction_for_web(market, rule, source_id)
+    except BundleSourceChangedError:
+        return JsonResponse({"error": "source_changed", "message": "快照已更新，請重新整理。"}, status=409)
+    except DataSourceError:
+        return JsonResponse({"error": "data_unavailable", "message": "無法取得波動資料，請確認每日快照已更新。"}, status=503)
+    return JsonResponse({"market": market, "source_id": source_id, **result})

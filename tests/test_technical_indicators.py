@@ -38,7 +38,8 @@ def test_flat_prices_are_not_strictly_above_and_rsi_is_neutral():
     raw = {day.isoformat(): (100., 100., 100., 100., 0.) for day in days}
     result = compute_daily_indicators(days, prices, raw, benchmark_prices=prices)
     assert result["price_above_sma50"] is False
-    assert result["breakout_20"] is False
+    assert result["breakout_20"] is None  # known zero volume
+    assert compute_daily_indicators(days, prices, {})["breakout_20"] is False
     assert result["sma50_slope"] == 0
     assert result["rsi14"] == 50
     assert result["rs_today_at_high"] is True

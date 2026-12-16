@@ -1062,3 +1062,64 @@ test('exclude deep-link parameter removes symbols from the stateless view and st
   const both = filterScreenerStocks(rows, { mode: 'all', symbols: ['2330', '3491'], excludeSymbols: ['2330'] });
   assert.deepEqual(both.map(r => r.symbol), ['3491']);
 });
+
+test('strict daily highs preserve unknown and intersect with contraction and other filters', async () => {
+  const {closeHigh} = await import('../src/daily_stock_report/webapp/static/webapp/chart-model.mjs');
+  const row = (symbol, span, valid) => ({symbol, indicators: {close_high_span: span, close_valid_span: valid}, eff_pr: 90});
+  const rows = [row('A', 37, 40), row('B', 36, 37), row('C', 35, 35), row('D', 50, 50)];
+  assert.deepEqual(rows.map(r => closeHigh(r, 37)), [true, false, null, true]);
+  assert.equal(closeHigh({}, 20), null);
+  assert.equal(closeHigh(row('X', 1000, 1000), 1000), true);
+  assert.equal(closeHigh(rows[0], 1), null);
+  assert.equal(closeHigh(rows[0], 2.1), null);
+  const opts = {mode: 'all', highDays: 37, contractionMatches: {A: {}, B: {}, C: {}}};
+  assert.deepEqual(filterScreenerStocks(rows, opts).map(s => s.symbol), ['A']);
+  assert.deepEqual(filterScreenerStocks(rows, {...opts, contractionMatches: {}}), []);
+  assert.deepEqual(filterScreenerStocks(rows, {...opts, filters: [{key: 'eff_pr', op: 'gt', value: 90}]}), []);
+  assert.equal(filterScreenerStocks(rows, {mode: 'all'}).length, 4);
+});
+
+test('momentum preset and draft validation survives cross-market adaptation', () => {
+  const rule = {metric: 'log_std', recent: 7, prior: 17, gap: 3, offset: 0, min_pct: 25};
+  const cfg = adaptConfigForMarket({high_days: 33, contraction: rule});
+  assert.deepEqual(cfg.contraction, rule);
+  assert.equal(cfg.high_days, 33);
+  assert.equal(sanitizeScreenerDraft({high_days: 2}).high_days, 2);
+  for (const bad of [true, 1, 1001, 2.1, '30']) assert.equal(sanitizeScreenerDraft({high_days: bad}).high_days, null);
+  for (const patch of [{metric:'atr'}, {recent:1}, {prior:250}, {offset:-1}, {gap:false}, {extra:1}, {min_pct:0}, {min_pct:101}]) {
+    assert.equal(sanitizeScreenerDraft({contraction: {...rule, ...patch}}).contraction, null);
+  }
+  assert.equal(sanitizeScreenerDraft({}).contraction, null);
+});
+
+test('late contraction responses cannot reactivate a cleared rule or cross snapshots', async () => {
+  const {createContractionRequest} = await import('../src/daily_stock_report/webapp/static/webapp/screener.mjs');
+  const pending = [];
+  const request = createContractionRequest((url, {signal}) => new Promise(resolve => pending.push({resolve, signal})));
+  const result = {source_id: 'new', market: 'TW', matches: {}, known_count: 1};
+  const older = request.run('url', 'TW', 'old');
+  const newer = request.run('url', 'TW', 'new');
+  assert.equal(pending[0].signal.aborted, true);
+  pending[0].resolve({...result, source_id: 'old'});
+  assert.equal(await older, null);
+  pending[1].resolve(result);
+  assert.equal(await newer, result);
+  const canceled = request.run('url', 'TW', 'new');
+  request.cancel();
+  pending[2].resolve(result);
+  assert.equal(await canceled, null);
+  const stale = request.run('url', 'US', 'new');
+  pending[3].resolve(result);
+  await assert.rejects(stale);
+});
+
+test('restoring a momentum preset keeps one editable exchange condition', () => {
+  const saved = {exchange:'XNAS', high_days:37, filters:[{key:'exchange',op:'eq',value:'XNAS'}]};
+  const restored = partitionConfigFiltersForDom(saved, {validExchanges: new Set(['XNAS','XNYS'])});
+  assert.equal(restored.exchange, 'XNAS');
+  assert.deepEqual(restored.extraFilters, []);
+  const rows = ['XNAS','XNYS'].map(exchange => ({exchange, indicators:{close_high_span:40,close_valid_span:40}}));
+  const opts = {mode:'all',highDays:saved.high_days,filters:restored.extraFilters};
+  assert.equal(filterScreenerStocks(rows, opts).length, 2);
+  assert.equal(filterScreenerStocks(rows, {...opts, filters:[...opts.filters,{key:'exchange',op:'eq',value:'XNYS'}]}).length, 1);
+});

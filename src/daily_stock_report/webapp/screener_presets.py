@@ -11,6 +11,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404
 
+from daily_stock_report.momentum import Contraction
+
 from .api_common import ApiInputError, ServiceConflict, require_member, strict_bool, validate_display_name, validate_market
 from .models import ScreenerPreset
 
@@ -55,6 +57,8 @@ ALLOWED_CONFIG_KEYS = {
     "sub_mode",
     "filters",
     "rs_compare",
+    "high_days",
+    "contraction",
 }
 ALLOWED_RS_COMPARE_KEYS = {"benchmark", "first", "second", "min_gain_pct", "require_non_decline"}
 
@@ -138,6 +142,16 @@ def validate_preset_config(raw: object) -> dict:
             raise ApiInputError("invalid_preset_config", 400)
         filters.append(entry)
 
+    high_days = raw.get("high_days")
+    if high_days is not None and (type(high_days) is not int or not 2 <= high_days <= 1000):
+        raise ApiInputError("invalid_preset_config", 400)
+    contraction = raw.get("contraction")
+    if contraction is not None:
+        try:
+            Contraction(**contraction)
+        except (ValueError, TypeError):
+            raise ApiInputError("invalid_preset_config", 400) from None
+
     rs_raw = raw.get("rs_compare")
     rs_compare = None
     if rs_raw is not None:
@@ -192,6 +206,8 @@ def validate_preset_config(raw: object) -> dict:
         "sub_mode": sub_mode,
         "filters": filters,
         "rs_compare": rs_compare,
+        "high_days": high_days,
+        "contraction": contraction,
     }
 
 

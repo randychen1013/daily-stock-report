@@ -1,10 +1,10 @@
 # Website filter options
 
 - **Author:** Codex (requirements editor)
-- **Date:** 2026-11-20 (Asia/Taipei)
+- **Date:** 2026-12-16 (Asia/Taipei)
 - **Status:** Confirmed and implemented in the daily bundle and responsive screener (`web_bundle.py`, `technical_indicators.py`, `sector_taxonomy.py`, `sector_hierarchy.py`, `chart-model.mjs`, `screener.mjs`). Current price is completed session close; missing or insufficient history stays unknown (`None`).
 
-## Implemented filter families (`F01–F16` + Minervini + `rs_compare`)
+## Implemented filter families (`F01–F17` + Minervini + `rs_compare`)
 
 | ID | Filter | Examples of the control | Implementation status |
 | --- | --- | --- | --- |
@@ -19,22 +19,23 @@
 | F09 | Selected swing-low comparison | Benchmark lower second low while stock makes higher second low | Implemented at `/screener/lows/` with explicit `left`/`right`/`radius` bounds and `source_id` conflict checking. |
 | F10 | Today's RS-line high | Ratio touches or exceeds 252-session high today | Implemented (`rs_today_high`) separately from F06 historical 63-session event. |
 | F11 | Recent price return | `return_1`, `return_5`, `return_20`, `return_60` | Implemented in `technical_indicators.py` on adjusted closes over valid calendar windows (including 1-day daily % change). |
-| F12 | Closing-price breakout | `close_breakout_20`, `close_breakout_60`, `close_breakout_252` | Implemented as three-valued breakout flags on adjusted closing prices. |
+| F12 | Closing-price breakout | `breakout_20`, `breakout_60`, `breakout_252`, optional `high_days` (2–1000) | Strict adjusted close high over the last k sessions including today. `close_valid_span` must reach k before comparing `close_high_span` to k. Known zero volume invalidates the window. |
 | F13 | Volume expansion | `volume_ratio20` (today volume / prior 20-session average) | Implemented using verified non-synthetic volume bars. |
 | F14 | Liquidity | `avg_turnover20`, `turnover126` | Implemented as `close * volume` turnover estimates (explicitly labeled as estimates in UI). |
 | F15 | Market capitalization | `market_cap` range within each market + human-unit quick chips | Implemented via daily-refreshed TW official company profiles (`t187ap03_L` / `mopsfin_t187ap03_O`) and rolling `as_of` raw/adjusted close estimates preserving `market_cap_shares_as_of`; absent metadata remains unknown. |
 | F16 | Additional technical signals & sorting | `sma50/150/200_slope`, `rsi14`, `macd`/`macd_signal`/`macd_histogram`, `atr14`, `atr14_pct`, 12 sort modes | Implemented in `technical_indicators.py` and exposed in collapsible grouped `screener.mjs` filter drawers and `#stock-sort` (`strong_pr`, `pr_desc`, `ret1_desc`, `ret1_asc`, `ret5_desc`, `ret20_desc`, `vol_ratio_desc`, `turnover_desc`, `near_high_asc`, `mcap_desc`, `rs_gain_desc`, `symbol_asc`). |
+| F17 | Volatility contraction | `contraction` with `metric`, `recent`, `prior`, `gap`, `offset`, `min_pct` | Compare two complete non-overlapping periods via [momentum.py](../../src/daily_stock_report/momentum.py) and authenticated `GET /screener/contraction/`. See [website instructions](../integrations/daily-screener-web.md) for timing, defaults and edge cases. |
 
 These options use [verification fields](../../src/daily_stock_report/verification.py), [technical indicators](../../src/daily_stock_report/technical_indicators.py), [the SQLite bundle](../../src/daily_stock_report/web_bundle.py), [the filter model](../../src/daily_stock_report/webapp/static/webapp/chart-model.mjs), and [swing-low helpers](../../src/daily_stock_report/swings.py). Existing calculations do not by themselves certify complete upstream corporate-action coverage.
 
 ## Confirmed scope and behavior to design
 
-- All F01–F16 filter families are required, including the fields and additional indicators previously shown as expansion options. Supporting all conditions does not mean automatically enabling them all at once. The user must be able to choose conditions and their supported parameters.
+- All F01–F17 filter families are required, including the fields and additional indicators previously shown as expansion options. Supporting all conditions does not mean automatically enabling them all at once. The user must be able to choose conditions and their supported parameters.
 - Let users enable conditions independently and adjust supported thresholds. Follow the existing all-enabled-conditions-must-pass rule unless a different combination is explicitly selected and designed.
 - Calculate market PR before applying sector or other viewing filters. Viewing a sector must not silently re-rank its members as though it were the full market.
 - Show the resulting count, selected conditions, each market's actual data date, and insufficient-data status.
 - Keep temporary browsing filters separate from confirmed daily notification settings. Changing a browsing filter does not itself save a strategy or change tomorrow's notifications.
-- Use bounded implementation increments for existing-field filters, core integration, additional indicators and data acquisition, and hierarchy navigation. Such increments do not remove F09–F16 from the accepted scope. Source availability, formula choices and validation must be made explicit before a filter is presented as usable.
+- Use bounded implementation increments for existing-field filters, core integration, additional indicators and data acquisition, and hierarchy navigation. Such increments do not remove F09–F17 from the accepted scope. Source availability, formula choices and validation must be made explicit before a filter is presented as usable.
 
 ## Added hierarchy and price-comparison requirements
 

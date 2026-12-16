@@ -14,6 +14,7 @@ urlpatterns = [
     path("screener/", screener_views.screener_view, name="screener"),
     path("screener/version/", screener_views.screener_version, name="screener-version"),
     path("screener/data/", screener_views.screener_data, name="screener-data"),
+    path("screener/contraction/", screener_views.screener_contraction, name="screener-contraction"),
     path("screener/lows/", screener_views.screener_lows, name="screener-lows"),
     path("screener/rs-compare/", screener_views.screener_rs_compare, name="screener-rs-compare"),
     path("api/v1/screener/presets/", api_screener_views.screener_presets, name="api-screener-presets"),

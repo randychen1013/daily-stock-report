@@ -12,8 +12,9 @@ from datetime import date
 from fractions import Fraction
 import math
 
+from .momentum import close_spans
 
-INDICATOR_VERSION = "daily-technical-v3"
+INDICATOR_VERSION = "daily-technical-v4"
 
 
 def _number(value):
@@ -68,6 +69,7 @@ def compute_daily_indicators(
     *,
     benchmark_prices: Mapping[date, Fraction] | None = None,
     market_cap: object = None,
+    listed_on: date | None = None,
 ) -> dict[str, object]:
     """Compute latest-session values; unavailable inputs yield None, never false.
 
@@ -104,9 +106,10 @@ def compute_daily_indicators(
     for period in (1, 5, 20, 60):
         window = values[-period - 1:]
         out[f"return_{period}"] = _number((current / window[0] - 1) * 100) if len(window) == period + 1 and all(v is not None and v > 0 for v in window) else None
+    valid, high = close_spans(sessions, prices, raw_ohlcv, listed_on)
+    out["close_valid_span"], out["close_high_span"] = valid, high
     for period in (20, 60, 252):
-        window = values[-period:]
-        out[f"breakout_{period}"] = current > max(window[:-1]) if len(window) == period and all(v is not None for v in window) else None
+        out[f"breakout_{period}"] = high >= period if valid >= period else None
 
     gains, losses = [], []
     for index, value in enumerate(values):

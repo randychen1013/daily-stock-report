@@ -138,6 +138,14 @@ def main():
         assert code == 200 and screener_payload["market"] == "TW" and screener_payload["stock_count"] > 0
         assert screener_payload["source_id"] == ver_payload["source_id"]
         assert {s["level"] for s in screener_payload["sectors"]} == {"major", "middle", "small"}
+        assert "close_high_span" in screener_payload["stocks"][0]["indicators"]
+        contraction = {"metric": "log_std", "recent": 5, "prior": 20, "gap": 0, "offset": 1, "min_pct": 30}
+        query = urlencode(dict(contraction, market="TW", source_id=screener_payload["source_id"]))
+        code, _, volatility_json = request(client, f"/screener/contraction/?{query}")
+        volatility = json.loads(volatility_json)
+        assert code == 200 and volatility["source_id"] == screener_payload["source_id"]
+        assert volatility["prior_dates"][1] < volatility["recent_dates"][0]
+        assert volatility["recent_dates"][1] < screener_payload["as_of"]
         _, _, tw_chart_json = request(
             client,
             f"/charts/TW/data/?symbol={screener_payload['stocks'][0]['symbol']}&benchmark={screener_payload['benchmark']}",
@@ -163,14 +171,14 @@ def main():
         for level in ("major", "middle", "small"):
             assert request(client, f"/sectors/?market=TW&level={level}")[0] == 200
 
-    for protected in ("/", "/screener/", "/screener/version/", "/screener/data/", "/screener/lows/", "/screener/rs-compare/", "/sectors/", "/watchlists/"):
+    for protected in ("/", "/screener/", "/screener/version/", "/screener/data/", "/screener/lows/", "/screener/contraction/", "/screener/rs-compare/", "/sectors/", "/watchlists/"):
         assert "/login/" in request(session(), protected)[1]
     assert request(session(), "/api/v1/screener/presets/?market=TW")[0] == 401
     assert request(session(), "/api/v1/watchlists/?market=TW")[0] == 401
 
     _, _, owner_screener = request(owner, "/screener/?market=TW")
     csrf_token = Page(owner_screener).token("/logout/")
-    preset_cfg = {"kind": "stock", "mode": "all", "lock_lower": True, "lower_symbol": screener_payload["benchmark"], "sort_by": "rs_gain_desc"}
+    preset_cfg = {"high_days": 37, "contraction": contraction, "kind": "stock", "mode": "all", "lock_lower": True, "lower_symbol": screener_payload["benchmark"], "sort_by": "rs_gain_desc"}
     assert request(owner, "/api/v1/screener/presets/", json_value={"market": "TW", "name": "Smoke RS", "config": preset_cfg})[0] == 403
     code, _, created_preset_json = request(
         owner,
@@ -180,6 +188,8 @@ def main():
     )
     assert code == 201
     preset_id = json.loads(created_preset_json)["preset"]["id"]
+    saved = json.loads(created_preset_json)["preset"]["config"]
+    assert saved["high_days"] == 37 and saved["contraction"] == contraction
     assert len(json.loads(request(owner, "/api/v1/screener/presets/?market=US&include_shared=1")[2])["presets"]) == 1
     assert json.loads(request(friend, "/api/v1/screener/presets/?market=TW")[2])["presets"] == []
     assert request(friend, f"/api/v1/screener/presets/{preset_id}/")[0] == 403
@@ -208,7 +218,7 @@ def main():
         "checks": [
             "healthz", "login", "static_assets", "javascript_modules",
             "paired_chart_page", "authenticated_chart_data",
-            "screener_version_and_sectors_pages", "screener_rs_compare_and_presets",
+            "screener_version_and_sectors_pages", "screener_rs_compare_and_presets", "momentum_filters",
             "watchlists_page_and_api", "anonymous_access_denied", "logout",
         ],
     }
