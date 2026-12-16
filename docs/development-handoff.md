@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-16T23:48+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** 本機 `main` 已快轉合併 `feat/momentum-filters`。規格 `83ed350`、功能 `1da1198`、審查 `ba6ea17`。未 push 或部署。
+- **Completed scope** 026 T019–T021。網站「篩選條件 → 動能選股」支援含今日嚴格收盤新高 2–1000 日、可調兩段日均振幅／對數報酬樣本標準差收縮。`momentum.py`、`technical_indicators.py`、`web_bundle.py` 的波動資料表、登入保護 `/screener/contraction/`、前端、草稿、組合驗證、測試與操作說明。排除明示零成交，修正交易所殘留、單圖草稿及遠端篩選／空清單狀態。詳見 [審查](research/momentum-review-2026-12-16.md)。
+- **Untracked `data/local/` state** `sh scripts/run_daily_verification.sh --preflight --no-refresh --no-send` → ready。以 `.venv/bin/python -` 執行 `run_daily_update(config, refresh=False, send=False)`，本次在記憶體關閉 `prune_old_run_bundles` 與 `prune_old_daily_sources`，保留舊檔。離線發布 `daily-tw-2026-12-16-us-2026-12-15-ac4e96cccf58882e120f`，`web-bundle-v3`／`daily-technical-v4`。SQLite 約 440 MiB，另有 `outputs/runs/20261216T153444806410Z/` SQLite、XLSX、摘要。未下載或發送，勿刪除或重抓原始快取。本機快照 ID 可與未部署新版的 Railway 不同。
+- **Verification** 最後程式修改後 `sh scripts/check.sh` → 1,167 Python、40 Node 通過，Django 無問題、無遷移、sdist/wheel 成功。`env STOCK_REPORT_STATE_DIR=/private/tmp/dsr-momentum-1216-http-final STOCK_REPORT_SMOKE_PORT=8779 sh scripts/check_web_http.sh` → passed。`.local-tools/node-v24.22.3/bin/node /private/tmp/dsr-momentum-1216-ui/check.cjs` → 隔離帳號、8778 連本機行情，無頭 Edge 1440×930／390×844，跨市場、儲存／還原、清空、單圖外鏈、取消與失敗重試通過，8778 已停止。SQLite quick_check OK，37 日搭配預設收縮台 7／美 28（僅個股 6／15），固定三期逐檔比對一致。未驗實體手機、正式機或交易績效。
+- **Local web** `sh scripts/run_screener_web.sh` 啟動 127.0.0.1:8000。`curl -fsS --max-time 5 -w ' HTTP %{http_code}\n' http://127.0.0.1:8000/healthz/` → 200，`curl -sS --max-time 5 -o /dev/null -w 'HTTP %{http_code} %{redirect_url}\n' http://127.0.0.1:8000/screener/` → 302 登入。最後 `git diff --check -- docs/development-handoff.md docs/conversation-log.md` 及 `git diff --check 4703f60..HEAD` 核對差異。
+- **Next / Constraints** 台股母體和股本事件證據截至 11/13，落後 33 天。兩市場為樣本 PR。優先評估對帳、同日成交變零的發布防護及逐日訊號紀錄。建議未核定，無重構授權。保留原有 `.gitignore` 與 `mcp_feature_task.md`。使用獨立工作樹，勿並行 Fugle／Massive 抓取。正式部署須另行授權，先核對磁碟餘量和快照版本。
+
+---
+
+## Previous handoff · 2026-12-14T08:48+08:00
+
 - **Updated at** `2026-12-14T08:48+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本輪查核基準 `49a112f`。Railway 現役版本為 `34acd96`。
