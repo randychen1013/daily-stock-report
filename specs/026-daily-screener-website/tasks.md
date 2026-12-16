@@ -22,3 +22,9 @@
 - [x] T019 Cover and implement custom close highs and non-overlapping volatility comparisons with versioned daily inputs (acceptance 9–11).
 - [x] T020 Integrate both filters with desktop/mobile, authenticated queries, private presets and draft/reset/refresh behavior, verify failures and regressions (acceptance 12–14).
 - [x] T021 Review momentum workflow and data quality, record prioritized findings and distinguish proposals from implemented behavior.
+
+- [ ] T022 Fix history, notification, source display and zero-volume handling.
+- [ ] T023 Fix account drafts, watchlist updates, chart provenance and external comparison state.
+- [ ] T024 Add editable setup and breakout profiles, breadth and prospective signals.
+- [ ] T025 Validate and reconcile dated TW issuer and corporate-action evidence.
+- [ ] T026 Verify staging/production CI, sufficient Railway volume and the published bundle.
