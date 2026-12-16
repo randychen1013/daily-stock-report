@@ -18,6 +18,7 @@ import shutil
 import sqlite3
 import tempfile
 
+from .candles import is_zero_volume_source_bar
 from .market_data.acquisition_io import load_private, save_private_json, strict_json, ProviderHTTPError, ProviderRequestError
 from .daily_inputs import (
     DailyInputError, inspect_daily_inputs, prepare_cloud_daily_inputs,
@@ -127,7 +128,7 @@ def _bundle_metadata(path):
 _SAFE_TICKER_RE = re.compile(r'^[A-Z0-9._-]{1,16}$')
 _BENCHMARK_KEYS = frozenset({('TW', 'IX0001'), ('US', 'QQQ')})
 _MAX_RELISTED_PER_MARKET = 5
-HISTORY_GUARD_VERSION = 'history-guard-v3'
+HISTORY_GUARD_VERSION = 'history-guard-v4'
 
 
 def _valid_iso_date(val: object) -> str | None:
@@ -137,18 +138,6 @@ def _valid_iso_date(val: object) -> str | None:
         return val if date.fromisoformat(val).isoformat() == val else None
     except ValueError:
         return None
-
-
-def _is_zero_volume_source_bar(bar: object) -> bool:
-    """Return True when a serialized candle explicitly carries provider-reported zero volume."""
-    return (
-        isinstance(bar, list)
-        and len(bar) >= 9
-        and bar[8] is True
-        and isinstance(bar[5], (int, float))
-        and not isinstance(bar[5], bool)
-        and bar[5] == 0
-    )
 
 
 def _stock_kinds(connection):
@@ -196,18 +185,18 @@ def _history_regression_report(previous, candidate, metadata):
             required = {
                 bar[0]
                 for bar in old_bars
-                if bar[0] in calendar and (is_benchmark or not _is_zero_volume_source_bar(bar))
+                if bar[0] in calendar and (is_benchmark or not is_zero_volume_source_bar(bar))
             }
             row = new.execute('SELECT series_json FROM candles WHERE market=? AND symbol=?', (market, symbol)).fetchone()
             if row is not None:
                 new_bars = json.loads(row[0])
-                new_dates = {bar[0] for bar in new_bars}
+                new_dates = {
+                    bar[0] for bar in new_bars if is_benchmark or not is_zero_volume_source_bar(bar)
+                }
                 if required and not required.issubset(new_dates):
                     old_lo = old_listed.get((market, symbol))
                     new_lo = new_listed.get((market, symbol))
-                    new_positive_dates = {
-                        bar[0] for bar in new_bars if bar[0] in calendar and not _is_zero_volume_source_bar(bar)
-                    }
+                    new_positive_dates = new_dates & calendar
                     if (
                         not is_benchmark
                         and old_lo is not None
@@ -751,7 +740,12 @@ def run_daily_update(config, *, refresh=True, send=True, force_rebuild=False, sy
                     replace=True,
                 )
             status['stage'] = 'notifications'; checkpoint()
-            if effective_send:
+            if effective_send and not published_ok:
+                status['channels'] = {
+                    channel: {'status': 'held_website_release'} for channel in ('gmail', 'telegram', 'line', 'notion')
+                }
+                channels_ok = False
+            elif effective_send:
                 status['channels']['gmail'] = _gmail_delivery(config, result, state, gmail_sender or send_gmail_report)
                 tg_runner = telegram_sender or deliver_telegram_report
                 status['channels']['telegram'] = tg_runner(config.get('telegram_credentials'), result, state)

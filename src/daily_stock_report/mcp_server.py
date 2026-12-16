@@ -1426,7 +1426,7 @@ class ReadOnlyStockMcpServer:
             ).fetchone()
             if b_row is None:
                 raise SwingConfigurationError("invalid_benchmark", "Choose a benchmark from this market.")
-            b1, b2 = _closes_on_two_dates(b_row[1], first_iso, second_iso, b_row[0])
+            b1, b2 = _closes_on_two_dates(b_row[1], first_iso, second_iso, b_row[0], allow_zero_volume=benchmark == meta.get(f"benchmark_{market}"))
             if b1 is None or b2 is None or b1 <= 0 or b2 <= 0:
                 raise SwingConfigurationError("benchmark_missing_price", "Benchmark lacks closing prices on selected dates.")
 
@@ -1441,7 +1441,7 @@ class ReadOnlyStockMcpServer:
             rs_gains: dict[str, float | None] = {}
             stk_changes: dict[str, float | None] = {}
             for sym, listed_on, series_json in rows:
-                s1, s2 = _closes_on_two_dates(series_json, first_iso, second_iso, listed_on)
+                s1, s2 = _closes_on_two_dates(series_json, first_iso, second_iso, listed_on, allow_zero_volume=sym == meta.get(f"benchmark_{market}"))
                 matched, rs_g, stk_g = compare_two_date_rs(
                     s1,
                     s2,

@@ -25,3 +25,15 @@ def demo_candles(snapshot: Snapshot) -> dict:
                        bar.close * Fraction(101, 100), bar.close * Fraction(99, 100), bar.close, bar.available_at)
                 for index, bar in enumerate(series.bars)) for series in market.series}
             for market in snapshot.markets}
+
+
+def is_zero_volume_source_bar(bar: object) -> bool:
+    """Return True when a serialized candle explicitly carries provider-reported zero volume."""
+    return (
+        isinstance(bar, list)
+        and len(bar) >= 9
+        and bar[8] is True
+        and isinstance(bar[5], (int, float))
+        and not isinstance(bar[5], bool)
+        and bar[5] == 0
+    )

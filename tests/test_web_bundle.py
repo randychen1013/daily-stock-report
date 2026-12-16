@@ -420,3 +420,14 @@ def test_export_web_bundle_with_etf_and_emerging_preserves_pr_and_sector_ranks(t
         bundle_meta = dict(conn.execute("SELECT key, value FROM meta"))
     assert bundle_meta["taxonomy_version_TW"] == "v2"
     assert bundle_meta["taxonomy_version_US"] == "v3"
+
+
+def test_two_date_stock_rs_rejects_known_zero_volume_but_allows_index_and_close_only():
+    from daily_stock_report.web_bundle import _closes_on_two_dates
+    first, second = '2026-12-01', '2026-12-02'
+    series = json.dumps([
+        [first, '50', '50', '50', '50', 0, True, '50', True],
+        [second, '51', '51', '51', '51', 0, False, None, False],
+    ])
+    assert _closes_on_two_dates(series, first, second, None) == (None, Fraction(51))
+    assert _closes_on_two_dates(series, first, second, None, allow_zero_volume=True) == (Fraction(50), Fraction(51))

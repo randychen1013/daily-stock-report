@@ -16,6 +16,7 @@ import tempfile
 import threading
 from urllib.parse import parse_qs, quote, urlsplit
 
+from .candles import is_zero_volume_source_bar
 from .market_data.acquisition_io import DataSourceError
 from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
 from .momentum import Contraction, daily_volatility
@@ -1247,7 +1248,9 @@ def load_bundle_swing_comparison(
             series = []
             for bar in json.loads(series_json):
                 day = date.fromisoformat(bar[0])
-                if day in required and len(bar) > 6 and bar[6] is True and (listed_on is None or day >= listed_on):
+                if (day in required and len(bar) > 6 and bar[6] is True
+                        and (symbol == meta.get(f"benchmark_{market}") or not is_zero_volume_source_bar(bar))
+                        and (listed_on is None or day >= listed_on)):
                     series.append(LowBar(day, Fraction(bar[7]) if len(bar) > 7 and bar[7] is not None else Fraction(str(bar[3])), cutoff))
             lows[symbol] = tuple(series)
         model = Market(market, date.fromisoformat(meta[f"as_of_{market}"]), "bundle-calendar", "1", "bundle-universe", "1", sessions, tuple(instruments), (), benchmark, Filters(None, ">", False, None), cutoff, meta["price_basis"], "ibd-custom-rs-v1")
@@ -1279,6 +1282,8 @@ def _closes_on_two_dates(
     first_iso: str,
     second_iso: str,
     listed_on: str | None,
+    *,
+    allow_zero_volume: bool = False,
 ) -> tuple[Fraction | None, Fraction | None]:
     if listed_on is not None and first_iso < listed_on:
         return (None, None)
@@ -1287,6 +1292,8 @@ def _closes_on_two_dates(
     for bar in json.loads(raw_series_json):
         day = bar[0]
         if day != first_iso and day != second_iso:
+            continue
+        if not allow_zero_volume and is_zero_volume_source_bar(bar):
             continue
         raw_close = bar[4] if len(bar) > 4 else None
         if raw_close is None:
@@ -1347,7 +1354,7 @@ def load_bundle_rs_comparison(
         ).fetchone()
         if b_row is None:
             raise SwingConfigurationError("invalid_benchmark", "Choose a benchmark from this market.")
-        b1, b2 = _closes_on_two_dates(b_row[1], first_iso, second_iso, b_row[0])
+        b1, b2 = _closes_on_two_dates(b_row[1], first_iso, second_iso, b_row[0], allow_zero_volume=benchmark == meta.get(f"benchmark_{market}"))
         if b1 is None or b2 is None or b1 <= 0 or b2 <= 0:
             raise SwingConfigurationError("benchmark_missing_price", "Benchmark lacks closing prices on selected dates.")
 
@@ -1363,7 +1370,7 @@ def load_bundle_rs_comparison(
             (market,),
         )
         for symbol, listed_on, series_json in rows:
-            s1, s2 = _closes_on_two_dates(series_json, first_iso, second_iso, listed_on)
+            s1, s2 = _closes_on_two_dates(series_json, first_iso, second_iso, listed_on, allow_zero_volume=symbol == meta.get(f"benchmark_{market}"))
             matched, rs_gain, stk_gain = compare_two_date_rs(
                 s1,
                 s2,

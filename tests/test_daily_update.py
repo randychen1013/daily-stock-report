@@ -712,3 +712,22 @@ def test_audit_b_relisted_bundle_recovers_from_prior_held_state_and_isolates_unr
     assert r_ok['website']['snapshot_id'] == 'snap-1204'
     assert not (tmp_path / 'state' / 'last-held-fingerprint.json').exists()
     assert (tmp_path / 'state' / 'last-published-fingerprint.json').is_file()
+
+
+def test_held_candidate_never_delivers_any_report(tmp_path, monkeypatch):
+    from daily_stock_report import daily_update
+    cfg = config(tmp_path)
+    credentials(Path(cfg['gmail_credentials']))
+    monkeypatch.setattr(daily_update, 'publish_website_bundle', lambda *a, **kw: {
+        'snapshot_id': 'prior', 'status': 'held_history_regression',
+    })
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('The candidate snapshot was not published')
+
+    status = run_daily_update(
+        cfg, refresh=False, builder=builder_for(tmp_path, []),
+        gmail_sender=forbidden, telegram_sender=forbidden, channel_sender=forbidden,
+    )
+    assert status['status'] == 'attention_required'
+    assert set(entry['status'] for entry in status['channels'].values()) == {'held_website_release'}

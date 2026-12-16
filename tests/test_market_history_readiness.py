@@ -279,6 +279,16 @@ def test_history_guard_ignores_removed_zero_volume_source_bars_but_protects_trad
         [zero_src_24, traded_25, traded_27],
     )
     assert publish_website_bundle(v2_ok, out, snapshot_id='v2')['status'] == 'published_local'
+    zeroed = [*ivea_27[:5], 0, *ivea_27[6:]]
+    v_zero = write_bundle(
+        tmp_path / 'zeroed.db', 'v-zero', '2026-11-27',
+        [ivea_25, zeroed],
+        [close_only_24, close_only_25, traded_27],
+        [zero_src_24, traded_25, traded_27],
+    )
+    result = publish_website_bundle(v_zero, out, snapshot_id='v-zero')
+    assert result['status'] == 'held_history_regression'
+    assert result['regression_summary']['markets']['US']['sample_symbols'] == ['IVEA']
 
     # Dropping IVEA's real traded 2026-11-25 bar (v=294) -> strictly blocked!
     v3_drop_traded = write_bundle(
@@ -318,7 +328,7 @@ def test_history_guard_allows_bounded_verified_relisting_but_blocks_post_relist_
     import sqlite3
     from daily_stock_report.daily_update import HISTORY_GUARD_VERSION, publish_website_bundle
 
-    assert HISTORY_GUARD_VERSION == 'history-guard-v3'
+    assert HISTORY_GUARD_VERSION == 'history-guard-v4'
     sessions_old = ['2026-11-30', '2026-12-01', '2026-12-02']
     sessions_new = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
 
