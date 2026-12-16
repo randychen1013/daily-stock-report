@@ -21,4 +21,4 @@
 
 - [x] T019 Cover and implement custom close highs and non-overlapping volatility comparisons with versioned daily inputs (acceptance 9–11).
 - [x] T020 Integrate both filters with desktop/mobile, authenticated queries, private presets and draft/reset/refresh behavior, verify failures and regressions (acceptance 12–14).
-- [ ] T021 Review momentum workflow and data quality, record prioritized findings and distinguish proposals from implemented behavior.
+- [x] T021 Review momentum workflow and data quality, record prioritized findings and distinguish proposals from implemented behavior.
