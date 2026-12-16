@@ -12,7 +12,8 @@ from .watchlists import (
     list_owner_watchlists,
     remove_watchlist_item,
     update_owner_watchlist,
-    upsert_watchlist_item,
+    add_watchlist_item,
+    edit_watchlist_note,
     watchlist_data,
     watchlist_item_data,
 )
@@ -55,7 +56,7 @@ def watchlist_detail(request, watchlist_id):
 @member_methods("POST")
 def watchlist_items(request, watchlist_id):
     body = read_json_object(request, ("symbol", "note"))
-    item, created = upsert_watchlist_item(
+    item, created = add_watchlist_item(
         request.user,
         watchlist_id,
         symbol=body["symbol"],
@@ -67,8 +68,12 @@ def watchlist_items(request, watchlist_id):
     )
 
 
-@member_methods("DELETE")
+@member_methods("PATCH", "DELETE")
 def watchlist_item_detail(request, watchlist_id, symbol):
+    if request.method == "PATCH":
+        body = read_json_object(request, ("note",))
+        item = edit_watchlist_note(request.user, watchlist_id, symbol=symbol, note=body["note"])
+        return api_response({"item": watchlist_item_data(item)})
     removed_symbol = remove_watchlist_item(request.user, watchlist_id, symbol=symbol)
     return api_response({"deleted": True, "symbol": removed_symbol})
 

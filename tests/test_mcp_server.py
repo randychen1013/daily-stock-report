@@ -948,3 +948,10 @@ def test_rs_comparison_breaks_ties_by_strength_then_pr():
     gains["BIGGEST"] = 12.0
     ordered = sort_screener_rows(rows, sort_by="rs_gain_desc", rs_gains=gains)
     assert [row["symbol"] for row in ordered] == ["BIGGEST", "PR60A", "PR60B", "PR50", "PR90", "UNKNOWN"]
+
+
+def test_unknown_filter_key_cannot_match_the_whole_market():
+    from daily_stock_report.mcp_server import McpToolInputError, _validate_filters
+    with pytest.raises(McpToolInputError, match="volume_raito20"):
+        _validate_filters([{"key": "volume_raito20", "op": "unknown"}])
+    assert _validate_filters([{"key": "rs_today_high", "op": "unknown"}])

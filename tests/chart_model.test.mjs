@@ -1123,3 +1123,16 @@ test('restoring a momentum preset keeps one editable exchange condition', () => 
   assert.equal(filterScreenerStocks(rows, opts).length, 2);
   assert.equal(filterScreenerStocks(rows, {...opts, filters:[...opts.filters,{key:'exchange',op:'eq',value:'XNYS'}]}).length, 1);
 });
+
+test('a close-only bar keeps its quote but lacks OHLC and an invalid link never broadens results', () => {
+  const [observed] = alignSeries(days, [{date: days[0], close: '101', source_ohlcv: false}]);
+  assert.equal(observed.close, 101);
+  assert.equal(observed.open, null);
+  assert.equal(observed.high, null);
+  assert.equal(observed.low, null);
+  for (const search of ['?symbols=!!!','?symbols=','?exclude=!!!']) {
+    const options = parseScreenerUrlOverrides(search);
+    assert.deepEqual(options.symbols, []);
+    assert.ok(options.invalidSymbols);
+  }
+});

@@ -20,8 +20,8 @@ import {
   screenerValue,
   sortScreenerStocks,
   tradingViewUrl,
-} from './chart-model.mjs?v=20261216a';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261216a';
+} from './chart-model.mjs?v=20261216b';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261216b';
 
 const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);
@@ -287,8 +287,6 @@ const UNIT_CHIPS_BY_MARKET = {
 };
 
 const KIND_BADGES = { etf: 'ETF', etv: 'ETV', ets: 'ETS', etn: 'ETN', fund: '基金', pfd: '特別股', sp: '結構債', emerging: '興櫃' };
-const SHARED_DRAFT_KEY = 'daily_stock_report_screener_draft_shared_v1';
-const LEGACY_DRAFT_PREFIX = 'daily_stock_report_screener_draft_v1:';
 const DENSITY_KEY = 'daily_stock_report_detail_density_v1';
 
 function el(tag, cls, text) {
@@ -382,6 +380,7 @@ export function createContractionRequest(fetcher) {
 
 async function initialize() {
   const market = app.dataset.market;
+  const draftKey = `daily_stock_report_screener_draft_v2:${app.dataset.draftScope}`;
   let overview = await fetchJson(app.dataset.overviewUrl);
   let stocks = overview.stocks || [];
   let sectors = overview.sectors || [];
@@ -436,6 +435,7 @@ async function initialize() {
     externalExcludeSymbols: null,
     externalLabel: '',
     swing: null,
+    swingMessage: '',
     rsCompare: null,
     rsCompareDraft: null,
     rsMessage: '',
@@ -455,7 +455,7 @@ async function initialize() {
         ? `  量 ${formatVolume(benchmarkBar.volume)}${benchVolumeSmaValue !== null ? ` (均量20 ${formatVolume(benchVolumeSmaValue)})` : ''}`
         : '';
       $('screener-stock-quote').textContent = stockBar
-        ? `${activeDate}  開 ${formatPrice(stockBar.open)}  高 ${formatPrice(stockBar.high)}  低 ${formatPrice(stockBar.low)}  收 ${formatPrice(stockBar.close)}${sVol}  ${frameOverlays.filter(o => o.value !== null).map(o => `${o.label} ${formatPrice(o.value)}`).join(' · ')}`
+        ? `${activeDate}  ${stockBar.open === null ? '僅有收盤資料  ' : `開 ${formatPrice(stockBar.open)}  高 ${formatPrice(stockBar.high)}  低 ${formatPrice(stockBar.low)}  `}收 ${formatPrice(stockBar.close)}${sVol}  ${frameOverlays.filter(o => o.value !== null).map(o => `${o.label} ${formatPrice(o.value)}`).join(' · ')}`
         : `${activeDate}  當日無可用行情`;
       $('screener-sub-quote').textContent = $('subpane-mode').value === 'volume'
         ? (stockBar ? `${activeDate} 量 ${formatVolume(stockBar.volume)} · 均20 ${formatVolume(volumeSmaValue)}` : `${activeDate} 無成交量`)
@@ -524,11 +524,11 @@ async function initialize() {
   }
 
   function saveLocalDraft() {
-    if (!hydrated || state.externalUrlActive || state.momentumInvalid) return;
+    if (!app.dataset.draftScope || !hydrated || state.externalUrlActive || state.momentumInvalid) return;
     try {
       let prevOverrides = {};
       try {
-        const existing = JSON.parse(localStorage.getItem(SHARED_DRAFT_KEY) || '{}');
+        const existing = JSON.parse(localStorage.getItem(draftKey) || '{}');
         if (existing?.marketOverrides && typeof existing.marketOverrides === 'object') {
           prevOverrides = existing.marketOverrides;
         }
@@ -542,7 +542,7 @@ async function initialize() {
           lower_symbol: cfg.lower_symbol,
         },
       };
-      localStorage.setItem(SHARED_DRAFT_KEY, JSON.stringify({
+      localStorage.setItem(draftKey, JSON.stringify({
         savedAt: Date.now(),
         presetId: state.activePresetId || '',
         config: cfg,
@@ -554,8 +554,9 @@ async function initialize() {
   }
 
   function loadLocalDraft() {
+    if (!app.dataset.draftScope) return null;
     try {
-      const rawShared = localStorage.getItem(SHARED_DRAFT_KEY);
+      const rawShared = localStorage.getItem(draftKey);
       if (rawShared) {
         const parsed = JSON.parse(rawShared);
         const baseConfig = sanitizeScreenerDraft(parsed?.config);
@@ -573,15 +574,6 @@ async function initialize() {
             presetId: typeof parsed?.presetId === 'string' ? parsed.presetId : '',
             config: adaptConfigForMarket(merged, marketContextOptions()),
           };
-        }
-      }
-      for (const candidateMarket of [market, market === 'TW' ? 'US' : 'TW']) {
-        const legacy = localStorage.getItem(`${LEGACY_DRAFT_PREFIX}${candidateMarket}`);
-        if (!legacy) continue;
-        const parsed = JSON.parse(legacy);
-        const config = adaptConfigForMarket(parsed?.config, marketContextOptions());
-        if (config) {
-          return { presetId: typeof parsed?.presetId === 'string' ? parsed.presetId : '', config };
         }
       }
       return null;
@@ -825,7 +817,9 @@ async function initialize() {
 
     function createNumericField([key, label, min, max]) {
       const wrap = el('div', 'filter-field');
-      const lab = el('label', null, label);
+      const currency = ['close', 'avg_turnover20', 'turnover126', 'market_cap'].includes(key)
+        ? (market === 'TW' ? '（TWD）' : '（USD）') : '';
+      const lab = el('label', null, label + currency);
       lab.id = `label-${key}`;
       const range = el('div', 'filter-range');
       if (key === 'eff_pr') {
@@ -1076,7 +1070,8 @@ async function initialize() {
     $('lower-name').textContent = lowerLabel === state.lower ? '' : lowerLabel;
     $('lower-name').hidden = lowerLabel === state.lower;
     const badge = KIND_BADGES[row?.kind] || '';
-    const eqText = row?.equity_eff_pr !== null && row?.equity_eff_pr !== undefined ? ` · 純個股 PR ${row.equity_eff_pr}` : '';
+    const eqScope = row?.equity_pr == null ? '樣本' : '';
+    const eqText = row?.equity_eff_pr !== null && row?.equity_eff_pr !== undefined ? ` · 純個股 ${eqScope}PR ${row.equity_eff_pr}` : '';
     const ret1 = row ? screenerValue(row, 'return_1') : null;
     const ret1Text = typeof ret1 === 'number' && Number.isFinite(ret1) ? ` (${formatPctChange(ret1)})` : '';
     const kindLabel = `${badge ? `${badge} · ` : ''}${formatPrText(row)}${eqText}`;
@@ -1324,10 +1319,10 @@ async function initialize() {
       saveBtn.type = 'button';
       saveBtn.addEventListener('click', async () => {
         try {
-          await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/items/`, {
-            method: 'POST',
+          await fetchJson(`${app.dataset.watchlistsUrl}${cur.id}/items/${encodeURIComponent(item.symbol)}/`, {
+            method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ symbol: item.symbol, note: noteInput.value }),
+            body: JSON.stringify({ note: noteInput.value }),
           });
           await refreshWatchlists();
           if ($('screener-wl-status')) $('screener-wl-status').textContent = `已更新 ${item.symbol} 備註`;
@@ -1486,7 +1481,7 @@ async function initialize() {
       top.append(title, badges);
 
       const sub = el('div', 'stock-item-sub');
-      const eqSub = row.equity_eff_pr !== null && row.equity_eff_pr !== undefined ? ` · 純股 ${row.equity_eff_pr}` : '';
+      const eqSub = row.equity_eff_pr !== null && row.equity_eff_pr !== undefined ? ` · 純股${row.equity_pr == null ? '樣本' : ''} ${row.equity_eff_pr}` : '';
       const vr20 = screenerValue(row, 'volume_ratio20');
       const vrSub = typeof vr20 === 'number' && Number.isFinite(vr20) && vr20 >= 1.5 ? ` · 量 ${num(vr20, 1)}x` : '';
       const rightSub = el('span', 'stock-item-quote-group');
@@ -1528,7 +1523,7 @@ async function initialize() {
   }
 
   function momentumNotice() {
-    return state.momentumInvalid ? '請修正動能選股參數' : state.momentumMessage || state.rsMessage;
+    return state.momentumInvalid ? '請修正動能選股參數' : state.momentumMessage || state.rsMessage || state.swingMessage;
   }
 
   function updateList({ skipDraftSave = false } = {}) {
@@ -1548,14 +1543,15 @@ async function initialize() {
       const wlSet = activeWatchlistSymbols();
       pool = pool.filter(r => wlSet.has(r.symbol));
     }
-    if (state.rsMessage) pool = [];
+    if (state.rsMessage || state.swingMessage) pool = [];
     if (state.rsCompare) pool = pool.filter(r => state.rsCompare.matches?.[r.symbol] === true);
     if (state.swing) pool = pool.filter(r => state.swing[r.symbol] === true);
     state.filtered = sortScreenerStocks(pool, state.sortBy, state.rsCompare?.rs_gains || null, {
       fromUrl: state.externalUrlActive,
     });
 
-    $('stock-sort').value = state.sortBy;
+    $('stock-sort').querySelector('[value="rs_gain_desc"]').disabled = !state.rsCompare;
+    $('stock-sort').value = state.sortBy === 'rs_gain_desc' && !state.rsCompare ? 'strong_pr' : state.sortBy;
     for (const button of $('filter-presets').querySelectorAll('[data-mode]')) {
       button.classList.toggle('active', button.dataset.mode === state.mode);
       button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
@@ -1885,6 +1881,7 @@ async function initialize() {
       state.sortBy = cfg.sort_by;
       populateFilterControlsFromConfig(cfg);
       restoreMomentum(cfg);
+      resetSwing();
       if (applySector) {
         const nextSector = fromUrl ? cfg.sector_id : resolveAppliedSectorId(
           state.sectorId,
@@ -1990,7 +1987,9 @@ async function initialize() {
         rsAbort?.abort();
         $('apply-rs-compare').disabled = false;
         state.rsMessage = state.rsCompareDraft ? '正在比較兩日大盤相對 RS…' : '';
-        state.swing = null;
+        if (state.swing || swingAbort) {
+          resetSwing('行情版本已更新，請重算低點比較或取消。', {block: true});
+        }
         state.rsCompare = null;
         const savedControls = [...$('filter-fields').querySelectorAll('input,select')].map(c => ({
           id: c.id, key: c.dataset.key, op: c.dataset.op, value: c.value,
@@ -2130,8 +2129,7 @@ async function initialize() {
     state.kind = '';
     state.mode = 'all';
     state.sortBy = 'strong_pr';
-    state.swing = null;
-    $('swing-status').textContent = '尚未啟用。參數可調整，計算前請確認。';
+    resetSwing();
     clearRsCompare({ skipDraftSave: true });
     readFilters();
     $('preset-status').textContent = '已重設條件（已暫存草稿）。';
@@ -2275,6 +2273,16 @@ async function initialize() {
   $('apply-rs-compare').addEventListener('click', () => applyRsCompare());
   $('clear-rs-compare').addEventListener('click', () => clearRsCompare());
 
+  let swingAbort = null;
+  function resetSwing(message = '尚未啟用低點條件。', {block = false} = {}) {
+    swingAbort?.abort();
+    swingAbort = null;
+    state.swing = null;
+    state.swingMessage = block ? message : '';
+    $('apply-swing').disabled = false;
+    $('swing-status').textContent = message;
+  }
+
   $('apply-swing').addEventListener('click', async () => {
     const url = new URL(app.dataset.lowUrl, location.origin);
     url.searchParams.set('market', market);
@@ -2282,23 +2290,34 @@ async function initialize() {
     for (const key of ['benchmark', 'first', 'second', 'left', 'right', 'radius']) {
       url.searchParams.set(key, $(`swing-${key}`).value);
     }
+    resetSwing('正在計算已確認低點…', {block: true});
+    const request = new AbortController();
+    swingAbort = request;
     $('apply-swing').disabled = true;
-    $('swing-status').textContent = '正在計算已確認低點…';
+    updateList({skipDraftSave: true});
     try {
-      const result = await fetchJson(url);
+      const result = await fetchJson(url, {signal: request.signal});
+      if (request.signal.aborted) return;
+      if (result.source_id !== sourceId) throw new ScreenerError('行情版本已更新，請重算。');
+      state.swingMessage = '';
       state.swing = result.matches;
       const known = Object.values(result.matches || {}).filter(v => v !== null).length;
       $('swing-status').textContent = `已啟用低點比較 · 可判斷 ${known} / ${stocks.length} 檔${result.status === 'incomplete' ? ' · 部分日期窗口尚未完成或資料不足' : ''}`;
       updateList();
     } catch (err) {
-      $('swing-status').textContent = err.message;
+      if (!request.signal.aborted) {
+        resetSwing(err.message, {block: true});
+        updateList({skipDraftSave: true});
+      }
     } finally {
-      $('apply-swing').disabled = false;
+      if (swingAbort === request) {
+        swingAbort = null;
+        $('apply-swing').disabled = false;
+      }
     }
   });
   $('clear-swing').addEventListener('click', () => {
-    state.swing = null;
-    $('swing-status').textContent = '尚未啟用低點條件。';
+    resetSwing();
     updateList();
   });
 
@@ -2406,6 +2425,7 @@ async function initialize() {
     scheduleContraction.cancel();
     contractionRequest.cancel();
     rsAbort?.abort();
+    swingAbort?.abort();
     if (prefetchTimer) clearTimeout(prefetchTimer);
     activeAbort?.abort();
     controller.destroy();
@@ -2433,7 +2453,7 @@ async function initialize() {
     state.externalUrlActive = true;
     state.externalSymbols = urlOverrides.symbols;
     state.externalExcludeSymbols = urlOverrides.excludeSymbols || null;
-    state.externalLabel = urlOverrides.label || '';
+    state.externalLabel = urlOverrides.invalidSymbols ? '代碼格式有誤' : (urlOverrides.label || '');
   }
   const draft = loadLocalDraft();
   const defaultPreset = presets.find(p => p.is_default && p.market === market) || presets.find(p => p.is_default);

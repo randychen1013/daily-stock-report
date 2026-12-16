@@ -1,5 +1,5 @@
-import { alignSeries, formatPrice } from './chart-model.mjs?v=20261216a';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261216a';
+import { alignSeries, formatPrice } from './chart-model.mjs?v=20261216b';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261216b';
 
 const root = document.getElementById('sync-chart');
 const status = document.getElementById('chart-status');
@@ -17,7 +17,7 @@ function showError(error) {
 
 function formatQuote(date, bar) {
   return bar
-    ? `${date}　開 ${formatPrice(bar.open)}　高 ${formatPrice(bar.high)}　低 ${formatPrice(bar.low)}　收 ${formatPrice(bar.close)}`
+    ? bar.open === null ? `${date}　收 ${formatPrice(bar.close)}（僅收盤）` : `${date}　開 ${formatPrice(bar.open)}　高 ${formatPrice(bar.high)}　低 ${formatPrice(bar.low)}　收 ${formatPrice(bar.close)}`
     : `${date}　該日沒有可繪製行情`;
 }
 

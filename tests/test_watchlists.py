@@ -149,15 +149,19 @@ def test_watchlist_crud_upsert_dot_symbol_validation_and_cascade_delete():
     )
     assert r_add.status_code == 201 and r_add.json()["item"]["symbol"] == "BRK.B"
 
-    # Upsert note returns 200 and updates note without duplicate row
-    r_upd = c.post(
+    dup = c.post(
         f"/api/v1/watchlists/{us_id}/items/",
-        data=json.dumps({"symbol": "BRK.B", "note": "長期觀察名單"}),
+        data={"symbol": "BRK.B", "note": ""}, content_type="application/json", HTTP_X_CSRFTOKEN=token,
+    )
+    assert dup.status_code == 200 and dup.json()["item"]["note"] == "保險防禦"
+    r_upd = c.patch(
+        f"/api/v1/watchlists/{us_id}/items/BRK.B/",
+        data=json.dumps({"note": ""}),
         content_type="application/json",
         HTTP_X_CSRFTOKEN=token,
     )
-    assert r_upd.status_code == 200 and r_upd.json()["created"] is False
-    assert r_upd.json()["item"]["note"] == "長期觀察名單"
+    assert r_upd.status_code == 200
+    assert r_upd.json()["item"]["note"] == ""
     assert WatchlistItem.objects.filter(watchlist_id=us_id).count() == 1
 
     # Validation checks reject dangerous / malformed inputs

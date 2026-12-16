@@ -11,6 +11,7 @@ from django.contrib.auth.decorators import login_not_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_GET
 
 from daily_stock_report.market_data import DataSourceError
@@ -65,6 +66,7 @@ def screener_view(request):
         "webapp/screener.html",
         {
             "market": market,
+            "draft_scope": salted_hmac("screener-draft-v2", request.user.pk).hexdigest(),
             "overview": overview,
             "overview_url": reverse("screener-data") + "?" + urlencode({"market": market}),
             "version_url": reverse("screener-version") + "?" + urlencode({"market": market}),

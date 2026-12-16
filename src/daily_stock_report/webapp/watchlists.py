@@ -175,20 +175,31 @@ def delete_owner_watchlist(user, watchlist_id) -> str:
         return deleted_id
 
 
-def upsert_watchlist_item(user, watchlist_id, *, symbol: object, note: object) -> tuple[WatchlistItem, bool]:
+def add_watchlist_item(user, watchlist_id, *, symbol: object, note: object) -> tuple[WatchlistItem, bool]:
     sym = validate_watchlist_symbol(symbol)
     clean_note = validate_watchlist_note(note)
     with transaction.atomic():
         watchlist = get_owner_watchlist(user, watchlist_id, lock=True)
         existing = WatchlistItem.objects.filter(watchlist=watchlist, symbol=sym).first()
         if existing is not None:
-            existing.note = clean_note
-            existing.save(update_fields=["note", "updated_at"])
             return existing, False
         if WatchlistItem.objects.filter(watchlist=watchlist).count() >= MAX_ITEMS_PER_WATCHLIST:
             raise ServiceConflict("watchlist_item_limit_reached", "單一自選清單最多可收錄 300 檔標的。")
         created = WatchlistItem.objects.create(watchlist=watchlist, symbol=sym, note=clean_note)
         return created, True
+
+
+def edit_watchlist_note(user, watchlist_id, *, symbol, note):
+    sym = validate_watchlist_symbol(symbol)
+    clean_note = validate_watchlist_note(note)
+    with transaction.atomic():
+        watchlist = get_owner_watchlist(user, watchlist_id, lock=True)
+        item = WatchlistItem.objects.filter(watchlist=watchlist, symbol=sym).first()
+        if item is None:
+            raise Http404
+        item.note = clean_note
+        item.save(update_fields=["note", "updated_at"])
+        return item
 
 
 def remove_watchlist_item(user, watchlist_id, *, symbol: object) -> str:

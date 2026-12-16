@@ -1,5 +1,5 @@
 /* Shared interactive synchronized two-pane Canvas renderer (CSP-strict, zero inline styling). */
-import { makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice, formatVolume } from './chart-model.mjs?v=20261216a';
+import { makeViewport, pan, zoom, indexAt, visibleEntries, formatPrice, formatVolume } from './chart-model.mjs?v=20261216b';
 
 function chartMargins(width) {
   if (width > 0 && width < 520) return { left: 48, right: 8, top: 10, bottom: 22 };
@@ -104,7 +104,7 @@ function drawVolumeZone(ctx, g, frame, key, volSma, xOf, step, top, height) {
   for (const entry of frame) {
     const bar = entry[key];
     if (!bar || typeof bar.volume !== 'number' || !Number.isFinite(bar.volume)) continue;
-    ctx.fillStyle = bar.close >= bar.open ? '#c34b4b' : '#17765a';
+    ctx.fillStyle = bar.open === null ? '#9eb2c7' : bar.close >= bar.open ? '#c34b4b' : '#17765a';
     const px = xOf(entry.index);
     const py = yVol(bar.volume);
     ctx.fillRect(px - width / 2, py, width, Math.max(1, bottom - py));
@@ -143,8 +143,13 @@ function drawCandles(ctx, frame, key, xOf, yOf, step, { upColor, downColor }) {
   for (const entry of frame) {
     const bar = entry[key];
     if (!bar) continue;
-    ctx.fillStyle = ctx.strokeStyle = bar.close >= bar.open ? upColor : downColor;
     const px = xOf(entry.index);
+    if (bar.open === null) {
+      ctx.fillStyle = '#9eb2c7';
+      ctx.fillRect(px - 1.5, yOf(bar.close) - 1.5, 3, 3);
+      continue;
+    }
+    ctx.fillStyle = ctx.strokeStyle = bar.close >= bar.open ? upColor : downColor;
     ctx.beginPath();
     ctx.moveTo(px, yOf(bar.high));
     ctx.lineTo(px, yOf(bar.low));
@@ -238,7 +243,7 @@ export function createSyncChartController({
     const allPrices = [];
     for (const entry of frame) {
       const bar = entry.stock;
-      if (bar) allPrices.push(bar.low, bar.high);
+      if (bar) allPrices.push(bar.low ?? bar.close, bar.high ?? bar.close);
       for (const ov of state.overlays) {
         const val = ov.values[entry.index];
         if (val !== null && Number.isFinite(val)) allPrices.push(val);
@@ -291,7 +296,7 @@ export function createSyncChartController({
       for (const entry of frame) {
         const bar = entry.stock;
         if (!bar || typeof bar.volume !== 'number' || !Number.isFinite(bar.volume)) continue;
-        ctx.fillStyle = bar.close >= bar.open ? '#c34b4b' : '#17765a';
+        ctx.fillStyle = bar.open === null ? '#9eb2c7' : bar.close >= bar.open ? '#c34b4b' : '#17765a';
         const px = xOf(entry.index);
         const py = yVol(bar.volume);
         ctx.fillRect(px - width / 2, py, width, Math.max(1, bottom - py));
@@ -318,7 +323,7 @@ export function createSyncChartController({
     if (mode === 'benchmark' && hasBench) {
       const hasVol = state.showVolume !== false && frame.some(e => typeof e.benchmark?.volume === 'number' && e.benchmark.volume > 0);
       const priceHeight = hasVol ? g.plotHeight * 0.74 : g.plotHeight;
-      const { low, high } = paddedBounds(benchBars.flatMap(b => [b.low, b.high]), scaleMode);
+      const { low, high } = paddedBounds(benchBars.flatMap(b => [b.low ?? b.close, b.high ?? b.close]), scaleMode);
       const yOf = drawGridAndYLabels(ctx, g, low, high, formatAxisTick, { scaleMode, top: g.margin.top, height: priceHeight, ticks: hasVol ? 3 : 4 });
       drawCandles(ctx, frame, 'benchmark', xOf, yOf, step, { upColor: '#c34b4b', downColor: '#17765a' });
       if (hasVol) {
@@ -331,7 +336,7 @@ export function createSyncChartController({
     } else if (hasBench || hasRs) {
       // RS + muted benchmark overlay in same pane (distinct independent Y scales, clearly labeled)
       if (hasBench) {
-        const bBounds = paddedBounds(benchBars.flatMap(b => [b.low, b.high]), scaleMode);
+        const bBounds = paddedBounds(benchBars.flatMap(b => [b.low ?? b.close, b.high ?? b.close]), scaleMode);
         const useLog = scaleMode === 'log' && bBounds.low > 0 && bBounds.high > 0;
         const lLow = useLog ? Math.log10(bBounds.low) : bBounds.low;
         const lHigh = useLog ? Math.log10(bBounds.high) : bBounds.high;
@@ -343,7 +348,7 @@ export function createSyncChartController({
         const yRs = drawGridAndYLabels(ctx, g, rBounds.low, rBounds.high, formatAxisTick, { scaleMode });
         drawPolyline(ctx, frame, state.rsLine, xOf, yRs, '#0f766e', 2.2);
       } else if (hasBench) {
-        const bBounds = paddedBounds(benchBars.flatMap(b => [b.low, b.high]), scaleMode);
+        const bBounds = paddedBounds(benchBars.flatMap(b => [b.low ?? b.close, b.high ?? b.close]), scaleMode);
         drawGridAndYLabels(ctx, g, bBounds.low, bBounds.high, formatAxisTick, { scaleMode });
       }
     }

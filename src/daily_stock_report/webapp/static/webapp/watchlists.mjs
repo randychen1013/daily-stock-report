@@ -1,5 +1,5 @@
 /* Dedicated personal Watchlist maintenance page. */
-import { downloadWatchlistCsv, formatPrice } from './chart-model.mjs?v=20261216a';
+import { downloadWatchlistCsv, formatPrice } from './chart-model.mjs?v=20261216b';
 
 const root = typeof document !== 'undefined' ? document.getElementById('watchlist-page') : null;
 const $ = id => document.getElementById(id);
@@ -145,10 +145,10 @@ async function initialize() {
       saveBtn.addEventListener('click', async () => {
         saveBtn.disabled = true;
         try {
-          await fetchJson(`${watchlistsUrl}${cur.id}/items/`, {
-            method: 'POST',
+          await fetchJson(`${watchlistsUrl}${cur.id}/items/${encodeURIComponent(item.symbol)}/`, {
+            method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ symbol: item.symbol, note: noteInput.value }),
+            body: JSON.stringify({ note: noteInput.value }),
           });
           await reloadLists(`已更新 ${item.symbol} 備註`);
         } catch (err) {

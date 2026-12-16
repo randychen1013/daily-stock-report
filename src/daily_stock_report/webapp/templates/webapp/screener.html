@@ -3,7 +3,7 @@
 {% block title %}每日看盤 · {% if market == 'TW' %}台股{% else %}美股{% endif %} | Daily Stock Report{% endblock %}
 {% block main_class %}wide-main{% endblock %}
 {% block content %}
-<div id="screener-app" class="market-workspace" data-market="{{ market }}" data-overview-url="{{ overview_url }}" data-version-url="{{ version_url }}" data-chart-base-url="{{ chart_base_url }}" data-low-url="{% url 'screener-lows' %}" data-contraction-url="{% url 'screener-contraction' %}" data-rs-compare-url="{{ rs_compare_url }}" data-presets-url="{{ presets_url }}" data-watchlists-url="{{ watchlists_url }}" data-initial-symbol="{{ initial_symbol }}" data-initial-sector="{{ initial_sector }}">
+<div id="screener-app" class="market-workspace" data-market="{{ market }}" data-draft-scope="{{ draft_scope }}" data-overview-url="{{ overview_url }}" data-version-url="{{ version_url }}" data-chart-base-url="{{ chart_base_url }}" data-low-url="{% url 'screener-lows' %}" data-contraction-url="{% url 'screener-contraction' %}" data-rs-compare-url="{{ rs_compare_url }}" data-presets-url="{{ presets_url }}" data-watchlists-url="{{ watchlists_url }}" data-initial-symbol="{{ initial_symbol }}" data-initial-sector="{{ initial_sector }}">
   <div class="workspace-topbar">
     <div class="workspace-title-group">
       <h1>每日看盤<span class="live-dot" aria-hidden="true"></span></h1>

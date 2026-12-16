@@ -47,11 +47,15 @@ export function alignSeries(sessions, candles) {
       throw new RangeError('Invalid candle date');
     const row={date:raw.date};
     for (const field of ['open','high','low','close']) {
+      if (field !== 'close' && raw.source_ohlcv === false) {
+        row[field] = null;
+        continue;
+      }
       if (!['string','number'].includes(typeof raw[field])) throw new RangeError('Invalid price');
       row[field]=Number(raw[field]);
       if (!Number.isFinite(row[field]) || row[field]<=0) throw new RangeError('Invalid price');
     }
-    if (row.low>Math.min(row.open,row.close) || row.high<Math.max(row.open,row.close))
+    if (row.open !== null && (row.low>Math.min(row.open,row.close) || row.high<Math.max(row.open,row.close)))
       throw new RangeError('Inconsistent OHLC');
     if (raw.source_volume === false || raw.volume === undefined || raw.volume === null) {
       row.volume = null;
@@ -446,7 +450,8 @@ function parseUrlSymbolCsv(rawCsv) {
   const parsed = [];
   for (const part of String(rawCsv).split(',')) {
     const sym = part.trim().toUpperCase();
-    if (!sym || sym.includes('..') || !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(sym) || seen.has(sym)) continue;
+    if (!sym || sym.includes('..') || !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(sym)) continue;
+    if (seen.has(sym)) continue;
     seen.add(sym);
     parsed.push(sym);
     if (parsed.length >= 300) break;
@@ -461,6 +466,8 @@ export function parseScreenerUrlOverrides(searchStr = '') {
 
   const symbols = params.has('symbols') ? parseUrlSymbolCsv(params.get('symbols')) : null;
   const excludeSymbols = params.has('exclude') ? parseUrlSymbolCsv(params.get('exclude')) : null;
+
+  const invalidSymbols = (params.has('symbols') && symbols === null) || (params.has('exclude') && excludeSymbols === null);
 
   const rawLabel = params.get('label') || '';
   const label = Array.from(rawLabel.trim())
@@ -512,7 +519,8 @@ export function parseScreenerUrlOverrides(searchStr = '') {
 
   return {
     hasExternalOverrides: true,
-    symbols,
+    symbols: invalidSymbols ? [] : symbols,
+    invalidSymbols,
     excludeSymbols,
     label,
     config,

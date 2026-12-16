@@ -83,7 +83,6 @@ MAX_LABEL_LEN = 40
 _RS_CACHE_MAX = 16
 
 _SYMBOL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
-_FILTER_KEY_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 _ISO_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 _RS_COMPARE_CACHE_LOCK = threading.Lock()
@@ -145,6 +144,13 @@ FILTER_SCHEMA_CATALOG: tuple[dict[str, str], ...] = (
     {"key": "market_cap", "type": "number", "description": "市值估計值（原幣別）"},
     {"key": "exchange", "type": "string", "description": "交易所代碼（如 上市, 上櫃, NASDAQ, NYSE）"},
 )
+
+
+FILTER_KEYS = frozenset(field["key"] for field in FILTER_SCHEMA_CATALOG) | {
+    "rs_today_high", "rs_historical_high", "price_above_sma50", "price_above_sma150",
+    "price_above_sma200", "volume_ratio20", "close_valid_span", "close_high_span",
+    "market_cap_is_current", "issued_shares",
+}
 
 
 class McpToolInputError(ValueError):
@@ -246,7 +252,7 @@ def _validate_filters(raw: object) -> list[dict[str, object]]:
             raise McpToolInputError("invalid_filters", "每條 filter 必須包含 key 與 op（選填 value）。")
         key = item["key"]
         op = item["op"]
-        if not isinstance(key, str) or not _FILTER_KEY_RE.fullmatch(key) or op not in ALLOWED_FILTER_OPS:
+        if not isinstance(key, str) or key not in FILTER_KEYS or op not in ALLOWED_FILTER_OPS:
             raise McpToolInputError("invalid_filters", f"不合法的篩選欄位或運算子: {key!r} / {op!r}")
         entry: dict[str, object] = {"key": key, "op": op}
         if op == "eq":
