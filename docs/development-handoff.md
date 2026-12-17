@@ -1,4 +1,15 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
+- **Updated at** `2026-12-18T01:05+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`，本次紀錄前 HEAD `e0825fa`，上線版本仍以先前驗收的 `b1db5e4` 為準。
+- **Scope** 釐清選股器「日均振幅」與 ATR 的差異。核對 momentum.py 的 daily_volatility 與 Contraction，僅更新兩份交接文件，未變更需求或程式。
+- **Untracked `data/local/` state** 本次未抓取、重建或改動快取與會員庫，保留現有資料、.gitignore 修改和 mcp_feature_task.md。
+- **Verification** `.venv/bin/python -m pytest -q tests/test_momentum.py::test_window_offsets_gap_exact_threshold_missing_and_zero_baseline` 1 passed。文件編輯後 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 通過。未跑全套、Node、HTTP、瀏覽器或雲端檢查。
+- **Next / Constraints** 此問答無待實作項目。延續 T025b 核對板別、ETF、興櫃和還原因子。各 agent 使用獨立工作樹，不並行 Fugle／Massive 抓取。
+
+---
+
+## Previous handoff · 2026-12-17T20:08+08:00
 
 - **Updated at** `2026-12-17T20:08+08:00`
 - **Last Agent** `Codex`
