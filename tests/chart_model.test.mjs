@@ -1153,3 +1153,9 @@ test('true range and independent width presets intersect without broadening resu
   assert.deepEqual(filterScreenerStocks(rows, {...opts, contractionMatches:{B:{},C:{}}}), [rows[1]]);
   assert.deepEqual(filterScreenerStocks(rows, {...opts, widthMatches:{}}), []);
 });
+
+test('stock rows reserve room for multiline momentum evidence in long lists', async () => {
+  const {readFileSync} = await import('node:fs');
+  const css = readFileSync(new URL('../src/daily_stock_report/webapp/static/webapp/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.stock-item:has\(\.stock-momentum\)\s*\{[^}]*flex-shrink:\s*0/);
+});
