@@ -192,10 +192,17 @@ export function closeHigh(row, days) {
   return high >= days;
 }
 
+export function validRangeLimit(rule) {
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule) || Object.keys(rule).length !== 3) return false;
+  const {days, offset, max_pct} = rule;
+  return [days, offset, max_pct].every(Number.isInteger) && days >= 2 && offset >= 0
+    && days + offset <= 252 && max_pct >= 1 && max_pct <= 100;
+}
+
 export function validContraction(rule) {
   if (!rule || typeof rule !== 'object' || Array.isArray(rule) || Object.keys(rule).length !== 6) return false;
   const {metric, recent, prior, gap, offset, min_pct} = rule;
-  return ['range', 'log_std'].includes(metric) && [recent, prior, gap, offset, min_pct].every(Number.isInteger)
+  return ['range', 'true_range', 'log_std'].includes(metric) && [recent, prior, gap, offset, min_pct].every(Number.isInteger)
     && recent >= 2 && prior >= 2 && gap >= 0 && offset >= 0 && recent + prior + gap + offset <= 252
     && min_pct >= 1 && min_pct <= 100;
 }
@@ -203,7 +210,7 @@ export function validContraction(rule) {
 export function filterScreenerStocks(
   stocks,
   { kind = '', mode = 'strong', sectorId = '', query = '', filters = [], symbols = null, excludeSymbols = null,
-    highDays = null, contractionMatches = null } = {},
+    highDays = null, contractionMatches = null, widthMatches = null } = {},
 ) {
   if (!Array.isArray(stocks)) return [];
   const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
@@ -243,6 +250,7 @@ export function filterScreenerStocks(
     if (mode === 'aligned' && !row.aligned) return false;
     if (sectorId && (!Array.isArray(row.sector_ids) || !row.sector_ids.includes(sectorId))) return false;
     if (highDays !== null && closeHigh(row, highDays) !== true) return false;
+    if (widthMatches !== null && !Object.hasOwn(widthMatches, row.symbol)) return false;
     if (contractionMatches !== null && !Object.hasOwn(contractionMatches, row.symbol)) return false;
     if (!filters.every(condition => matchesScreenerCondition(row, condition))) return false;
     if (q) {
@@ -391,6 +399,7 @@ export function sanitizeScreenerDraft(raw) {
     sub_mode: pick(raw.sub_mode ?? raw.subMode, ['benchmark', 'rs', 'rs_and_bench', 'volume'], 'benchmark'),
     filters,
     high_days: Number.isInteger(raw.high_days) && raw.high_days >= 2 && raw.high_days <= 1000 ? raw.high_days : null,
+    range_limit: validRangeLimit(raw.range_limit) ? {...raw.range_limit} : null,
     contraction: validContraction(raw.contraction) ? {...raw.contraction} : null,
     rs_compare: rsCompare,
   };

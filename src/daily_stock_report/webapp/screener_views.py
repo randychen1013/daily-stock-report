@@ -15,7 +15,7 @@ from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_GET
 
 from daily_stock_report.market_data import DataSourceError
-from daily_stock_report.momentum import Contraction
+from daily_stock_report.momentum import Contraction, RangeLimit
 
 from .chart_source import (
     ChartSelectionError,
@@ -269,8 +269,9 @@ def watchlist_manager_view(request):
 @require_GET
 def screener_contraction(request):
     """Require a bounded comparison and the snapshot already displayed by the caller."""
-    numbers = {"recent", "prior", "offset", "gap", "min_pct"}
     params = request.GET
+    width = params.get("metric") == "width"
+    numbers = {"days", "offset", "max_pct"} if width else {"recent", "prior", "offset", "gap", "min_pct"}
     market, source_id = params.get("market"), params.get("source_id", "")
     try:
         if (set(params) != numbers | {"metric", "market", "source_id"}
@@ -278,9 +279,10 @@ def screener_contraction(request):
                 or market not in ("TW", "US") or not source_id or len(source_id) > 200
                 or any(not re.fullmatch(r"[0-9]{1,3}", params[k]) for k in numbers)):
             raise ValueError("Invalid selection")
-        rule = Contraction(metric=params["metric"], **{k: int(params[k]) for k in numbers})
+        values = {k: int(params[k]) for k in numbers}
+        rule = RangeLimit(**values) if width else Contraction(metric=params["metric"], **values)
     except ValueError:
-        return JsonResponse({"error": "invalid_selection", "message": "請檢查波動算法、交易日區間與收縮幅度。"}, status=400)
+        return JsonResponse({"error": "invalid_selection", "message": "請檢查波動算法、交易日區間與百分比。"}, status=400)
     try:
         result = load_contraction_for_web(market, rule, source_id)
     except BundleSourceChangedError:

@@ -177,3 +177,82 @@ def test_longest_volatility_window_preserves_the_first_return_and_matches_refere
     other = Contraction(metric, 2, 2, 0, 0, 30)
     assert other.compare([0, 10, 0, 7])[0] is True
     assert other.compare([0, 10, 0, 8])[0] is False
+
+
+def test_true_range_gaps_adjustment_and_missing_previous_close():
+    from daily_stock_report.momentum import daily_price_windows, Contraction, SCALE
+    raw = {d.isoformat(): (50, 51, 49, 50, 10) for d in DAYS}
+    prices = PRICES | {DAYS[0]: Fraction(90)}
+    tr, bounds = daily_price_windows(DAYS, prices, raw)
+    assert tr == [None, 12 * SCALE] + [4 * SCALE] * 5
+    assert bounds[1] == ["102", "98"]
+    rule = Contraction("true_range", 2, 2, 0, 0, 30)
+    assert rule.compare([10, 10, 6, 8])[0]
+    assert rule.compare([10, 10, -1, 8]) is None
+    raw[DAYS[1].isoformat()] = (50, 51, 49, 50, 0)
+    del raw[DAYS[4].isoformat()]
+    tr, bounds = daily_price_windows(DAYS, prices, raw, DAYS[1])
+    assert tr[:3] == [None] * 3 and bounds[:2] == [None, None]
+    assert bounds[4] is None and tr[4] is None and tr[5] == 4 * SCALE
+    days = [DAYS[0] + timedelta(days=i) for i in range(253)]
+    prices = dict.fromkeys(days, Fraction(100))
+    raw = {day.isoformat(): (100, 101, 99, 100, 1) for day in days}
+    assert daily_price_windows(days, prices, raw)[0] == [2 * SCALE] * 252
+
+
+def test_width_inclusive_exact_adjusted_extremes_skip_and_bad_bars():
+    from daily_stock_report.momentum import RangeLimit
+    dates = [day.isoformat() for day in DAYS]
+    values = [None] * 4 + [["105", "102"], ["103", "100"], ["250", "100"]]
+    rule = RangeLimit(days=2, offset=1, max_pct=5)
+    result = rule.screen(dates, [("A", values), ("B", values[:4] + [None] + values[5:]),
+                                ("C", values[:-1]), ("D", [None] * 4 + [["0", "0"]] * 3)])
+    assert result["known_count"] == 1 and result["matches"] == {"A": {"width": 5}}
+    assert result["recent_dates"] == dates[-3:-1]
+    assert not RangeLimit(2, 0, 5).screen(dates, [("A", values)])["matches"]
+    values[4][0] = "1050000000001/10000000000"
+    assert not rule.screen(dates, [("A", values)])["matches"]
+    assert rule.screen(dates[:2], [("A", values)])["known_count"] == 0
+    for bad in [(1,0,5), (2,-1,5), (252,1,5), (2,0,0), (2,0,101), (2,False,5)]:
+        with pytest.raises(ValueError):
+            RangeLimit(*bad)
+
+
+@pytest.mark.django_db
+def test_width_and_true_range_presets_demo_bundle_and_legacy(client, tmp_path, settings):
+    import json
+    url = "/screener/contraction/"
+    limit = dict(days=5, offset=1, max_pct=5)
+    tr = PARAMS | {"metric": "true_range"}
+    assert client.get(url, dict(metric="width", **limit)).status_code == 302
+    client.force_login(get_user_model().objects.create_user("width"), backend="django.contrib.auth.backends.ModelBackend")
+    cfg = {"contraction": tr, "range_limit": limit}
+    data = {"market": "ALL", "name": "Width", "config": cfg, "is_default": False}
+    presets = "/api/v1/screener/presets/"
+    saved = client.post(presets, data, content_type="application/json").json()["preset"]["config"]
+    assert saved["range_limit"] == limit and saved["contraction"] == tr
+    for bad in ({"days": True}, {"offset": -1}, {"max_pct": 0}, {"other": 1}):
+        assert client.post(presets, data | {"config": {"range_limit": limit | bad}}, content_type="application/json").status_code == 400
+    source = client.get("/screener/data/?market=US").json()["source_id"]
+    for rule in (dict(metric="width", **limit), tr):
+        assert client.get(url, dict(rule, market="US", source_id=source)).json()["known_count"] > 0
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.STOCK_REPORT_OUTPUT_DIR = str(tmp_path)
+    path = _write_test_bundle(tmp_path)
+    common = dict(market="TW", source_id="daily-tw-web-test")
+    q = dict(common, metric="width", **limit)
+    for patch in ({"days": 1}, {"offset": [0, 1]}, {"days": 252}, {"max_pct": "1.1"}, {"gap": 1}):
+        assert client.get(url, q | patch).status_code == 400
+    assert client.get(url, q | {"source_id": "old"}).status_code == 409
+    assert client.get(url, q).json()["known_count"] == 0
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE volatility SET bounds_json=?, true_ranges_json=? WHERE symbol='2330'",
+                   (json.dumps([["105", "100"]] * 252), json.dumps([10] * 249 + [7, 7, 99])))
+        db.execute("UPDATE volatility SET bounds_json='bad' WHERE symbol='2344'")
+    assert client.get(url, q).json()["matches"] == {"2330": {"width": 5}}
+    assert client.get(url, common | tr).json()["matches"]["2330"]["reduction"] == 30
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE volatility DROP COLUMN bounds_json")
+    assert client.get(url, q).status_code == 503
+    assert client.get(url, common | PARAMS).status_code == 200

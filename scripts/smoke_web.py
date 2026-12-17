@@ -147,6 +147,13 @@ def main():
         assert code == 200 and volatility["source_id"] == screener_payload["source_id"]
         assert volatility["prior_dates"][1] < volatility["recent_dates"][0]
         assert volatility["recent_dates"][1] < screener_payload["as_of"]
+        for selection in (dict(contraction, metric="true_range"), dict(metric="width", days=5, offset=1, max_pct=5)):
+            query = urlencode(dict(selection, market="TW", source_id=screener_payload["source_id"]))
+            code, _, body = request(client, f"/screener/contraction/?{query}")
+            evidence = json.loads(body)
+            assert code == 200 and evidence["known_count"] > 0
+            assert evidence["recent_dates"] == volatility["recent_dates"]
+            assert evidence["source_id"] == screener_payload["source_id"]
         _, _, tw_chart_json = request(
             client,
             f"/charts/TW/data/?symbol={screener_payload['stocks'][0]['symbol']}&benchmark={screener_payload['benchmark']}",

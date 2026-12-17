@@ -10,7 +10,7 @@ from daily_stock_report.candles import demo_candles
 from daily_stock_report.demo import demo_snapshot
 from daily_stock_report.market_data import DataSourceError
 from daily_stock_report.models import Snapshot
-from daily_stock_report.momentum import Contraction, daily_volatility
+from daily_stock_report.momentum import Contraction, RangeLimit, daily_price_windows, daily_volatility
 from daily_stock_report.sector_hierarchy import enrich_hierarchy
 from daily_stock_report.technical_indicators import compute_daily_indicators
 from daily_stock_report.verification import build_verification_export, sample_rankings
@@ -307,7 +307,7 @@ def chart_payload(source, name, symbol=None, benchmark=None):
                          "benchmark_not_listed_sessions": benchmark_not_listed}}
 
 
-def load_contraction_for_web(market: str, rule: Contraction, source_id: str) -> dict:
+def load_contraction_for_web(market: str, rule: Contraction | RangeLimit, source_id: str) -> dict:
     if bundle_mode_enabled():
         return load_bundle_contraction(resolve_bundle_path(settings.STOCK_REPORT_OUTPUT_DIR), market, rule, source_id)
     source = load_chart_source()
@@ -322,7 +322,12 @@ def load_contraction_for_web(market: str, rule: Contraction, source_id: str) -> 
                 continue
             raw = {bar.date.isoformat(): (float(bar.open), float(bar.high), float(bar.low), float(bar.close), None)
                    for bar in source.candles[market][inst.symbol]}
-            ranges, returns = daily_volatility(sessions, data.prices(inst.symbol) or {}, raw, inst.listed_on)
-            yield inst.symbol, ranges if rule.metric == "range" else returns
+            prices = data.prices(inst.symbol) or {}
+            if isinstance(rule, RangeLimit) or rule.metric == "true_range":
+                tr, bounds = daily_price_windows(sessions, prices, raw, inst.listed_on)
+                yield inst.symbol, bounds if isinstance(rule, RangeLimit) else tr
+            else:
+                ranges, returns = daily_volatility(sessions, prices, raw, inst.listed_on)
+                yield inst.symbol, ranges if rule.metric == "range" else returns
 
     return rule.screen([d.isoformat() for d in sessions], demo_rows())

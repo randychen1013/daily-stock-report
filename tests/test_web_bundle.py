@@ -434,12 +434,16 @@ def test_two_date_stock_rs_rejects_known_zero_volume_but_allows_index_and_close_
 
 
 def test_confirmed_unadjusted_event_blocks_only_affected_symbol_and_clears_after_reconciliation(tmp_path):
+    from daily_stock_report.momentum import Contraction, RangeLimit
+    from daily_stock_report.web_bundle import load_bundle_contraction
     sessions = _sessions(date(2025, 10, 1), 310)
     tw = _sample_market("TW", "IX0001", ["5434", "2330"], sessions)
     snapshot = Snapshot("4", "tw-event", False, "split-adjusted-price-v1",
                         "ibd-custom-rs-v1", sessions[-1].closed_at, (tw,))
     export = build_verification_export(snapshot)
     taxonomy = SectorTaxonomy("TW", "test-v1", "fixture", {}, {})
+    raw = {s.date.isoformat(): (100, 100 + span, 100 - span, 100, 10)
+           for s, span in zip(sessions[-4:], (5, 5, 1, 1))}
     for applied in (False, True):
         evidence = "2026-11-18" if applied else "2026-11-13"
         path = export_web_bundle(
@@ -451,10 +455,16 @@ def test_confirmed_unadjusted_event_blocks_only_affected_symbol_and_clears_after
             summaries=(),
             sample_prs=sample_rankings(export),
             source_quality={"TW": {"capital_actions_evidence_as_of": evidence}},
+            raw_ohlcv_by_market={"TW": {"5434": raw, "2330": raw}},
         )
         data = load_screener_overview(path, "TW")
         indicators = {row["symbol"]: row["indicators"] for row in data["stocks"]}
         event = indicators["5434"]
+        expected = {"5434", "2330"} if applied else {"2330"}
+        for rule in (Contraction("true_range", 2, 2, 0, 0, 30), RangeLimit(2, 0, 5)):
+            result = load_bundle_contraction(path, "TW", rule, "tw-event", include_known_symbols=True)
+            assert result["known_symbols"] == set(result["matches"]) == expected
+        assert "bounds_json" not in str(data) and "true_ranges_json" not in str(data)
         assert indicators["2330"]["breakout_252"] is True
         assert indicators["2330"]["close_valid_span"] >= 252
         assert data["source_evidence"]["capital_actions_evidence_as_of"] == evidence

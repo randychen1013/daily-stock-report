@@ -5,6 +5,7 @@ import {
   alignSeries,
   closeHigh,
   validContraction,
+  validRangeLimit,
   computeRSLine,
   computeSMA,
   computeVolumeSMA,
@@ -20,8 +21,8 @@ import {
   screenerValue,
   sortScreenerStocks,
   tradingViewUrl,
-} from './chart-model.mjs?v=20261216b';
-import { createSyncChartController } from './chart-renderer.mjs?v=20261216b';
+} from './chart-model.mjs?v=20261218c';
+import { createSyncChartController } from './chart-renderer.mjs?v=20261218c';
 
 const app = typeof document !== 'undefined' ? document.getElementById('screener-app') : null;
 const $ = id => document.getElementById(id);
@@ -414,6 +415,9 @@ async function initialize() {
     highDays: null,
     contraction: null,
     contractionResult: null,
+    rangeLimit: null,
+    widthResult: null,
+    widthMessage: '',
     momentumInvalid: false,
     momentumMessage: '',
     limit: 150,
@@ -510,6 +514,7 @@ async function initialize() {
       filters: state.filters,
       high_days: state.highDays,
       contraction: state.contraction,
+      range_limit: state.rangeLimit,
       rs_compare: rsSrc,
     });
   }
@@ -677,6 +682,9 @@ async function initialize() {
       .map(([n, color]) => ({ label: `SMA${n}`, color, values: currentChart.smas[n], width: 1.4 }));
   }
 
+  const widthRequest = createContractionRequest(fetchJson);
+  const scheduleWidth = createDebounced(loadWidth, 220);
+  const widthDefaults = {days: 5, max_pct: 5, offset: 1};
   const contractionRequest = createContractionRequest(fetchJson);
   const scheduleContraction = createDebounced(loadContraction, 220);
   const defaults = {metric: 'range', recent: 5, prior: 20, gap: 0, offset: 1, min_pct: 30};
@@ -688,8 +696,55 @@ async function initialize() {
     for (const [key, value] of Object.entries(cfg.contraction || defaults)) {
       $(`contraction-${key}`).value = value;
     }
-    if (cfg.high_days || cfg.contraction) $('momentum-panel').open = true;
+    $('width-on').checked = Boolean(cfg.range_limit);
+    for (const [key, value] of Object.entries(cfg.range_limit || widthDefaults)) {
+      $(`width-${key}`).value = value;
+    }
+    if (cfg.high_days || cfg.contraction || cfg.range_limit) $('momentum-panel').open = true;
     readMomentum(true);
+  }
+
+  function readWidth(force) {
+    const enabled = $('width-on').checked;
+    $('width-settings').hidden = !enabled;
+    const rule = Object.fromEntries(Object.keys(widthDefaults).map(key => [key, $(`width-${key}`).valueAsNumber]));
+    const invalid = enabled && !validRangeLimit(rule);
+    const next = enabled && !invalid ? rule : null;
+    const status = $('width-status');
+    if (!force && !invalid && JSON.stringify(next) === JSON.stringify(state.rangeLimit)
+        && !status.classList.contains('invalid')) return false;
+    scheduleWidth.cancel();
+    widthRequest.cancel();
+    state.rangeLimit = next;
+    state.widthResult = null;
+    $('retry-width').hidden = true;
+    status.classList.toggle('invalid', invalid);
+    state.widthMessage = invalid
+      ? '請填整數。區間至少 2 日，略過天數不可為負，合計最多 252 日。最大振幅為 1–100%。'
+      : next ? '正在計算近期區間振幅…' : '';
+    status.textContent = state.widthMessage;
+    if (next) scheduleWidth.call();
+    return invalid;
+  }
+
+  async function loadWidth() {
+    const url = new URL(app.dataset.contractionUrl, location.origin);
+    url.search = new URLSearchParams({market, source_id: sourceId, metric: 'width', ...state.rangeLimit});
+    const status = $('width-status');
+    try {
+      const result = await widthRequest.run(url, market, sourceId);
+      if (!result) return;
+      const dates = result.recent_dates.length ? result.recent_dates.join(' 至 ') : '歷史不足';
+      status.textContent = `區間 ${dates}。本次可判斷 ${result.known_count.toLocaleString()} / ${stocks.length.toLocaleString()} 檔。`;
+      state.widthResult = result;
+      state.widthMessage = '';
+    } catch (error) {
+      state.widthMessage = error instanceof ScreenerError ? error.message : '區間振幅讀取失敗，請重試。';
+      status.textContent = state.widthMessage;
+      status.classList.add('invalid');
+      $('retry-width').hidden = false;
+    }
+    updateList({skipDraftSave: true});
   }
 
   function readMomentum(force = false) {
@@ -725,14 +780,17 @@ async function initialize() {
       rule[key] = key === 'metric' ? field.value : field.valueAsNumber;
     }
     const invalid = enabled && !validContraction(rule);
-    state.momentumInvalid = invalid || highError;
+    const widthInvalid = readWidth(force);
+    state.momentumInvalid = invalid || highError || widthInvalid;
     const next = enabled && !invalid ? rule : null;
-    const count = Number(days !== null || highError) + Number(enabled);
+    const count = Number(days !== null || highError) + Number(enabled) + Number($('width-on').checked);
     $('momentum-badge').hidden = !count;
     $('momentum-badge').textContent = `${count} 項啟用`;
     $('contraction-help').textContent = rule.metric === 'range'
       ? '各日（最高 − 最低）÷ 收盤，取區間平均。缺少實際高低價的交易日不補值。'
-      : '計算每日還原收盤對數報酬的樣本標準差，未年化。每段需多一個前日收盤。';
+      : rule.metric === 'true_range'
+        ? '每天從昨收、最高價和最低價取最大值與最小值，兩者之差除以當日收盤，再分段平均。使用還原價，含跳空，未套用 ATR14 平滑。'
+        : '計算每日還原收盤對數報酬的樣本標準差，未年化。每段需多一個前日收盤。';
     if (!force && !invalid && JSON.stringify(next) === JSON.stringify(state.contraction)
         && !$('contraction-status').classList.contains('invalid')) return;
     scheduleContraction.cancel();
@@ -1503,10 +1561,12 @@ async function initialize() {
       const notes = [];
       if (state.highDays) notes.push(`${state.highDays} 日新高`);
       if (evidence) {
-        const metric = state.contraction.metric === 'range' ? '均幅' : '標準差';
+        const metric = {range: '均幅', true_range: '真實波幅', log_std: '標準差'}[state.contraction.metric];
         notes.push(`${metric} ${num(evidence.prior)}% → ${num(evidence.recent)}%（縮 ${num(evidence.reduction, 1)}%）`);
       }
-      if (evidence && !row.indicators?.close_valid_span) notes.push('今日缺有效收盤');
+      const width = state.widthResult?.matches?.[row.symbol];
+      if (width) notes.push(`${state.rangeLimit.days} 日區間振幅 ${num(width.width)}%`);
+      if ((width || evidence) && !row.indicators?.close_valid_span) notes.push('今日缺有效收盤');
       if (notes.length) item.append(el('span', 'stock-momentum', notes.join(' · ')));
       item.addEventListener('click', () => {
         selectSymbol(row.symbol);
@@ -1529,13 +1589,14 @@ async function initialize() {
   }
 
   function momentumNotice() {
-    return state.momentumInvalid ? '請修正動能選股參數' : state.momentumMessage || state.rsMessage || state.swingMessage;
+    return state.momentumInvalid ? '請修正動能選股參數' : state.momentumMessage || state.widthMessage || state.rsMessage || state.swingMessage;
   }
 
   function updateList({ skipDraftSave = false } = {}) {
     syncKindButtons();
     let pool = filterScreenerStocks(state.momentumInvalid ? [] : stocks, {
       highDays: state.highDays,
+      widthMatches: state.rangeLimit ? (state.widthResult?.matches || {}) : null,
       contractionMatches: state.contraction ? (state.contractionResult?.matches || {}) : null,
       kind: state.kind,
       mode: state.mode,
@@ -1563,7 +1624,7 @@ async function initialize() {
       button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
     }
 
-    const count = state.filters.length + Number(state.highDays !== null) + Number(Boolean(state.contraction))
+    const count = state.filters.length + Number(state.highDays !== null) + Number(Boolean(state.contraction)) + Number(Boolean(state.rangeLimit))
       + (state.rsCompare || state.rsMessage ? 1 : 0) + (state.swing ? 1 : 0);
     $('filter-count').textContent = count;
     syncFilterGroupBadges();
@@ -2127,6 +2188,10 @@ async function initialize() {
       updateList();
     }
   });
+  $('retry-width').addEventListener('click', () => {
+    readWidth(true);
+    updateList();
+  });
   $('retry-contraction').addEventListener('click', () => {
     readMomentum(true);
     updateList();
@@ -2435,6 +2500,8 @@ async function initialize() {
     debouncedSearch.cancel();
     scheduleContraction.cancel();
     contractionRequest.cancel();
+    scheduleWidth.cancel();
+    widthRequest.cancel();
     rsAbort?.abort();
     swingAbort?.abort();
     if (prefetchTimer) clearTimeout(prefetchTimer);

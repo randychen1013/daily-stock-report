@@ -1136,3 +1136,20 @@ test('a close-only bar keeps its quote but lacks OHLC and an invalid link never 
     assert.ok(options.invalidSymbols);
   }
 });
+
+test('true range and independent width presets intersect without broadening results', () => {
+  const contraction = {metric: 'true_range', recent: 5, prior: 60, gap: 0, offset: 1, min_pct: 30};
+  const range_limit = {days: 7, offset: 0, max_pct: 5};
+  const cfg = adaptConfigForMarket({contraction, range_limit});
+  assert.deepEqual(cfg.range_limit, range_limit);
+  assert.deepEqual(cfg.contraction, contraction);
+  assert.equal(sanitizeScreenerDraft({contraction}).range_limit, null);
+  for (const patch of [{days:1}, {days:253}, {offset:-1}, {max_pct:101}, {days:true}, {extra:0}]) {
+    assert.equal(sanitizeScreenerDraft({range_limit: {...range_limit,...patch}}).range_limit, null);
+  }
+  const rows = ['A','B','C'].map(symbol => ({symbol}));
+  const opts = {mode:'all', widthMatches:{A:{},B:{}}};
+  assert.deepEqual(filterScreenerStocks(rows, opts), rows.slice(0,2));
+  assert.deepEqual(filterScreenerStocks(rows, {...opts, contractionMatches:{B:{},C:{}}}), [rows[1]]);
+  assert.deepEqual(filterScreenerStocks(rows, {...opts, widthMatches:{}}), []);
+});

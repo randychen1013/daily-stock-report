@@ -11,7 +11,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404
 
-from daily_stock_report.momentum import Contraction
+from daily_stock_report.momentum import Contraction, RangeLimit
 
 from .api_common import ApiInputError, ServiceConflict, require_member, strict_bool, validate_display_name, validate_market
 from .models import ScreenerPreset
@@ -59,6 +59,7 @@ ALLOWED_CONFIG_KEYS = {
     "rs_compare",
     "high_days",
     "contraction",
+    "range_limit",
 }
 ALLOWED_RS_COMPARE_KEYS = {"benchmark", "first", "second", "min_gain_pct", "require_non_decline"}
 
@@ -152,6 +153,13 @@ def validate_preset_config(raw: object) -> dict:
         except (ValueError, TypeError):
             raise ApiInputError("invalid_preset_config", 400) from None
 
+    range_limit = raw.get("range_limit")
+    if range_limit is not None:
+        try:
+            RangeLimit(**range_limit)
+        except (ValueError, TypeError):
+            raise ApiInputError("invalid_preset_config", 400) from None
+
     rs_raw = raw.get("rs_compare")
     rs_compare = None
     if rs_raw is not None:
@@ -208,6 +216,7 @@ def validate_preset_config(raw: object) -> dict:
         "rs_compare": rs_compare,
         "high_days": high_days,
         "contraction": contraction,
+        "range_limit": range_limit,
     }
 
 

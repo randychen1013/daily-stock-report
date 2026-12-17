@@ -59,7 +59,7 @@
             <label class="inline-check"><input id="contraction-on" type="checkbox" aria-controls="contraction-settings"> 波動收縮</label>
             <div id="contraction-settings" hidden>
               <div class="momentum-grid">
-                <label>波動算法<select id="contraction-metric"><option value="range">日均振幅</option><option value="log_std">收盤報酬標準差</option></select></label>
+                <label>波動算法<select id="contraction-metric"><option value="range">日均振幅</option><option value="true_range">日均真實波幅（含跳空）</option><option value="log_std">收盤報酬標準差</option></select></label>
                 <label>近期天數<input id="contraction-recent" type="number" value="5" min="2" max="250" inputmode="numeric" required></label>
                 <label>前期天數<input id="contraction-prior" type="number" value="20" min="2" max="250" inputmode="numeric" required></label>
                 <label>兩段間隔天數<input id="contraction-gap" type="number" value="0" min="0" max="248" inputmode="numeric" required></label>
@@ -70,6 +70,18 @@
               <p>依市場交易日往前算，兩段不重疊。略過 1 天可看突破前的整理，填 0 則納入今天。</p>
               <p id="contraction-status" role="status"></p>
               <button id="retry-contraction" type="button" class="quiet" hidden>重新計算</button>
+            </div>
+            <label class="inline-check"><input id="width-on" type="checkbox" aria-controls="width-settings"> 近期區間振幅限制</label>
+            <div id="width-settings" hidden>
+              <div class="momentum-grid">
+                <label>區間天數<input id="width-days" type="number" value="5" min="2" max="252" inputmode="numeric" required></label>
+                <label>最大振幅 (%)<input id="width-max_pct" type="number" value="5" min="1" max="100" inputmode="numeric" required></label>
+                <label>略過最近幾天<input id="width-offset" type="number" value="1" min="0" max="250" inputmode="numeric" required></label>
+              </div>
+              <p>整段還原最高價 ÷ 最低價 − 1，換算為百分比。區間內缺高低價不補值。略過 0 天含今天，1 天算到昨天。</p>
+              <p>可單獨使用。若同時勾選波動收縮，兩項都要符合。</p>
+              <p id="width-status" role="status"></p>
+              <button id="retry-width" type="button" class="quiet" hidden>重新計算區間振幅</button>
             </div>
           </div>
         </details>

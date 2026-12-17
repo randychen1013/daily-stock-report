@@ -20,3 +20,7 @@ Isolate validation, data-quality repairs, owner workflows, forward tracking and 
 Use a dated availability bound on MomentumDay and the published session_closes map, including time zones and short sessions. Test the timestamp boundary first, then verify day changes, pause and resume, both markets and 5/10/20-session persistence. Run the migration on isolated state before deployment and verify production row counts afterward. This bounded correction fits the available local tools and deployment window. Exact quota is unavailable.
 
 Use a reviewed set of dated terms for the opening gap, then retain validated exchange terms in daily quality metadata. Test isolated failures, conflicting evidence, source matching and repeat replay first. Rebuild offline in a separate directory and verify the publication on Railway. Local disk and CLI are available, exact agent quota is unknown. Reserve deployment time and avoid concurrent downloads.
+
+## Option C · 2026-12-18
+
+Extend the immutable bundle with precomputed true range percentages and exact adjusted high/low pairs for the last 252 sessions. Reuse the authenticated snapshot-bound volatility endpoint for two independently validated requests. Keep inputs out of the overview, intersect by symbol, and check demo, old bundle, presets, and desktop/mobile behavior. Publish new evidence only after offline rebuild.

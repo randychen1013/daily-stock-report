@@ -1,5 +1,5 @@
 /* Dedicated personal Watchlist maintenance page. */
-import { downloadWatchlistCsv, formatPrice } from './chart-model.mjs?v=20261216b';
+import { downloadWatchlistCsv, formatPrice } from './chart-model.mjs?v=20261218c';
 
 const root = typeof document !== 'undefined' ? document.getElementById('watchlist-page') : null;
 const $ = id => document.getElementById(id);

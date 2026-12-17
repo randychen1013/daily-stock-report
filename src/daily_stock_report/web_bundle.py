@@ -20,7 +20,7 @@ from .candles import is_zero_volume_source_bar
 from .market_data.acquisition_io import DataSourceError
 from .market_data.tw_event_audit import REPORTS, VERIFIED_THROUGH, pending_events
 from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
-from .momentum import Contraction, daily_volatility
+from .momentum import Contraction, RangeLimit, daily_price_windows, daily_volatility
 from .rs import MIXED_EXCLUDED_KINDS, compare_two_date_rs
 from .sectors import MarketSectorSummary, SectorTaxonomy, is_strong_member, rank_market_sectors
 from .verification import (
@@ -36,7 +36,7 @@ from .verification import (
 from .technical_indicators import INDICATOR_VERSION, compute_daily_indicators
 from .sector_hierarchy import HIERARCHY_VERSION, enrich_hierarchy, sector_path
 
-WEB_BUNDLE_VERSION = "web-bundle-v3"
+WEB_BUNDLE_VERSION = "web-bundle-v4"
 WEB_BUNDLE_FILENAME = "daily-web-bundle.sqlite3"
 
 
@@ -696,6 +696,8 @@ def export_web_bundle(
                     symbol TEXT NOT NULL,
                     ranges_json TEXT NOT NULL,
                     returns_json TEXT NOT NULL,
+                    true_ranges_json TEXT NOT NULL,
+                    bounds_json TEXT NOT NULL,
                     PRIMARY KEY (market, symbol)
                 );
                 CREATE TABLE stock_details (
@@ -803,9 +805,15 @@ def export_web_bundle(
                     prices = sm.prices(sym) or {}
                     raw = m_raw.get(sym, {})
                     ranges, returns = daily_volatility(sessions_dates, prices, raw, inst.listed_on)
-                    conn.execute("INSERT INTO volatility VALUES (?,?,?,?)", (
+                    if sym in quarantined:
+                        true_ranges = bounds = [None] * len(ranges)
+                    else:
+                        true_ranges, bounds = daily_price_windows(sessions_dates, prices, raw, inst.listed_on)
+                    conn.execute("INSERT INTO volatility VALUES (?,?,?,?,?,?)", (
                         m_code, sym, json.dumps(ranges, separators=(",", ":")),
                         json.dumps(returns, separators=(",", ":")),
+                        json.dumps(true_ranges, separators=(",", ":")),
+                        json.dumps(bounds, separators=(",", ":")),
                     ))
                     stock_row, detail_row = _build_web_stock_record(
                         m_code=m_code,
@@ -1439,7 +1447,7 @@ def load_bundle_rs_comparison(
 
 
 def load_bundle_contraction(
-    bundle_path: Path, market: str, rule: Contraction, expected_source_id: str, *, include_known_symbols=False,
+    bundle_path: Path, market: str, rule: Contraction | RangeLimit, expected_source_id: str, *, include_known_symbols=False,
 ) -> dict:
     """Stream a single metric from the same immutable snapshot as the overview."""
     if market not in ("TW", "US"):
@@ -1454,7 +1462,9 @@ def load_bundle_contraction(
             raise DataSourceError("data_unavailable", "Invalid market calendar.")
 
         def observations():
-            column = "ranges_json" if rule.metric == "range" else "returns_json"
+            column = "bounds_json" if isinstance(rule, RangeLimit) else {
+                "range": "ranges_json", "true_range": "true_ranges_json", "log_std": "returns_json",
+            }[rule.metric]
             for symbol, payload in conn.execute(f"SELECT symbol, {column} FROM volatility WHERE market=?", (market,)):
                 try:
                     values = json.loads(payload)
