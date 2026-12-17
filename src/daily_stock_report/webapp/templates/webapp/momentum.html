@@ -67,6 +67,8 @@
     {% for record in records %}
     <details><summary>{{ record.as_of }} · 第 {{ record.revision }} 版 · {% for label,count in record.summary %}{{ label }} {{ count }}{% if not forloop.last %}、{% endif %}{% endfor %}</summary>
     {% if record.coverage_gap %}<p>首次留存或前一交易日無紀錄，僅顯示本次觀察。</p>{% endif %}
+    {% if record.entry_block == "late_capture" %}<p>名單未能在進場收盤前確認，保留紀錄，績效不計。</p>
+    {% elif record.entry_block %}<p>缺少可核對的進場時間，績效不計。</p>{% endif %}
     <ul>{% for ticker,state,reason in record.entries %}<li>{{ ticker }} · {{ state }}{% if reason %} · {{ reason }}{% endif %}</li>{% endfor %}</ul>
     </details>
     {% empty %}<p>新版發布後開始逐日留存。</p>{% endfor %}
@@ -74,10 +76,14 @@
   <section class="card">
     <h2>入選後追蹤</h2>
     <p>近 60 筆留存中的首次觀察與新入選。假設次交易日收盤進場，於持有期末收盤評估。各筆依訊號當天的組合扣除來回成本，價格未含股息。</p>
+    {% if timing_unavailable %}<p>暫時無法確認進場時間，請稍後重新整理。</p>
+    {% else %}
+    <p>未及時確認名單、行情缺漏或股本事件待核對的訊號列入「不計」，不納入平均。</p>
     <div class="momentum-table"><table>
-      <thead><tr><th>持有日</th><th>有結果</th><th>等待</th><th>缺行情</th><th>平均淨報酬 %</th><th>平均相對基準 %</th><th>平均最大不利變動 %</th><th>跌回前高 %</th></tr></thead>
+      <thead><tr><th>持有日</th><th>有結果</th><th>等待</th><th>不計</th><th>平均淨報酬 %</th><th>平均相對基準 %</th><th>平均最大不利變動 %</th><th>跌回前高 %</th></tr></thead>
       <tbody>{% for day,done,pending,missing,net,relative,mae,failed in outcomes %}<tr><td>{{ day }}</td><td>{{ done }}</td><td>{{ pending }}</td><td>{{ missing }}</td><td>{{ net|floatformat:2|default:"—" }}</td><td>{{ relative|floatformat:2|default:"—" }}</td><td>{{ mae|floatformat:2|default:"—" }}</td><td>{{ failed|floatformat:2|default:"—" }}</td></tr>{% endfor %}</tbody>
     </table></div>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

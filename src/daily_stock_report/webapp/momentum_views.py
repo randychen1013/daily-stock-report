@@ -19,7 +19,7 @@ from daily_stock_report.web_bundle import BundleSourceChangedError, load_screene
 from .api_common import require_member
 from .chart_source import bundle_mode_enabled
 from .models import MomentumDay, MomentumProfile
-from .momentum_tracking import breadth, screen
+from .momentum_tracking import breadth, mark_entry_blocks, screen
 
 LABELS = {"setup": "整理觀察池", "breakout": "今日突破股"}
 CHECKS = {"price": "價位", "volume": "量比", "pr": "純個股 PR", "liquidity": "成交額",
@@ -58,7 +58,8 @@ def _update_status(path):
 def _outcomes(records):
     output = []
     for horizon in HORIZONS:
-        trials = [signal.get("outcomes", {}).get(str(horizon), {"status": "pending"})
+        trials = [{"status": record.entry_block} if getattr(record, "entry_block", None)
+                  else signal.get("outcomes", {}).get(str(horizon), {"status": "pending"})
                   for record in records for signal in record.signals.values()
                   if signal["state"] in {"new", "first_observed"}]
         complete = [trial for trial in trials if trial["status"] == "complete"]
@@ -141,6 +142,13 @@ def momentum_view(request):
             context["unknown"] = sum(row["state"] == "unknown" for row in rows.values())
             context["sector_counts"] = Counter(row["sector"] for row in matches if row["sector"]).most_common(6)
     records = list(MomentumDay.objects.filter(profile=selected)[:60]) if selected else []
+    if records and not overview:
+        context["timing_unavailable"] = True
+    elif records:
+        try:
+            mark_entry_blocks(path, overview, records)
+        except (DataSourceError, BundleSourceChangedError, KeyError, ValueError, TypeError):
+            context["timing_unavailable"] = True
     for record in records[:15]:
         counts = Counter(row["state"] for row in record.signals.values())
         record.summary = [(label, counts[state]) for state, label in STATES.items()]
@@ -151,5 +159,5 @@ def momentum_view(request):
             for row in record.signals.values() if row["state"] in ("removed", "unknown", "new", "first_observed")
         ][:25]
     context["records"] = records[:15]
-    context["outcomes"] = _outcomes(records)
+    context["outcomes"] = [] if context.get("timing_unavailable") else _outcomes(records)
     return render(request, "webapp/momentum.html", context, status=400 if request.method == "POST" else 200)

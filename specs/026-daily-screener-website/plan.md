@@ -16,3 +16,5 @@ Extend the Django application and Python daily pipeline while keeping calculatio
 ## Momentum trading release
 
 Isolate validation, data-quality repairs, owner workflows, forward tracking and release verification. Work estimates include tests, migration and deployment. Exact model quota is unavailable. The source-reconciliation work depends on independent dated exchange evidence. Test all deterministic transitions from synthetic inputs before implementation, then use isolated runtime checks and existing CI. If a phase is blocked, retain the previous verified release and record its exact boundary.
+
+Use a dated availability bound on MomentumDay and the published session_closes map, including time zones and short sessions. Test the timestamp boundary first, then verify day changes, pause and resume, both markets and 5/10/20-session persistence. Run the migration on isolated state before deployment and verify production row counts afterward. This bounded correction fits the available local tools and deployment window. Exact quota is unavailable.

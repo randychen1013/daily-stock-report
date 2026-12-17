@@ -29,3 +29,4 @@
 - [x] T025a Compare dated TWSE/TPEx issuer tables and quarantine price signals around confirmed outstanding capital events. Surface incomplete scope and dated market notes.
 - [ ] T025b Reconcile issuer changes and adjustment factors across boards and instrument types. Apply validated corrections, preserve prior history, and verify stale-feed recovery.
 - [x] T026 Verify staging/production CI, sufficient Railway volume and the published bundle.
+- [x] T027 Exclude late or unverified next-close entries, retain the observed lists and test cross-day profile changes, pause/resume and persisted horizons.

@@ -90,6 +90,8 @@ class MomentumDay(models.Model):
     profile = models.ForeignKey(MomentumProfile, on_delete=models.CASCADE)
     revision = models.PositiveIntegerField()
     as_of = models.DateField()
+    # For pre-migration rows, the migration itself proves availability by this time.
+    confirmed_at = models.DateTimeField(default=timezone.now, editable=False)
     snapshot_id = models.CharField(max_length=200)
     settings = models.JSONField()
     signals = models.JSONField()

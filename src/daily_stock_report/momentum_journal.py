@@ -1,4 +1,5 @@
 """Pure setup, breakout, and forward-observation rules for the daily journal."""
+from datetime import datetime
 from fractions import Fraction
 import math
 
@@ -110,6 +111,23 @@ def _price(bar, column=4):
         return val if val > 0 else None
     except (IndexError, ValueError, ZeroDivisionError, TypeError):
         return None
+
+
+def entry_block(sessions, closes, signal_day, confirmed_at):
+    """Require dated proof of availability before the next actual session close."""
+    if signal_day not in sessions:
+        return "outside_coverage"
+    index = sessions.index(signal_day) + 1
+    if index == len(sessions):
+        return None  # The next session has not yet been published.
+    try:
+        entry = sessions[index]
+        cutoff = datetime.fromisoformat(closes[entry])
+        if cutoff.utcoffset() is None or confirmed_at.utcoffset() is None:
+            return "unverified_entry"
+    except (AttributeError, KeyError, ValueError, TypeError):
+        return "unverified_entry"
+    return "late_capture" if confirmed_at >= cutoff else None
 
 
 def forward_path(sessions, signal_day, bars, benchmark, signal_close, signal_high, cost_bps):

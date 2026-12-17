@@ -84,3 +84,140 @@ def test_capture_is_owner_version_and_session_bound(client, tmp_path, settings):
         con.execute("UPDATE meta SET value='stale' WHERE key='indicator_version'")
     assert capture_market(pack, "TW") == 0
     assert MomentumDay.objects.count() == 4
+
+
+@pytest.mark.parametrize(("stamp", "expected"), [
+    ("2026-12-17T05:29:59+00:00", None),
+    ("2026-12-17T05:30:00+00:00", "late_capture"),
+    ("2026-12-17T15:49:15+08:00", "late_capture"),
+])
+def test_entry_requires_confirmation_strictly_before_next_close(stamp, expected):
+    from datetime import datetime
+    from daily_stock_report.momentum_journal import entry_block
+
+    sessions = ["2026-12-16", "2026-12-17"]
+    closes = {sessions[1]: "2026-12-17T13:30:00+08:00"}
+    confirmed = datetime.fromisoformat(stamp)
+    assert entry_block(sessions, closes, sessions[0], confirmed) == expected
+    assert entry_block(sessions, closes, sessions[1], confirmed) is None
+    for value in (None, "invalid", "2026-12-17T13:30:00"):
+        assert entry_block(sessions, {sessions[1]: value}, sessions[0], confirmed) == "unverified_entry"
+    assert entry_block(["2026-12-23", "2026-12-24"], {"2026-12-24": "2026-12-24T13:00:00-05:00"},
+                       "2026-12-23", datetime.fromisoformat("2026-12-24T18:01:00+00:00")) == "late_capture"
+
+
+@pytest.mark.django_db
+def test_mature_and_late_signals_survive_replay_and_history_stays_visible(client, tmp_path, settings):
+    import json
+    import sqlite3
+    from datetime import datetime
+    from django.contrib.auth import get_user_model
+    from daily_stock_report.momentum_journal import default_profiles
+    from daily_stock_report.webapp.models import MomentumDay, MomentumProfile
+    from daily_stock_report.webapp.momentum_tracking import capture_market
+    from tests.test_screener_web import _write_test_bundle
+
+    pack = _write_test_bundle(tmp_path)
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    settings.STOCK_REPORT_OUTPUT_DIR = tmp_path
+    with sqlite3.connect(pack) as db:
+        meta = dict(db.execute("SELECT key, value FROM meta"))
+    sessions = json.loads(meta["sessions_TW"])
+    closes = json.loads(meta["session_closes_TW"])
+    owner = get_user_model().objects.create_user("prospective")
+    profile = MomentumProfile.objects.create(owner=owner, market="TW", profile="breakout",
+                                             settings=default_profiles("TW")["breakout"])
+    def observation(index, offset):
+        return MomentumDay.objects.create(
+            profile=profile, revision=1, as_of=date.fromisoformat(sessions[index]),
+            confirmed_at=datetime.fromisoformat(closes[sessions[index+1]]) + timedelta(seconds=offset),
+            snapshot_id="historical", settings=profile.settings, coverage_gap=True,
+            signals={"2330": {"symbol": "2330", "state": "new", "close": 100, "prior_high": 99, "checks": {}}},
+        )
+
+    valid, late = observation(-24, -1), observation(-23, 1)
+    client.force_login(owner)
+    url = "/momentum/?market=TW&profile=breakout"
+    page = client.get(url)
+    assert "未能在進場收盤前確認" in page.content.decode()
+    assert all(row[1:4] == (0, 1, 1) for row in page.context["outcomes"])
+    assert not MomentumDay.objects.get(pk=late.pk).evaluated
+    assert capture_market(pack, "TW") == 2
+    assert capture_market(pack, "TW") == 0
+    for record, status in ((valid, "complete"), (late, "late_capture")):
+        record.refresh_from_db()
+        assert record.evaluated and record.signals["2330"]["state"] == "new"
+        outcomes = record.signals["2330"]["outcomes"]
+        assert set(outcomes) == {"5", "10", "20"}
+        assert all(o["status"] == status for o in outcomes.values())
+        if status == "complete":
+            assert [outcomes[str(h)]["exit_date"] for h in (5, 10, 20)] == [sessions[-23+h] for h in (5, 10, 20)]
+        else:
+            assert all("net_pct" not in o for o in outcomes.values())
+    page = client.get(url)
+    assert all(row[1] == 1 and row[3] == 1 for row in page.context["outcomes"])
+
+
+@pytest.mark.django_db
+def test_paused_profile_resumes_only_on_a_later_session_without_backfill(client, tmp_path, settings, monkeypatch):
+    from django.contrib.auth import get_user_model
+    from daily_stock_report.webapp.models import MomentumProfile
+    from daily_stock_report.webapp.momentum_tracking import capture_market
+    from tests import test_screener_web as fixtures
+
+    settings.DEBUG = True
+    settings.STOCK_REPORT_SOURCE = "verification-daily"
+    user = get_user_model().objects.create_user("resume")
+    client.force_login(user)
+    original = fixtures._sessions
+
+    def next_bundle(n):
+        folder = tmp_path / str(n)
+        settings.STOCK_REPORT_OUTPUT_DIR = folder
+        monkeypatch.setattr(fixtures, "_sessions", lambda start, count: original(start, count+n))
+        return fixtures._write_test_bundle(folder)
+
+    first = next_bundle(0)
+    assert capture_market(first, "US") == 2
+    profile = MomentumProfile.objects.get(owner=user, market="US", profile="setup")
+    url = "/momentum/?market=US&profile=setup"
+    patch = {**profile.settings, "pr_min": 82}
+    assert client.post(url, patch).status_code == 302
+    second = next_bundle(1)
+    assert capture_market(second, "US") == 1
+    assert profile.momentumday_set.count() == 1
+    assert client.post(url, {**patch, "recording": "on"}).status_code == 302
+    assert capture_market(second, "US") == 0
+    assert capture_market(next_bundle(2), "US") == 2
+    latest, oldest = list(profile.momentumday_set.all())
+    assert (latest.revision, latest.settings["pr_min"], latest.coverage_gap) == (3, 82, True)
+    assert (oldest.revision, oldest.settings["pr_min"]) == (1, 70)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_legacy_observations_confirmed_at_migration_without_rewriting_original_list():
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+    from django.utils import timezone
+
+    old = [("stock_web", "0009_momentumprofile_momentumday_and_more")]
+    executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes()
+    executor.migrate(old)
+    try:
+        apps = executor.loader.project_state(old).apps
+        owner = apps.get_model("auth", "User").objects.create(username="legacy")
+        profile = apps.get_model("stock_web", "MomentumProfile").objects.create(
+            owner=owner, profile="setup", market="TW", settings={"pr_min": 70})
+        day = apps.get_model("stock_web", "MomentumDay").objects.create(
+            profile=profile, as_of=date(2026, 12, 16), revision=1, snapshot_id="launch", coverage_gap=True,
+            signals={"2330": {"state": "new"}}, settings=profile.settings)
+        before = timezone.now()
+    finally:
+        MigrationExecutor(connection).migrate(latest)
+    from daily_stock_report.webapp.models import MomentumDay
+    migrated = MomentumDay.objects.get(pk=day.pk)
+    assert before <= migrated.confirmed_at <= timezone.now()
+    assert (migrated.signals, migrated.profile_id, migrated.settings, migrated.snapshot_id) == (
+        day.signals, profile.pk, day.settings, day.snapshot_id)
