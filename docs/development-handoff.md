@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-18T01:26+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main` 已快轉合併 `feat/volatility-c`。基準 `e31a341`，評估 `b7a5503`，功能 `bc54be6`，清單修正 `03aafa7`。本輪未推送或部署。
+- **Scope** 使用者確認 C，026 第 15–17 點及 T029、需求摘要、momentum.py、web_bundle.py、選股器查詢／預設／範本與前端、測試和 HTTP 冒煙。新增日均真實波幅（含跳空）及預設關閉、可獨立套用的區間振幅限制。維持既有算法、草稿、動能追蹤和歷史。已修正長清單擠掉數值的問題。
+- **Untracked `data/local/` state** 在主工作樹使用隔離分支的 `.venv/bin/python -B -` 執行 `run_daily_update(cfg, refresh=False, send=False)`，記憶體關閉 prune_old_run_bundles 及 prune_old_daily_sources。離線發布成功，web-bundle-v4、daily-technical-v7，快照 `daily-tw-2026-12-17-us-2026-12-16-7f30a388cea7dd569fc9`。保留 outputs/runs/20261217T172019334969Z 的 SQLite、XLSX 和摘要及先前快取。勿重抓或刪除。未改會員庫或寄送通知。
+- **Verification** 合併後 `sh scripts/check.sh` 通過 1,201 Python、43 Node、Django、遷移差異和兩種建置。`env STOCK_REPORT_STATE_DIR=/private/tmp/dsr-option-c-1218-http-final STOCK_REPORT_SMOKE_PORT=8791 sh scripts/check_web_http.sh` 通過。隔離分支 Python 執行 `-B /private/tmp/dsr-volatility-verify-1218.py`，SQLite quick_check ok、舊波動欄位差異 0，6241 被兩個新條件排除。
+- **Browser** 隔離開發站 127.0.0.1:8792，`STOCK_REPORT_STATE_DIR=/private/tmp/dsr-option-c-1218-browser STOCK_REPORT_SOURCE=verification-daily node /private/tmp/dsr-option-c-1218-browser.cjs` 通過 1440／390px、交集、跨市場、預設、錯誤重試、清除及文字邊界。未測實體手機、投資績效或 Railway。文件後 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 通過。
+- **Next / Constraints** 等待發布要求。正式使用新條件需 v4，部署時確認 startup_rebuild、儲存空間與快照。既有 v3 可查原算法。保留其他工作中的 .gitignore 與 mcp_feature_task.md，T025b／T028 另案。分離工作樹，不並行 Fugle／Massive 抓取。
+
+---
+
+## Previous handoff · 2026-12-18T01:10+08:00
+
 - **Updated at** `2026-12-18T01:10+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `docs/contraction-review-1218`，評估基準 `0bc794f`。主工作樹另有進行中的 026 修改，使用隔離分支記錄。
