@@ -431,3 +431,37 @@ def test_two_date_stock_rs_rejects_known_zero_volume_but_allows_index_and_close_
     ])
     assert _closes_on_two_dates(series, first, second, None) == (None, Fraction(51))
     assert _closes_on_two_dates(series, first, second, None, allow_zero_volume=True) == (Fraction(50), Fraction(51))
+
+
+def test_confirmed_unadjusted_event_blocks_only_affected_symbol_and_clears_after_reconciliation(tmp_path):
+    sessions = _sessions(date(2025, 10, 1), 310)
+    tw = _sample_market("TW", "IX0001", ["5434", "2330"], sessions)
+    snapshot = Snapshot("4", "tw-event", False, "split-adjusted-price-v1",
+                        "ibd-custom-rs-v1", sessions[-1].closed_at, (tw,))
+    export = build_verification_export(snapshot)
+    taxonomy = SectorTaxonomy("TW", "test-v1", "fixture", {}, {})
+    for applied in (False, True):
+        evidence = "2026-11-18" if applied else "2026-11-13"
+        path = export_web_bundle(
+            tmp_path / f"{evidence}.sqlite3",
+            snapshot=snapshot,
+            export=export,
+            metadata={},
+            taxonomies={"TW": taxonomy},
+            summaries=(),
+            sample_prs=sample_rankings(export),
+            source_quality={"TW": {"capital_actions_evidence_as_of": evidence}},
+        )
+        data = load_screener_overview(path, "TW")
+        indicators = {row["symbol"]: row["indicators"] for row in data["stocks"]}
+        event = indicators["5434"]
+        assert indicators["2330"]["breakout_252"] is True
+        assert indicators["2330"]["close_valid_span"] >= 252
+        assert data["source_evidence"]["capital_actions_evidence_as_of"] == evidence
+        if applied:
+            assert "pending_capital_event" not in event
+            assert event["breakout_252"] is True
+        else:
+            assert event["pending_capital_event"] == "2026-11-18"
+            for key in ("breakout_20", "breakout_60", "breakout_252", "close_high_span", "close_valid_span"):
+                assert event[key] is None

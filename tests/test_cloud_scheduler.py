@@ -52,7 +52,7 @@ def events(capsys):
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
-def harness(monkeypatch, scheduler, replies, *, slots=1):
+def harness(monkeypatch, scheduler, replies, *, slots=1, env=None):
     commands = []
     results = iter(replies)
     layout = {'local_root': '/data/local'}
@@ -74,7 +74,7 @@ def harness(monkeypatch, scheduler, replies, *, slots=1):
 
     monkeypatch.setattr(scheduler, '_capture_daily_command', run)
     stopped = StopAfterSlots(slots)
-    scheduler._scheduler_loop('python-fixture', layout, {}, stopped)
+    scheduler._scheduler_loop('python-fixture', layout, env or {}, stopped)
     return commands, stopped
 
 
@@ -633,3 +633,39 @@ def test_startup_rebuild_triggers_when_current_sources_ahead_of_published_bundle
         },
     )
     assert scheduler._published_bundle_needs_rebuild(layout) is False
+
+
+@pytest.mark.parametrize(
+    ("source", "website_status", "capture_result", "expected"),
+    [
+        ("verification-daily", "published_local", (0, "TW momentum records: 2"), "complete"),
+        ("verification-daily", "unchanged_retained", (0, "TW momentum records: 0"), "complete"),
+        ("verification-daily", "published_local", (1, "private error"), "failed"),
+        ("verification-daily", "published_local", RuntimeError("private error"), "failed"),
+        ("verification-daily", "held_history_regression", None, None),
+        ("verification-daily", "held_insufficient_storage", None, None),
+        ("demo", "published_local", None, None),
+    ],
+)
+def test_scheduler_captures_momentum_only_after_verified_publication(
+    scheduler, monkeypatch, capsys, source, website_status, capture_result, expected,
+):
+    held = website_status.startswith("held")
+    result = update("attention_required" if held else "complete")
+    result["website"]["status"] = website_status
+    replies = [preparation(), preflight(), preparation(), preflight(), (int(held), result)]
+    if capture_result is not None:
+        replies.append(capture_result)
+    commands, _ = harness(monkeypatch, scheduler, replies, env={"STOCK_REPORT_SOURCE": source})
+    records = events(capsys)
+    assert "private error" not in json.dumps(records)
+    assert [row["status"] for row in records if row["event"] == "finished"] == [result["status"]]
+    journal_commands = [index for index, (command, _timeout) in enumerate(commands) if command[-1] == "capture_momentum"]
+    journal_events = [(index, row["status"]) for index, row in enumerate(records) if row["event"] == "momentum_capture"]
+    if expected is None:
+        assert journal_commands == journal_events == []
+    else:
+        assert journal_commands == [len(commands) - 1]
+        assert len(journal_events) == 1
+        assert journal_events[0][1] == expected
+        assert journal_events[0][0] > next(index for index, row in enumerate(records) if row["event"] == "finished")
