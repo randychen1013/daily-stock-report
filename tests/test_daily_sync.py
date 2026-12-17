@@ -275,7 +275,8 @@ def test_refresh_daily_sources_fast_tw_skips_tw_extras_refetch(tmp_path, monkeyp
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
         if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
             raise ValueError("offline")
-        if any(path in url for path in ("/rwd/zh/exRight/", "/rwd/zh/reducation/", "/rwd/zh/change/", "/www/zh-tw/bulletin/")):
+        if any(path in url for path in ("/rwd/zh/exRight/", "/rwd/zh/reducation/", "/rwd/zh/change/", "/rwd/zh/split/",
+                                        "https://mis.tpex.org.tw/ib150news.aspx", "/www/zh-tw/bulletin/")):
             raise ValueError("fixture provider unavailable")
         raise AssertionError(f"Unexpected URL: {url}")
 
@@ -362,7 +363,8 @@ def test_refresh_daily_sources_defers_us_on_provider_rejection_and_still_updates
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
         if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
             raise ValueError("offline")
-        if any(path in url for path in ("/rwd/zh/exRight/", "/rwd/zh/reducation/", "/rwd/zh/change/", "/www/zh-tw/bulletin/")):
+        if any(path in url for path in ("/rwd/zh/exRight/", "/rwd/zh/reducation/", "/rwd/zh/change/", "/rwd/zh/split/",
+                                        "https://mis.tpex.org.tw/ib150news.aspx", "/www/zh-tw/bulletin/")):
             raise ValueError("fixture provider unavailable")
         raise AssertionError(f"Unexpected URL: {url}")
 

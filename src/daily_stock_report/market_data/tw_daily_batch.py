@@ -259,7 +259,7 @@ def parse_tpex_esb_latest_statistics(raw_bytes: bytes, target_iso: str) -> dict[
 
 
 def _official_get(url: str, *, transport=None) -> bytes:
-    if not url.startswith(_ALLOWED_OFFICIAL_PREFIXES):
+    if not url.startswith(_ALLOWED_OFFICIAL_PREFIXES) and url != "https://mis.tpex.org.tw/ib150news.aspx":
         raise ValueError("Disallowed official Taiwan table URL")
     headers = {"User-Agent": "daily-stock-report-private-verification/0.1"}
     if transport is not None:

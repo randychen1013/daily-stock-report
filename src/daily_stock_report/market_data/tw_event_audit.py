@@ -8,18 +8,21 @@ import re
 from urllib.parse import urlencode
 
 from .acquisition_io import ProviderHTTPError, ProviderRequestError, strict_json
+from .tw_event_terms import emerging_halts, extract_terms, split_notices
+from .tw_reconciliation import REVIEWED
 from .tw_daily_batch import _official_get, taiwan_roc_to_iso
 
 REPORTS = {
     "twse_rights": "https://www.twse.com.tw/rwd/zh/exRight/TWT49U",
     "twse_reduction": "https://www.twse.com.tw/rwd/zh/reducation/TWTAUU",
+    "twse_etf_split": "https://www.twse.com.tw/rwd/zh/split/TWTCAU",
     "twse_par": "https://www.twse.com.tw/rwd/zh/change/TWTB8U",
     "tpex_rights": "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ",
     "tpex_reduction": "https://www.tpex.org.tw/www/zh-tw/bulletin/revivt",
     "tpex_par": "https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt",
 }
 # Official date-range reports verified for the one-time pre-release gap.
-VERIFIED_THROUGH = "2026-12-16"
+VERIFIED_THROUGH = "2026-12-17"
 VERIFIED_FROM = "2026-11-14"
 INITIAL_EVENTS = {
     "twse_rights": (
@@ -42,7 +45,9 @@ def parse_events(report, payload, start, end):
         raise ValueError("Invalid exchange event report")
     left, right = (day.replace("-", "") for day in (start, end))
     if report.startswith("twse_"):
-        if report == "twse_par":
+        if report == "twse_etf_split":
+            window = payload.get("startDate"), payload.get("endDate")
+        elif report == "twse_par":
             params = payload.get("params")
             window = (params.get("startDate"), params.get("endDate")) if isinstance(params, dict) else None
         else:
@@ -57,7 +62,7 @@ def parse_events(report, payload, start, end):
     fields, rows = table.get("fields"), table.get("data")
     if not isinstance(fields, list) or not isinstance(rows, list) or len(fields) < 3:
         raise ValueError("Invalid exchange event report fields")
-    if fields[1] not in {"股票代號", "證券代號", "代號"}:
+    if fields[1] not in {"股票代號", "證券代號", "代號", "ETF代號"}:
         raise ValueError("Invalid event symbol column")
     rights = report.endswith("_rights")
     if rights and fields.count("權/息") != 1:
@@ -81,45 +86,110 @@ def check_capital_events(start, end, prior=None, *, transport=None):
     """Extend individual feed cursors, retaining previously observed evidence."""
     previous = prior if isinstance(prior, dict) else {}
     coverage = {name: VERIFIED_THROUGH for name in REPORTS if start >= VERIFIED_FROM and end >= VERIFIED_THROUGH}
-    coverage.update(previous.get("coverage") or {})
+    for name, through in (previous.get("coverage") or {}).items():
+        coverage[name] = max(coverage.get(name, ""), through)
     events = {k: [tuple(row) for row in rows] for k, rows in (previous.get("events") or {}).items()
               if isinstance(rows, list)}
     unavailable = []
+    errors = (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError,
+              ProviderRequestError, ProviderHTTPError)
+    def get(url):
+        return _official_get(url, transport=transport)
+
+    terms = {(row[0], row[1], symbol): tuple(row) for symbol, row in previous.get("terms", [])}
+    conflicts = {tuple(row) for row in previous.get("conflicts", [])}
+    notices = {(day, symbol): (halt, ratio) for day, symbol, halt, ratio in previous.get("splits", [])}
+    try:
+        fresh = split_notices(strict_json(get("https://www.twse.com.tw/rwd/zh/split/TWTC9U?response=json")))
+        for key, value in fresh.items():
+            if key in notices and notices[key] != value:
+                conflicts.add(("twse_etf_split", *key))
+            else:
+                notices[key] = value
+    except errors:
+        unavailable.append("twse_split_notice")
+    try:
+        halts = emerging_halts(get("https://mis.tpex.org.tw/ib150news.aspx").decode("utf-8"))
+        # A suspension notice is only a hold. Never guess the subsequent exchange ratio.
+        seen = set(events.get("tpex_emerging_halt", []))
+        for day, sym in halts:
+            reviewed = REVIEWED.get(sym)
+            if start <= day <= end and not (reviewed and reviewed[0] == "tpex_emerging_notice" and reviewed[3] == day):
+                seen.add((day, sym))
+        events["tpex_emerging_halt"] = sorted(seen)
+    except errors:
+        unavailable.append("tpex_emerging_halt")
+
     for name, base in REPORTS.items():
         cursor = coverage.get(name)
         try:
-            if cursor and cursor == end and end > VERIFIED_THROUGH:
-                begin = max(start, end)  # Recheck the current session for late announcements.
-            else:
-                begin = max(start, (date.fromisoformat(cursor) + timedelta(days=1)).isoformat()) if cursor else start
+            # Revisit a rolling window for late publications. Empty TWSE single-day
+            # responses may omit their requested dates, so include earlier sessions.
+            last = date.fromisoformat(end)
+            begin = date.fromisoformat(cursor) + timedelta(days=1) if cursor else date.fromisoformat(start)
+            begin = min(begin, last - timedelta(days=40))
+            unresolved = [d for d, symbol in events.get(name, [])
+                          if (name, d, symbol) not in terms and d > VERIFIED_THROUGH
+                          and d >= (last - timedelta(days=365)).isoformat()]
+            if unresolved:
+                begin = min(begin, date.fromisoformat(min(unresolved)))
+            begin = max(start, begin.isoformat())
             if begin > end:
                 continue
-            if (date.fromisoformat(end) - date.fromisoformat(begin)).days > 366:
+            if (last - date.fromisoformat(begin)).days > 366:
                 raise ValueError("Event window exceeds one year")
             separator = "" if name.startswith("twse_") else "/"
             query = urlencode({"startDate": begin.replace("-", separator),
                                "endDate": end.replace("-", separator), "response": "json"})
-            payload = strict_json(_official_get(f"{base}?{query}", transport=transport))
+            payload = strict_json(get(f"{base}?{query}"))
             seen = parse_events(name, payload, begin, end)
             events[name] = sorted(set(events.get(name, [])) | set(seen))
             coverage[name] = end
-        except (OSError, ValueError, TypeError, ProviderRequestError, ProviderHTTPError):
+            table = payload if name.startswith("twse_") else payload["tables"][0]
+            for row in table["data"]:
+                day = taiwan_roc_to_iso(str(row[0]).replace("年", "/").replace("月", "/").replace("日", ""))
+                symbol = row[1].strip()
+                if (day, symbol) not in seen:
+                    continue
+                key = name, day, symbol
+                reviewed = REVIEWED.get(symbol)
+                original = reviewed if reviewed and reviewed[:2] == key[:2] else None
+                if original and name == "twse_etf_split" and (day, symbol) not in notices:
+                    # TWTC9U only returns recent notices. Preserve the checked historical ratio.
+                    notices[day, symbol] = original[3:]
+                try:
+                    parsed = extract_terms(name, row, table["fields"], day, symbol, get, notices)
+                    if original:
+                        if parsed != original:
+                            conflicts.add(key)
+                    elif key in terms and terms[key] != parsed:
+                        conflicts.add(key)
+                    else:
+                        terms[key] = parsed
+                except errors:
+                    if key not in terms:
+                        unavailable.append(name + "_detail")
+        except errors:
             unavailable.append(name)
-    return {"coverage": coverage, "events": events, "unavailable": unavailable}
+    return {"coverage": coverage, "events": events, "unavailable": sorted(set(unavailable)),
+            "terms": [[key[2], list(row)] for key, row in sorted(terms.items())],
+            "conflicts": [list(key) for key in sorted(conflicts)],
+            "splits": [[*key, *value] for key, value in sorted(notices.items())]}
 
 
 def pending_events(quality, as_of):
-    """Latest unapplied event per ticker, resolved only by newer adjustment evidence."""
+    """Only a matching application receipt or a covering base file clears an event."""
     adjusted = quality.get("capital_actions_evidence_as_of") or ""
     latest = {}
     feed = (quality.get("capital_event_watch") or {}).get("events") or {}
-    for events in (*INITIAL_EVENTS.values(), *feed.values()):
+    applied = {tuple(key) for key in quality.get("applied_capital_events", [])}
+    for report, events in (*INITIAL_EVENTS.items(), *feed.items()):
         for row in events:
             if (not isinstance(row, (list, tuple)) or len(row) != 2 or
                     not all(isinstance(value, str) for value in row)):
                 continue
             day, symbol = row
-            if adjusted < day <= as_of and SYMBOL.fullmatch(symbol):
+            if adjusted < day <= as_of and SYMBOL.fullmatch(symbol) and (report, day, symbol) not in applied:
                 latest[symbol] = max(day, latest.get(symbol, ""))
     return latest
 

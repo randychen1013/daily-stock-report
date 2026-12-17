@@ -12,8 +12,11 @@
   </nav>
   <h1>{{ heading }}</h1>
   {% if overview %}
-  <p>收盤 {{ overview.as_of }} · 母體 {{ overview.source_evidence.universe_as_of|default:"待查" }} · 股本事件 {{ overview.source_evidence.capital_actions_evidence_as_of|default:"待查" }} · 身分與市值 {{ overview.source_evidence.metadata_as_of|default:"待查" }}</p>
-  {% if market == "TW" %}<p>交易所公告初查至 {{ overview.source_evidence.exchange_event_watch_as_of|default:"待查" }}，已知 {{ pending_actions }} 檔有未完成的股本事件核對，突破暫停判定。</p>{% endif %}
+  <p>收盤 {{ overview.as_of }} · 母體 {{ overview.source_evidence.universe_as_of|default:"待查" }} · 股本事件基礎檔 {{ overview.source_evidence.capital_actions_evidence_as_of|default:"待查" }} · 身分與市值 {{ overview.source_evidence.metadata_as_of|default:"待查" }}</p>
+  {% if market == "TW" %}<p>上市櫃公告核對至 {{ overview.source_evidence.exchange_event_watch_as_of|default:"待查" }}，已套用 {{ overview.source_evidence.applied_capital_events|length }} 筆股本事件。{% if pending_actions %}另有 {{ pending_actions }} 檔待核對，暫停判定突破。{% else %}目前名單沒有已知待核對事件。{% endif %}</p>
+  {% if overview.source_evidence.reports_unavailable %}<p>最近一次自動查詢有 {{ overview.source_evidence.reports_unavailable|length }} 份報表未取得，保留已核對資料，下一班重試。</p>{% endif %}
+  {% if overview.source_evidence.applied_capital_events %}<details><summary>查看已核對事件</summary>
+  <ul>{% for report,day,ticker in overview.source_evidence.applied_capital_events %}<li>{{ day }} · {{ ticker }} · {% if "rights" in report %}除權{% elif "split" in report %}ETF 分割{% elif "par" in report %}面額變更{% else %}減資{% endif %}</li>{% endfor %}</ul></details>{% endif %}{% endif %}
   {% for venue,comparison in overview.source_evidence.listed_company_comparison.items %}
   <p>{{ venue }} 公司名冊 {{ comparison.as_of }}，{{ comparison.not_in_snapshot|length }} 檔待核對納排，{{ comparison.venue_review|length }} 檔待核對板別。</p>
   {% endfor %}

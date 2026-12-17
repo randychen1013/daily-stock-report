@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import tempfile
 
+from .market_data.tw_reconciliation import apply_verified
 from .market_data.tw_event_audit import reconcile_listed_companies
 from .market_data.acquisition_io import load_private, save_private_json, strict_json
 from .market_data.extras import (
@@ -347,6 +348,11 @@ def run_daily_verification(
         metadata,
         extra_instruments,
     )
+    source_quality = _daily_source_quality(tw_src, us_path)
+    if "TW" in source_quality:
+        combined_snapshot = replace(combined_snapshot, markets=tuple(
+            apply_verified(m, source_quality["TW"]) if m.market == "TW" else m
+            for m in combined_snapshot.markets))
     export = build_verification_export(combined_snapshot, excluded_kinds=MIXED_EXCLUDED_KINDS)
     sample_prs = sample_rankings(export)
     equity_sample_prs = sample_rankings(export, kinds=PURE_EQUITY_KINDS)
@@ -382,7 +388,6 @@ def run_daily_verification(
     )
     us_tax = merge_extras_into_taxonomy("US", us_tax, extra_instruments["US"])
     taxonomies = {"TW": tw_tax, "US": us_tax}
-    source_quality = _daily_source_quality(tw_src, us_path)
     issuer_review = reconcile_listed_companies(
         twse_companies, tpex_companies,
         {row.symbol: (metadata["TW"].get(row.symbol) or {}).get("venue")

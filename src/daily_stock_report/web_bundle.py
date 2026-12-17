@@ -742,8 +742,11 @@ def export_web_bundle(
                 latest_checks = (quality.get("capital_event_watch") or {}).get("coverage") or {}
                 if m_code == "TW" and vm.as_of.isoformat() >= VERIFIED_THROUGH:
                     evidence_dates["exchange_event_watch_as_of"] = min(
-                        latest_checks.get(report, VERIFIED_THROUGH) for report in REPORTS
+                        max(latest_checks.get(report, VERIFIED_THROUGH), VERIFIED_THROUGH) for report in REPORTS
                     )
+                    evidence_dates["applied_capital_events"] = quality.get("applied_capital_events", [])
+                    watch = quality.get("capital_event_watch") or {}
+                    evidence_dates["reports_unavailable"] = watch.get("unavailable", [])
                 evidence_dates["listed_company_comparison"] = quality.get("listed_company_comparison", {})
                 meta_rows.append((f"source_evidence_{m_code}", json.dumps(evidence_dates)))
                 meta_rows.append((f"benchmark_{m_code}", vm.benchmark or ""))

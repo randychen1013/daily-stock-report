@@ -23,19 +23,20 @@ def test_rights_report_only_quarantines_non_cash_actions():
 def test_event_check_is_best_effort_and_keeps_previous_positive_evidence(monkeypatch):
     def get(url, **kwargs):
         if "TWT49U" in url:
-            return json.dumps({"stat": "OK", "strDate": "20261217", "endDate": "20261217",
+            assert "startDate=20261114" in url
+            return json.dumps({"stat": "OK", "strDate": "20261114", "endDate": "20261218",
                                "fields": ["資料日期", "股票代號", "權/息"],
-                               "data": [["115年12月17日", "6543", "權"]]}).encode()
+                               "data": [["115年12月18日", "6543", "權"]]}).encode()
         raise ValueError("temporarily unavailable")
 
     monkeypatch.setattr("daily_stock_report.market_data.tw_event_audit._official_get", get)
     initial = {"coverage": {"twse_rights": "2026-12-16"}, "events": {"twse_reduction": [["2026-12-12", "4567"]]}}
-    result = check_capital_events("2026-11-14", "2026-12-17", initial)
-    assert result["coverage"]["twse_rights"] == "2026-12-17"
-    assert result["coverage"]["tpex_rights"] == "2026-12-16"
+    result = check_capital_events("2026-11-14", "2026-12-18", initial)
+    assert result["coverage"]["twse_rights"] == "2026-12-18"
+    assert result["coverage"]["tpex_rights"] == "2026-12-17"
     assert "tpex_rights" in result["unavailable"]
-    assert pending_events({"capital_event_watch": result}, "2026-12-17")["4567"] == "2026-12-12"
-    assert pending_events({"capital_event_watch": result}, "2026-12-17")["6543"] == "2026-12-17"
+    assert pending_events({"capital_event_watch": result}, "2026-12-18")["4567"] == "2026-12-12"
+    assert pending_events({"capital_event_watch": result}, "2026-12-18")["6543"] == "2026-12-18"
 
 
 def test_roster_audit_preserves_source_date_and_does_not_treat_missing_as_delisted():

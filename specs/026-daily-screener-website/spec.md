@@ -53,3 +53,9 @@ Requested for the TW/US daily website: selectable closing-high lookback and conf
 ### Prospective execution boundary
 
 For every observed signal, confirm the list was available strictly before the next completed market session's recorded close. Keep a late list in daily history, mark its hypothetical entry unavailable and exclude it from pending and realized returns for all horizons. Never extrapolate a closing time or impute a signal timestamp from its market date. Use the migration time as a conservative bound for previously stored observations. Preserve the original account, revision, settings and list. A profile change or resumption takes effect on a later session, without filling missed days.
+
+## Daily Taiwan event reconciliation · 2026-12-18
+
+- Verify the 20 quarantined symbols against exchange disclosures and observed pre-event prices. Include the ETF and emerging instrument after universe assembly. Use exact subscription, bonus, cash-return and exchange terms. Exclude ordinary dividends. Never infer share ratios from rounded prices or gaps.
+- Recheck the exchange feeds with the existing daily update. Persist event-specific evidence and retry missing details independently. Duplicate announcements must not compound. A missing or inconsistent term keeps that symbol pending. A failed feed must retain positive evidence, disclose its status and never promote the entire universe to certified.
+- Adjust only pre-event bars before ranking, charts, screening and exports. Preserve the immutable raw source, all session gaps, captured lists and original revisions. Check the rebuilt bundle and all twenty boundaries against the previous publication before release.

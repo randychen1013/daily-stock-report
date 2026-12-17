@@ -14,7 +14,7 @@ import math
 
 from .momentum import close_spans
 
-INDICATOR_VERSION = "daily-technical-v6"
+INDICATOR_VERSION = "daily-technical-v7"
 
 
 def _number(value):
