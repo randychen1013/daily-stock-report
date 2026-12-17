@@ -1,5 +1,19 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-17T20:08+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`。初次發布 `37a89ab`，驗收紀錄 `b23aef0`，進場時間修正 `b1db5e44949e27278b1c9854e823bbdd3775bc4e` 已推送，GitHub Actions `50048673403` 成功，Railway production web `36c6ada1-1fd6-4877-8694-e85d4b4eb31e` 成功。
+- **Scope** 026 T027 與需求摘要。momentum_journal.py、webapp/models.py、0010 遷移、momentum_tracking.py、momentum_views.py、momentum.html 及 tests/test_momentum_journal.py。保留未及時確認的名單，只根據有時區的次交易日收盤評估能否計入報酬。舊紀錄以遷移時刻保守確認，新紀錄存首次確認時間。顯示不計原因，GET 不改紀錄。
+- **Production** 12/17 台北 20:07 完成啟動檢查，下一次 12/18 09:30。原排程 09:30、15:30、17:30。正式行情與會員庫 quick_check 均 ok，0010 已套用。每日組合 6 筆全數保留，重複 0。用已部署函式核對，只有台股 12/16 的整理與突破兩份名單標為 late_capture，台股 12/17 與美股 12/16 共四份等待後續交易日。未產生足期實績。
+- **Untracked `data/local/` state** 本機 18:16 排程與 Railway `daily-tw-2026-12-17-us-2026-12-16-4d3aedc5eda3780d3cae` 一致，web-bundle-v3、daily-technical-v6，20 檔台股未完成股本事件核對。本次只讀現有快照，未手動抓取或重建、未改本機會員庫。隔離測試使用 /private/tmp/dsr-release-entry-1217-*。保留原資料快取、.gitignore 變更與 mcp_feature_task.md。
+- **Verification** `.venv/bin/python -m pytest -q tests/test_momentum_journal.py --tb=short` 9 passed，先見 4 項失敗再修正。最後執行 `sh scripts/check.sh`，1,191 Python、41 Node、Django 檢查、遷移差異、sdist 和 wheel 均通過。`env STOCK_REPORT_STATE_DIR=/private/tmp/dsr-release-entry-1217-http STOCK_REPORT_SMOKE_PORT=8784 sh scripts/check_web_http.sh` passed。隔離帳號依序讀 12/16、12/17 快照執行 `capture_momentum`，台美各新增 4 筆後台股加 4、美股 0。`.local-tools/node-v24.22.3/bin/node /private/tmp/dsr-release-entry-1217-browser/check.cjs` 以本機 8785 通過日期、遲到標示、私有設定與 1440/390px。首次定位日期採 ISO 格式失敗，後依頁面實際中文日期查驗。未用實體手機或正式會員帳號登入。
+- **Live verification** `railway status --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --json` SHA 一致，/data READY 2,490/5,000 MB。`railway logs 36c6ada1-1fd6-4877-8694-e85d4b4eb31e --project 2eec6278-cad7-4bae-8278-70039455f96b --environment production --service web --lines 1000 --json` 安全投影確認 ready 及 waiting。切換時 urllib 曾逾時，完成後重試 /healthz/ 和 /login/ 200 且版本一致，/momentum/ 和 /screener/ 302 至登入。`.venv/bin/python /private/tmp/dsr_entry_verify_1217.py` 唯讀核對，短效金鑰已撤銷。`git diff --check 34acd96..HEAD` 通過。
+- **Next / Constraints** T025b 持續核對全板別、ETF、興櫃及還原因子，不擅改未驗證的價格或分母。若需回復功能，保留 0010 欄位寫入相容性，勿以舊程式直接新增缺少確認時間的紀錄。現有本機開發站下次按標準啟動腳本執行遷移。各 agent 使用獨立工作樹，不並行 Fugle／Massive 抓取。
+
+---
+
+## Previous handoff · 2026-12-17T20:01+08:00
+
 - **Updated at** `2026-12-17T20:01+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main` 已推送 `37a89ab`，含 `6a910fd` 動能工作區。GitHub CI `50002597562` 成功，Railway production web `0801e314` 已核對完整 SHA，部署成功。前版 `f935c7fb` 可供回復。
