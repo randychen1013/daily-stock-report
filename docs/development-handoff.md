@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-17T14:57+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main`。規格 `a874599`，發版與零成交防護 `792484c`，圖表、草稿、自選與唯讀查詢一致性 `85c53a3`，動能工作區 `6a910fd`。
+- **Completed scope** 026 T022–T024、T025a。新增登入後動能主頁、兩組跨市場獨立參數、每日入選／退出與 5／10／20 日次收盤假設追蹤。使用者選擇可編輯預設及上線日起累積。六份 TWSE／TPEx 區間公告可自動重試，已知未調整事件讓突破停判。台股公司名冊檢查能分辨缺列與轉板，歷史推定與分母維持證據標準。正式去漏、全板別修復及適用調整因子仍屬 T025b。
+- **Auto-update check** 正式 Railway `f935c7fb` 舊版健康。台北 12/17 09:30 班於 09:42:49 成功發布台美 12/16 收盤，下班 15:30。行情、網站快照會自動更新。既有母體及股本調整核對仍至 11/13。先前存量約 2,481／5,000 MB。GitHub main 與正式前版 `34acd96` 一致。
+- **Untracked `data/local/` state** 此階段人工作業只讀原始資料，複製現有來源指標至 `/private/tmp/dsr-momentum-1217-stage/state/` 後以 `run_daily_update(config, refresh=False, send=False)` 重建隔離版。`daily-tw-2026-12-16-us-2026-12-16-6aacdeabf766582efe2e`，TW/US 12/16，`daily-technical-v6`，452.5 MiB，20 檔標為未核對股本事件。。公司名冊日期 12/15，法人成分保留原始標記；TPEx 7848、7869、7889 板別待核。當日本機排程曾因開發中的參數錯置而保留原 v4；已修正並以隔離重建驗證。不要刪除或重抓原始快取；未部署、未推送、未發送。保留既有 `.gitignore` 與 `mcp_feature_task.md`。
+- **Verification** `sh scripts/check.sh` → 1,177 Python、41 Node，Django system／migration 和 sdist/wheel 成功。`env STOCK_REPORT_STATE_DIR=/private/tmp/dsr-momentum-1217-http STOCK_REPORT_SMOKE_PORT=8782 sh scripts/check_web_http.sh` → passed。`.venv/bin/python /private/tmp/dsr_tw_event_contract_1217.py` → 六份官方報表日區間與 18 筆事件符合；另交叉查兩 ETF 與一興櫃公告。`.local-tools/node-v24.22.3/bin/node /private/tmp/dsr-momentum-1217-browser-final/check.cjs` → 1440px、390px 登入、兩頁切換、私有組合、逐日留存及寬度通過。`capture_momentum` 首次台美各 4 筆，重跑各 0 筆。SQLite quick_check OK。正式 `/healthz/` 回 200。`git diff --check 73b0370..HEAD` 與交接差異檢查通過。
+- **Next / Constraints** 你已要求依建議完成後部署。因完整還原對帳尚未完成，已請你選擇先上線部分覆蓋或等資料核對完成。建議先上線已驗證版並持續補。若獲准階段發布，確認目標 SHA 及 GitHub Actions Wait for CI、Railway 部署狀態、空間與 v6 成功發布和留存事件。若選完整核對，先處理有出處的 18 筆上市櫃事件、2 筆 ETF、1 筆興櫃，獨立新增更完整的興櫃或 ETF 報表驗收。各 agent 使用獨立工作樹，不並行 Fugle／Massive 工作者。
+
+---
+
+## Previous handoff · 2026-12-16T23:48+08:00
+
 - **Updated at** `2026-12-16T23:48+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** 本機 `main` 已快轉合併 `feat/momentum-filters`。規格 `83ed350`、功能 `1da1198`、審查 `ba6ea17`。未 push 或部署。
