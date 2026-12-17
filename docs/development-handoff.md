@@ -1,5 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-17T20:01+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main` 已推送 `37a89ab`，含 `6a910fd` 動能工作區。GitHub CI `50002597562` 成功，Railway production web `0801e314` 已核對完整 SHA，部署成功。前版 `f935c7fb` 可供回復。
+- **Completed scope** 026 T026 驗收。使用者選擇依建議在揭露部分覆蓋及未還原事件停判下發布，並要求可重現驗證。新增 tests/test_cloud_scheduler.py 的 7 種留存邊界和 tests/test_web_bundle.py 的未還原事件隔離及解除檢查。15:49 完成離線升級及首次留存。17:38 自動發布台股 12/17、美股 12/16 並再次留存，下一班 12/18 09:30。此前 15:30 舊版取得資料失敗，依規保留快照。
+- **Untracked `data/local/` state** 本機排程已同步至正式 `daily-tw-2026-12-17-us-2026-12-16-4d3aedc5eda3780d3cae`，web-bundle-v3、daily-technical-v6。台股 20 檔有待核股本事件。未手動重抓或覆蓋，保留每日快取、既有 .gitignore 與 mcp_feature_task.md。
+- **Verification** `sh scripts/check.sh` 通過 1,185 Python、41 前端、Django 檢查及套件。先前隔離 HTTP 與桌機、手機寬度測試見下方。查 `railway status --environment production --json`，磁碟 READY 2,490/5,000 MB，`railway logs 0801e314-cd51-4fce-b3da-c811aabe7870 --environment production --service web --lines 1000 --json` 僅取安全排程欄位。Python urllib 檢查 /healthz/、/login/ 200 與完整 SHA，/momentum/、/screener/ 302 至登入。未登入正式帳號。`.venv/bin/python /private/tmp/dsr_release_verify_1217.py` 唯讀 quick_check 均 ok，臨時金鑰已撤，兩市場兩組合共 6 筆每日紀錄、重複 0。Mac SQLite mode=ro quick_check ok。
+- **Next / Constraints** 首次 TW 12/16 名單於 12/17 收盤後才留存，需避免計入已錯過的進場，補跨日及績效測試。T025b 仍待完整名冊與股本因子核對。不要並行編輯同一工作樹或另啟 Fugle／Massive 工作者。
+
+---
+
+## Previous handoff · 2026-12-17T14:57+08:00
+
 - **Updated at** `2026-12-17T14:57+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`。規格 `a874599`，發版與零成交防護 `792484c`，圖表、草稿、自選與唯讀查詢一致性 `85c53a3`，動能工作區 `6a910fd`。
