@@ -30,6 +30,6 @@
 - [ ] T025b Reconcile issuer changes and adjustment factors across boards and instrument types. Apply validated corrections, preserve prior history, and verify stale-feed recovery.
 - [x] T026 Verify staging/production CI, sufficient Railway volume and the published bundle.
 - [x] T027 Exclude late or unverified next-close entries, retain the observed lists and test cross-day profile changes, pause/resume and persisted horizons.
-- [ ] T028 Verify the twenty in-scope Taiwan events, apply confirmed capital-only factors and automate daily report reconciliation, retries and per-event holds. Keep the broader issuer review in T025b separate.
+- [x] T028 Verify the twenty in-scope Taiwan events, apply confirmed capital-only factors and automate daily report reconciliation, retries and per-event holds. Keep the broader issuer review in T025b separate.
 
 - [x] T029 Verify and implement option C (acceptance 15–17), including independent range limits, gap-aware contraction and compatibility.

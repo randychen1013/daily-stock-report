@@ -1,5 +1,18 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
 
+- **Updated at** `2026-12-18T01:34+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `main` 交接前 HEAD `f06f468`，本輪股本核對與正式 Railway 版本 `e31a341`，GitHub Checks `50111039547` 成功，部署 `dc92ef57-57d0-461d-b0dc-973b933c7255` SUCCESS。另案的 C 方案 `bc54be6`／`03aafa7` 已在本機合併，尚未發布，本輪未推送該案。
+- **Scope** 026 T028。見 [逐檔證據及換算](data-quality/2026-12-18-tw-actions.md)、tw_event_audit.py、tw_event_terms.py、tw_reconciliation.py、verification_runner.py、web_bundle.py、momentum.html 與測試。逐筆認購、無償配股、減資、ETF 和興櫃比對，還原後才排名。七張區間表、ETF 預告和興櫃公告在既有排程重查，衝突或缺明細保留停判。12/18 01:24 台北時間完成啟動重建及訊號留存，舊資料仍帶一次 twse_reduction 失敗，補跑官方表及離線發布後已清除。09:30、15:30、17:30 三個時段不變，下一班 09:30 尚未執行。
+- **Untracked `data/local/` state** 網站、Mac 最新快照同為 `daily-tw-2026-12-17-us-2026-12-16-e51d5ca50504e5a00574`，daily-technical-v7，正式 web-bundle-v3，本機因另案為 v4。已更新 TW-2026-12-17 每日公告證據與 SQLite/XLSX，本機保留 outputs/runs/20261217T172647241272Z 及前次輸出。未重抓 Fugle／Massive，未改原始行情、未發送通知。勿刪快取、舊試算或改動 .gitignore、mcp_feature_task.md。
+- **Verification** 正式提交的 `sh scripts/check.sh` 通過 1,198 Python、41 Node、Django、遷移及打包。`env STOCK_REPORT_STATE_DIR=/private/tmp/dsr18_http STOCK_REPORT_SMOKE_PORT=8788 sh scripts/check_web_http.sh` passed。`.venv/bin/python /private/tmp/dsr18_replay.py` 與 `.venv/bin/python /private/tmp/dsr18_daily_check.py` 確認實際公式與報表。`.venv/bin/python /private/tmp/dsr18_stage.py 1`、`.venv/bin/python /private/tmp/dsr18_compare.py 1` 逐筆驗算 6,585 根事件前價格、15,050 條其他序列不變，20 檔解除停判。`.venv/bin/python /private/tmp/dsr18_web.py` 和 `.local-tools/node-v24.22.3/bin/node /private/tmp/dsr18_browser/check.cjs` 驗證隔離登入、20 筆清單、台美切換及 1440／390px。未用正式帳號或實體手機。
+- **Live verification** `.venv/bin/python /private/tmp/dsr18_cloud_reports.py` 及 `.venv/bin/python /private/tmp/dsr18_watch_only.py` 正式機查至 12/17，七表與預告、興櫃公告均取得，無衝突。使用每日鎖補跑 `.venv/bin/python /private/tmp/dsr18_republish.py` 與 `.venv/bin/python /private/tmp/dsr18_republish_mac.py` 皆 complete / published_local。`.venv/bin/python /private/tmp/dsr18_prod.py` 唯讀檢查 20 檔全序列雜湊皆相符，待核 0、未取得 0、每日紀錄 6 筆重複 0，兩庫 quick_check ok。短效金鑰均撤銷。urllib 健康與登入頁 200，版本符合，未登入的動能與選股頁 302。文件後執行 `git diff --check -- docs/conversation-log.md docs/development-handoff.md specs/026-daily-screener-website/tasks.md`。
+- **Next / Constraints** 五檔因真實停牌缺口，20 日新高維持未知。T025b 母體及跨板別仍待獨立確認，興櫃新公告若無確切比例需人工驗證。另案 v4 等使用者要求部署，見下方。使用獨立工作樹，不並行 Fugle／Massive 工作者。
+
+---
+
+## Previous handoff · 2026-12-18T01:26+08:00
+
 - **Updated at** `2026-12-18T01:26+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main` 已快轉合併 `feat/volatility-c`。基準 `e31a341`，評估 `b7a5503`，功能 `bc54be6`，清單修正 `03aafa7`。本輪未推送或部署。
