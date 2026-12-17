@@ -1,4 +1,17 @@
 # Latest Relay Handoff（所有 Agent 開工必讀此置頂區）
+
+- **Updated at** `2026-12-18T01:10+08:00`
+- **Last Agent** `Codex`
+- **Branch / Commit** `docs/contraction-review-1218`，評估基準 `0bc794f`。主工作樹另有進行中的 026 修改，使用隔離分支記錄。
+- **Scope** 使用者要求檢視波動收縮，改前先確認。本次只更新兩份交接文件。建議選股器保留兩算法，另可選近期整段高低幅度上限，未核准、未改規格、程式或動能追蹤。
+- **Untracked `data/local/` state** 唯讀主工作樹的 daily-web-bundle.sqlite3，快照 `daily-tw-2026-12-17-us-2026-12-16-4d3aedc5eda3780d3cae`。未抓取、重建或改動本機資料，保留所有快取。
+- **Verification** 主工作樹 `.venv/bin/python -B -m pytest -q tests/test_momentum.py -k 'window_offsets or log_return or longest_volatility'` 4 passed、5 deselected。兩次 `.venv/bin/python -B -` 記憶體試算，方法與數量見對話紀錄。隔離分支文件編輯後 `git diff --check -- docs/conversation-log.md docs/development-handoff.md` 通過。未驗證交易績效、全套、HTTP、瀏覽器、部署。
+- **Next / Constraints** 先等使用者確認用途與範圍，才更新需求摘要、026 與測試。主工作樹同步變動中，整合時保留較新的交接和其他人的工作。禁止共用工作樹或並行 Fugle／Massive 抓取。
+
+---
+
+## Previous handoff · 2026-12-18T01:05+08:00
+
 - **Updated at** `2026-12-18T01:05+08:00`
 - **Last Agent** `Codex`
 - **Branch / Commit** `main`，本次紀錄前 HEAD `e0825fa`，上線版本仍以先前驗收的 `b1db5e4` 為準。
