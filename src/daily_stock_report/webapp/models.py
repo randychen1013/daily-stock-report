@@ -65,3 +65,40 @@ class WatchlistItem(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["watchlist", "symbol"], name="unique_watchlist_symbol"),
         ]
+
+
+class MomentumProfile(models.Model):
+    """Owner-selected current rules, split by market and use case."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    market = models.CharField(max_length=2)
+    profile = models.CharField(max_length=8)
+    settings = models.JSONField()
+    revision = models.PositiveIntegerField(default=1)
+    effective_after = models.DateField(null=True)
+    recording = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("owner", "market", "profile"), name="unique_momentum_profile"),
+        ]
+
+
+class MomentumDay(models.Model):
+    """Signals evaluated on the day. Revision and parameters survive profile edits."""
+
+    profile = models.ForeignKey(MomentumProfile, on_delete=models.CASCADE)
+    revision = models.PositiveIntegerField()
+    as_of = models.DateField()
+    snapshot_id = models.CharField(max_length=200)
+    settings = models.JSONField()
+    signals = models.JSONField()
+    coverage_gap = models.BooleanField()
+    evaluated = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("-as_of", "-revision")
+        constraints = [
+            models.UniqueConstraint(fields=("profile", "revision", "as_of"), name="unique_momentum_day"),
+        ]
+        indexes = [models.Index(fields=("profile", "evaluated", "as_of"), name="momentum_pending_idx")]

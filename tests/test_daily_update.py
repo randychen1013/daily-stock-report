@@ -731,3 +731,18 @@ def test_held_candidate_never_delivers_any_report(tmp_path, monkeypatch):
     )
     assert status['status'] == 'attention_required'
     assert set(entry['status'] for entry in status['channels'].values()) == {'held_website_release'}
+
+
+def test_publication_holds_when_atomic_copy_has_no_room(tmp_path, monkeypatch):
+    from collections import namedtuple
+    from daily_stock_report import daily_update
+    root = tmp_path / "outputs"
+    first = bundle(tmp_path / "prior.sqlite", "prior")
+    publish_website_bundle(first, root, snapshot_id="prior")
+    candidate = bundle(tmp_path / "new.sqlite", "new")
+    monkeypatch.setattr(daily_update.shutil, "disk_usage", lambda _: namedtuple("Disk", "free")(0))
+    assert publish_website_bundle(candidate, root, snapshot_id="new") == {
+        "status": "held_insufficient_storage", "snapshot_id": "prior",
+    }
+    with sqlite3.connect(root / "daily-web-bundle.sqlite3") as db:
+        assert db.execute("SELECT value FROM meta WHERE key='snapshot_id'").fetchone() == ("prior",)

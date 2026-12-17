@@ -23,8 +23,9 @@
 - [x] T020 Integrate both filters with desktop/mobile, authenticated queries, private presets and draft/reset/refresh behavior, verify failures and regressions (acceptance 12–14).
 - [x] T021 Review momentum workflow and data quality, record prioritized findings and distinguish proposals from implemented behavior.
 
-- [ ] T022 Fix history, notification, source display and zero-volume handling.
-- [ ] T023 Fix account drafts, watchlist updates, chart provenance and external comparison state.
-- [ ] T024 Add editable setup and breakout profiles, breadth and prospective signals.
-- [ ] T025 Validate and reconcile dated TW issuer and corporate-action evidence.
+- [x] T022 Fix history, notification, source display and zero-volume handling.
+- [x] T023 Fix account drafts, watchlist updates, chart provenance and external comparison state.
+- [x] T024 Add editable setup and breakout profiles, breadth and prospective signals.
+- [x] T025a Compare dated TWSE/TPEx issuer tables and quarantine price signals around confirmed outstanding capital events. Surface incomplete scope and dated market notes.
+- [ ] T025b Reconcile issuer changes and adjustment factors across boards and instrument types. Apply validated corrections, preserve prior history, and verify stale-feed recovery.
 - [ ] T026 Verify staging/production CI, sufficient Railway volume and the published bundle.

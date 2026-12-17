@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import tempfile
 
+from .market_data.tw_event_audit import reconcile_listed_companies
 from .market_data.acquisition_io import load_private, save_private_json, strict_json
 from .market_data.extras import (
     _load_esb_company_index,
@@ -138,6 +139,9 @@ def _with_source_notes(summary, quality):
         if quality.get('stale_capital_actions') and isinstance(quality.get('capital_actions_lag_days'), int):
             cap_note += f"（已落後 {quality['capital_actions_lag_days']} 天，建議重刷官方股本事件）"
         notes.append(cap_note)
+    for venue, evidence in quality.get("listed_company_comparison", {}).items():
+        count = len(evidence["not_in_snapshot"])
+        notes.append(f'{venue} 公司名冊 {evidence["as_of"]}，{count} 檔待核對納排，{len(evidence["venue_review"])} 檔待核對板別')
     if quality.get('stale_universe') and isinstance(quality.get('universe_lag_days'), int):
         notes.append(f"母體清單已落後 {quality['universe_lag_days']} 天，建議定期更新交易所公司清單")
     return replace(summary, is_partial_coverage=summary.is_partial_coverage or quality.get('full_market_verified') is not True,
@@ -379,6 +383,14 @@ def run_daily_verification(
     us_tax = merge_extras_into_taxonomy("US", us_tax, extra_instruments["US"])
     taxonomies = {"TW": tw_tax, "US": us_tax}
     source_quality = _daily_source_quality(tw_src, us_path)
+    issuer_review = reconcile_listed_companies(
+        twse_companies, tpex_companies,
+        {row.symbol: (metadata["TW"].get(row.symbol) or {}).get("venue")
+         for row in tw_market.rows if row.kind in {*PURE_EQUITY_KINDS, "emerging"}},
+        tw_market.as_of.isoformat(),
+    )
+    if issuer_review:
+        source_quality.setdefault("TW", {})["listed_company_comparison"] = issuer_review
 
     ohlcv_digest = hashlib.sha256(
         json.dumps(raw_ohlcv, sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode()
@@ -470,6 +482,7 @@ def run_daily_verification(
         raw_ohlcv_by_market=raw_ohlcv,
         extra_instruments_by_market=None,
         is_full_market_complete=is_full_complete,
+        source_quality=source_quality,
     )
 
     result: dict[str, object] = {

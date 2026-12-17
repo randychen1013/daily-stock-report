@@ -43,8 +43,8 @@ def healthz(request):
 
 @require_GET
 def home_redirect(request):
-    """Redirect authenticated root traffic directly to the quick screener."""
-    return redirect("screener")
+    """Open the daily momentum workspace from the signed-in homepage."""
+    return redirect("momentum")
 
 
 @require_GET

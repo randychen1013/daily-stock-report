@@ -135,6 +135,7 @@ def main():
         assert code == 200 and ver_payload["market"] == "TW" and ver_payload["source_id"]
         code, _, screener_json = request(client, "/screener/data/?market=TW")
         screener_payload = json.loads(screener_json)
+        assert request(client, "/momentum/?market=TW")[0] == 200
         assert code == 200 and screener_payload["market"] == "TW" and screener_payload["stock_count"] > 0
         assert screener_payload["source_id"] == ver_payload["source_id"]
         assert {s["level"] for s in screener_payload["sectors"]} == {"major", "middle", "small"}
@@ -171,7 +172,7 @@ def main():
         for level in ("major", "middle", "small"):
             assert request(client, f"/sectors/?market=TW&level={level}")[0] == 200
 
-    for protected in ("/", "/screener/", "/screener/version/", "/screener/data/", "/screener/lows/", "/screener/contraction/", "/screener/rs-compare/", "/sectors/", "/watchlists/"):
+    for protected in ("/", "/screener/", "/screener/version/", "/screener/data/", "/screener/lows/", "/screener/contraction/", "/screener/rs-compare/", "/momentum/", "/sectors/", "/watchlists/"):
         assert "/login/" in request(session(), protected)[1]
     assert request(session(), "/api/v1/screener/presets/?market=TW")[0] == 401
     assert request(session(), "/api/v1/watchlists/?market=TW")[0] == 401

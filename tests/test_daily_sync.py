@@ -275,6 +275,8 @@ def test_refresh_daily_sources_fast_tw_skips_tw_extras_refetch(tmp_path, monkeyp
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
         if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
             raise ValueError("offline")
+        if any(path in url for path in ("/rwd/zh/exRight/", "/rwd/zh/reducation/", "/rwd/zh/change/", "/www/zh-tw/bulletin/")):
+            raise ValueError("fixture provider unavailable")
         raise AssertionError(f"Unexpected URL: {url}")
 
     # 2026-11-13 18:00 Taipei -> tw_candidate is 2026-11-13, us_date is 2026-11-12? Wait use 2026-11-14 02:00 UTC?
@@ -360,6 +362,8 @@ def test_refresh_daily_sources_defers_us_on_provider_rejection_and_still_updates
             return json.dumps([{"Date": "1151113", "SecuritiesCompanyCode": "7924", "Highest": "91", "Lowest": "89", "Average": "90", "LatestPrice": "90", "TransactionVolume": "10"}]).encode("utf-8")
         if url in ("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"):
             raise ValueError("offline")
+        if any(path in url for path in ("/rwd/zh/exRight/", "/rwd/zh/reducation/", "/rwd/zh/change/", "/www/zh-tw/bulletin/")):
+            raise ValueError("fixture provider unavailable")
         raise AssertionError(f"Unexpected URL: {url}")
 
     # 2026-11-14 06:00 UTC = 2026-11-14 01:00 EST -> us_date is 2026-11-13, tw_candidate is 2026-11-13.

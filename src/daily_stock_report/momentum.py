@@ -99,10 +99,11 @@ class Contraction:
         after = (c / d)**(1 / power) / SCALE
         return match, before, after, round((1 - after / before) * 100, 8)
 
-    def screen(self, sessions: Sequence[str], rows: Iterable[tuple[str, Sequence[int | None]]]) -> dict:
+    def screen(self, sessions: Sequence[str], rows: Iterable[tuple[str, Sequence[int | None]]], *, include_known_symbols=False) -> dict:
         prior, recent = self.windows(sessions)
         known = 0
         matches = {}
+        known_symbols = set()
         for symbol, values in rows:
             if len(values) != min(len(sessions), VOLATILITY_DAYS):
                 continue
@@ -110,11 +111,14 @@ class Contraction:
             if result is None:
                 continue
             known += 1
+            if include_known_symbols:
+                known_symbols.add(symbol)
             passed, before, after, reduction = result
             if passed:
                 matches[symbol] = {"prior": round(before, 8), "recent": round(after, 8), "reduction": reduction}
         return {
             "matches": matches, "known_count": known,
+            **({"known_symbols": known_symbols} if include_known_symbols else {}),
             "prior_dates": [prior[0], prior[-1]] if prior else [],
             "recent_dates": [recent[0], recent[-1]] if recent else [],
         }

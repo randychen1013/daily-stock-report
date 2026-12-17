@@ -40,7 +40,7 @@ SAFE_ERROR_CODES = frozenset({
 SAFE_STAGES = frozenset({"preparation", "acquisition", "build", "website", "notifications", "finished"})
 SAFE_WEBSITE_STATUSES = frozenset({
     "published_local", "unchanged_retained", "previous_result_retained", "held_older_data",
-    "held_incomplete", "held_history_regression",
+    "held_incomplete", "held_history_regression", "held_insufficient_storage",
 })
 
 
@@ -400,6 +400,13 @@ def _scheduler_cycle(python_exe, layout, env, *, trigger, run_update, offline=Fa
             update_timeout = _daily_update_timeout(env)
             summary = _update_summary(_capture_daily_command(update_command, env, timeout=update_timeout))
             _scheduler_event("skipped" if summary["status"] == "skipped" else "finished", trigger, **summary)
+            if summary.get("website_status") in ("published_local", "unchanged_retained") and env.get("STOCK_REPORT_SOURCE") == "verification-daily":
+                try:
+                    journal = [python_exe, "-m", "daily_stock_report.webapp.manage", "capture_momentum"]
+                    result = _capture_daily_command(journal, env, timeout=60)
+                    _scheduler_event("momentum_capture", trigger, status="complete" if result.returncode == 0 else "failed")
+                except Exception:
+                    _scheduler_event("momentum_capture", trigger, status="failed")
     except Exception as error:
         reason = "configuration_unavailable" if phase == "configuration" else "command_failed"
         if isinstance(error, SchedulerCommandError) and error.code in {"invalid_result", "output_limit", "command_timeout"}:

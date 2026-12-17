@@ -290,6 +290,8 @@ def publish_website_bundle(source, output_root, *, snapshot_id):
                 'snapshot_id': previous['snapshot_id'],
                 'regression_summary': regression,
             }
+    if shutil.disk_usage(root).free < source.stat().st_size:
+        return {"status": "held_insufficient_storage", "snapshot_id": previous["snapshot_id"] if target.exists() else None}
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(prefix='.website-', dir=root, delete=False) as handle:
@@ -530,6 +532,10 @@ def _sources_fingerprint(sources: Mapping[str, object]) -> str:
             if candidate.is_file() and not candidate.is_symlink():
                 digest.update(f'file:{fname}:'.encode('utf-8'))
                 digest.update(hashlib.sha256(candidate.read_bytes()).hexdigest().encode('ascii'))
+        if role == 'tw_source_dir':
+            quality = p.parent / 'daily-sync-quality.json'
+            if quality.is_file() and not quality.is_symlink():
+                digest.update(hashlib.sha256(quality.read_bytes()).digest())
         if role == 'tw_daily_dir':
             for day_file in sorted(p.glob('day-*.json')):
                 if day_file.is_file() and not day_file.is_symlink():

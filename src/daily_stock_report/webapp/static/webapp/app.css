@@ -166,3 +166,14 @@ body:has(.market-workspace) footer{background:#0b141e;color:#7d95a8;border-top:1
 .momentum-body p.invalid,.momentum-body #contraction-status.invalid{color:#ffb287}
 .stock-momentum{font-size:11px;line-height:1.4;white-space:normal}
 @media(max-width:760px){.momentum-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.momentum-chips .unit-chip-btn{min-height:34px}.momentum-high input{width:82px}}
+
+.momentum-workspace{max-width:1440px;margin-inline:auto;padding:16px}
+.momentum-workspace nav{display:flex;flex-wrap:wrap;gap:8px 16px}
+.momentum-workspace nav a[aria-current]{font-weight:700;text-decoration:underline}
+.momentum-workspace .card{margin-block:12px;padding:14px}
+.momentum-workspace summary{cursor:pointer}
+.momentum-workspace .momentum-grid label,.momentum-workspace .inline-check{color:#294849}
+.momentum-workspace form button{margin-top:12px}
+.momentum-table{overflow-x:auto}
+.momentum-table table{width:100%;border-collapse:collapse;min-width:580px;font-size:13px}
+.momentum-table th,.momentum-table td{text-align:left;border-bottom:1px solid #3f5867;padding:8px}

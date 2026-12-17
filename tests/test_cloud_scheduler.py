@@ -600,10 +600,10 @@ def test_startup_rebuild_triggers_when_current_sources_ahead_of_published_bundle
     # Bumping HISTORY_GUARD_VERSION invalidates an older held fingerprint and triggers startup_rebuild!
     import daily_stock_report.daily_update as du_mod
 
-    assert du_mod.HISTORY_GUARD_VERSION == 'history-guard-v3'
-    monkeypatch.setattr(du_mod, 'HISTORY_GUARD_VERSION', 'history-guard-v2')
-    old_guard_fp = _sources_fingerprint(sources)
+    assert du_mod.HISTORY_GUARD_VERSION == 'history-guard-v4'
     monkeypatch.setattr(du_mod, 'HISTORY_GUARD_VERSION', 'history-guard-v3')
+    old_guard_fp = _sources_fingerprint(sources)
+    monkeypatch.setattr(du_mod, 'HISTORY_GUARD_VERSION', 'history-guard-v4')
     assert old_guard_fp != _sources_fingerprint(sources)
     save_private_json(
         state_dir / 'last-held-fingerprint.json',

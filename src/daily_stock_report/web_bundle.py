@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from .candles import is_zero_volume_source_bar
 from .market_data.acquisition_io import DataSourceError
+from .market_data.tw_event_audit import REPORTS, VERIFIED_THROUGH, pending_events
 from .models import Bar, Filters, Instrument, Market, PriceSeries, Session, Snapshot
 from .momentum import Contraction, daily_volatility
 from .rs import MIXED_EXCLUDED_KINDS, compare_two_date_rs
@@ -435,6 +436,7 @@ def _build_web_stock_record(
     info: Mapping[str, object],
     equity_pr: int | None = None,
     equity_sample_pr: int | None = None,
+    pending_event_date: str | None = None,
 ) -> tuple[tuple[object, ...], tuple[str, str, str, str]]:
     indicators = compute_daily_indicators(
         sessions_dates,
@@ -462,6 +464,14 @@ def _build_web_stock_record(
     for key in ("market_cap_source", "market_cap_basis", "market_cap_currency", "market_cap_shares_as_of", "issued_shares"):
         indicators[key] = info.get(key) if indicators.get("market_cap") is not None else None
     indicators["turnover_convention"] = "raw-close-times-volume-estimate"
+    if pending_event_date:
+        indicators["pending_capital_event"] = pending_event_date
+        indicators["close_valid_span"] = None
+        indicators["close_high_span"] = None
+        for period in (20, 60, 252):
+            for key in (f"breakout_{period}", f"close_prior_high_{period}", f"close_vs_prior_high_pct_{period}"):
+                indicators[key] = None
+                indicators["unavailable_reasons"][key] = "unreconciled_capital_event"
 
     sec_ids_list = [sid for sid in sec_ids if sid in sec_names_map]
     sec_names_list = [sec_names_map[sid] for sid in sec_ids_list]
@@ -575,6 +585,7 @@ def export_web_bundle(
     raw_ohlcv_by_market: Mapping[str, Mapping[str, Mapping[str, tuple[float, float, float, float, float | None]]]] | None = None,
     extra_instruments_by_market: Mapping[str, Sequence[ExtraInstrument]] | None = None,
     is_full_market_complete: bool = False,
+    source_quality: Mapping[str, dict] | None = None,
 ) -> Path:
     """Write fast read-only SQLite bundle atomically with 0600 permissions."""
     out_path = Path(destination)
@@ -722,6 +733,19 @@ def export_web_bundle(
                 session_dates = {s.date for s in sessions_slice}
 
                 meta_rows.append((f"as_of_{m_code}", vm.as_of.isoformat()))
+                quality = (source_quality or {}).get(m_code, {})
+                evidence_dates = {
+                    key: value for key in ("universe_as_of", "capital_actions_evidence_as_of", "metadata_as_of")
+                    if isinstance(value := quality.get(key), str)
+                }
+                quarantined = pending_events(quality, vm.as_of.isoformat()) if m_code == "TW" else {}
+                latest_checks = (quality.get("capital_event_watch") or {}).get("coverage") or {}
+                if m_code == "TW" and vm.as_of.isoformat() >= VERIFIED_THROUGH:
+                    evidence_dates["exchange_event_watch_as_of"] = min(
+                        latest_checks.get(report, VERIFIED_THROUGH) for report in REPORTS
+                    )
+                evidence_dates["listed_company_comparison"] = quality.get("listed_company_comparison", {})
+                meta_rows.append((f"source_evidence_{m_code}", json.dumps(evidence_dates)))
                 meta_rows.append((f"benchmark_{m_code}", vm.benchmark or ""))
                 meta_rows.append((f"ranking_status_{m_code}", vm.ranking_status))
                 meta_rows.append((f"taxonomy_version_{m_code}", tax.version))
@@ -802,6 +826,7 @@ def export_web_bundle(
                         info=info,
                         equity_pr=vrow.equity_pr,
                         equity_sample_pr=eq_spr.get(sym),
+                        pending_event_date=quarantined.get(sym),
                     )
                     stock_rows.append(stock_row)
                     detail_rows.append(detail_row)
@@ -960,6 +985,7 @@ def load_screener_shell_summary(bundle_path: Path, market: str) -> dict[str, obj
             "strong_count": int(counts[3]) if counts else 0,
             "classified_count": int(meta.get(f"classified_count_{market}", stock_count)),
             "coverage_notes": notes,
+            "source_evidence": json.loads(meta.get(f"source_evidence_{market}", "{}")),
             "updated_at": datetime.fromtimestamp(bundle_path.stat().st_mtime, timezone.utc).isoformat(),
             "initial_symbol": first_row[0] if first_row else "",
         }
@@ -1007,7 +1033,7 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
         select_cols = (
             "kind, symbol, name, exchange, close, sma50, sma150, sma200, aligned, pr, sample_pr, eff_pr, "
             "rs_new_high, rs_high_date, strong_match, sector_ids_json, sector_names_json"
-            + (", equity_pr, equity_sample_pr, equity_eff_pr" if has_equity_pr else "")
+            + (", equity_pr, equity_sample_pr, equity_eff_pr" if has_equity_pr else "") + ", listed_on"
         )
         stock_rows = conn.execute(
             f"SELECT {select_cols} FROM stocks WHERE market = ? AND is_benchmark = 0 "
@@ -1017,6 +1043,7 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
         stocks = [
             {
                 "kind": row[0],
+                "listed_on": row[-1],
                 "symbol": row[1],
                 "name": row[2],
                 "exchange": row[3],
@@ -1069,6 +1096,7 @@ def load_screener_overview(bundle_path: Path, market: str) -> dict[str, object]:
             "aligned_count": sum(1 for item in stocks if item["aligned"]),
             "classified_count": int(meta.get(f"classified_count_{market}", len(stocks))),
             "coverage_notes": notes,
+            "source_evidence": json.loads(meta.get(f"source_evidence_{market}", "{}")),
             "updated_at": datetime.fromtimestamp(bundle_path.stat().st_mtime, timezone.utc).isoformat(),
             "indicator_version": meta.get("indicator_version"),
             "hierarchy_version": meta.get("hierarchy_version"),
@@ -1407,7 +1435,9 @@ def load_bundle_rs_comparison(
         conn.close()
 
 
-def load_bundle_contraction(bundle_path: Path, market: str, rule: Contraction, expected_source_id: str) -> dict:
+def load_bundle_contraction(
+    bundle_path: Path, market: str, rule: Contraction, expected_source_id: str, *, include_known_symbols=False,
+) -> dict:
     """Stream a single metric from the same immutable snapshot as the overview."""
     if market not in ("TW", "US"):
         raise ValueError("Invalid market")
@@ -1430,7 +1460,7 @@ def load_bundle_contraction(bundle_path: Path, market: str, rule: Contraction, e
                 if isinstance(values, list):
                     yield symbol, values
 
-        return rule.screen(sessions, observations())
+        return rule.screen(sessions, observations(), include_known_symbols=include_known_symbols)
     except (sqlite3.Error, KeyError, json.JSONDecodeError) as exc:
         raise DataSourceError("data_unavailable", "Volatility inputs unavailable.") from exc
     finally:

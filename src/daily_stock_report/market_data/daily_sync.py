@@ -543,7 +543,7 @@ def _known_delisted_tw_symbols(daily_dir: Path, *, min_consecutive_404: int = 2)
     return {sym for sym, cnt in counts.items() if cnt >= min_consecutive_404}
 
 
-def _write_tw_daily_quality(destination: Path, as_of: str, plan: dict) -> None:
+def _write_tw_daily_quality(destination: Path, as_of: str, plan: dict, *, capital_watch=None) -> None:
     as_of_day = date.fromisoformat(as_of)
     universe_as_of = str(plan['universe_evidence_as_of'])
     cap_as_of = str(plan['capital_actions_evidence_as_of'])
@@ -564,6 +564,7 @@ def _write_tw_daily_quality(destination: Path, as_of: str, plan: dict) -> None:
         'capital_actions_evidence_as_of': cap_as_of,
         'capital_actions_lag_days': cap_lag,
         'stale_capital_actions': cap_lag > 14,
+        **({'capital_event_watch': capital_watch} if capital_watch is not None else {}),
         'full_market_verified': False,
         'limitations': [
             'declared_universe_retained_pending_current_exchange_reconciliation',
@@ -593,13 +594,34 @@ def _refresh_tw_company_profiles(src: Path, *, transport=None) -> dict[str, bool
     return updated
 
 
+def _refresh_tw_event_watch(old_source, source_evidence, end, transport):
+    from .tw_event_audit import check_capital_events
+
+    prior = {}
+    try:
+        quality = strict_json(load_private(old_source.parent / 'daily-sync-quality.json'))
+        prior = quality.get('capital_event_watch') or {}
+    except (OSError, TypeError, ValueError, AttributeError):
+        pass
+    start = (date.fromisoformat(source_evidence) + timedelta(days=1)).isoformat()
+    return check_capital_events(start, end, prior, transport=transport)
+
+
 def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
-                      sleep=time.sleep, clock=time.time, refresh_company_profiles: bool = True):
+                      sleep=time.sleep, clock=time.time, refresh_company_profiles: bool = True,
+                      refresh_event_watch: bool = False):
     """Extend the declared Taiwan list via 3-table daily batches over an immutable Fugle base."""
     old_source = Path(sources['tw_source_dir'])
     old_prices = Path(sources['tw_prices_dir'])
     old = strict_json(load_private(old_source / 'plan.json'))
     if date.fromisoformat(old['as_of']) >= candidate:
+        if refresh_event_watch and candidate.isoformat() == old['as_of'] and (old_source.parent / 'daily-sync-quality.json').is_file():
+            evidence = old.get('capital_actions_evidence_as_of', old['as_of'])
+            watch = _refresh_tw_event_watch(old_source, evidence, old['as_of'], transport)
+            _write_tw_daily_quality(old_source.parent, old['as_of'], {
+                'universe_evidence_as_of': old.get('universe_evidence_as_of', old['as_of']),
+                'capital_actions_evidence_as_of': evidence,
+            }, capital_watch=watch)
         return dict(sources)
     destination = _private_directory(destination)
     # Pending/holiday responses remain immutable evidence; later retries must be
@@ -641,6 +663,10 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
         'capital_actions_evidence_as_of': old.get('capital_actions_evidence_as_of', old['as_of']),
     }
     plan['plan_sha256'] = _fingerprint_plan(plan)
+
+    def write_quality():
+        watch = _refresh_tw_event_watch(old_source, plan['capital_actions_evidence_as_of'], as_of, transport) if refresh_event_watch else None
+        _write_tw_daily_quality(destination, as_of, plan, capital_watch=watch)
 
     base_plan = (
         strict_json(load_private(old_source / 'base-plan.json'))
@@ -693,7 +719,7 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
         _write_tw_source_bundle(src, old_source, plan, parts, base_plan=base_plan, part_retrieved_at=part_retrieved_at)
         if refresh_company_profiles:
             _refresh_tw_company_profiles(src, transport=transport)
-        _write_tw_daily_quality(destination, as_of, plan)
+        write_quality()
         return {**sources, 'tw_source_dir': str(src), 'tw_daily_dir': str(daily)}
 
     src = _private_directory(destination / 'source')
@@ -739,7 +765,7 @@ def refresh_tw_source(sources, destination, candidate, key, *, transport=None,
         updated['tw_supplement_dir'] = str(supplemental)
     else:
         updated.pop('tw_supplement_dir', None)
-    _write_tw_daily_quality(destination, as_of, plan)
+    write_quality()
     return updated
 
 
@@ -821,7 +847,8 @@ def refresh_daily_sources(config, *, now=None, transport=None, sleep=time.sleep,
     with _source_lock(sources['tw_prices_dir']):
         sources = refresh_tw_source(sources, root / ('TW-' + taiwan_candidate_date(now).isoformat()),
                                     taiwan_candidate_date(now), keys['FUGLE_API_KEY'],
-                                    transport=transport, sleep=sleep, clock=clock)
+                                    transport=transport, sleep=sleep, clock=clock,
+                                    refresh_event_watch=True)
     fast_tw_daily = (
         bool(sources.get('tw_daily_dir'))
         and sources['tw_prices_dir'] == prev_tw_prices

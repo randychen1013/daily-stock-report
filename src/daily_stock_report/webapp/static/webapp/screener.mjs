@@ -808,7 +808,9 @@ async function initialize() {
       sel.id = `condition-${key}`;
       sel.dataset.key = key;
       sel.dataset.kind = 'boolean';
-      sel.append(option('', '不限'), option('true', '是 / 超過'), option('false', '否 / 未超過'), option('unknown', '資料不足'));
+      const yes = option('true', key.startsWith('breakout_') ? '符合（舊組合）' : '是 / 超過');
+      if (key.startsWith('breakout_')) yes.hidden = true;
+      sel.append(option('', '不限'), yes, option('false', '否 / 未超過'), option('unknown', '資料不足'));
       sel.addEventListener('change', () => readFilters());
       const known = stocks.filter(r => typeof screenerValue(r, key) === 'boolean').length;
       wrap.append(lab, sel, el('p', 'field-help', `可判斷 ${known.toLocaleString()} / ${stocks.length.toLocaleString()} 檔`));
@@ -908,6 +910,7 @@ async function initialize() {
     state.extraFilters = [];
     for (const control of $('filter-fields').querySelectorAll('input,select')) {
       control.value = control.id === 'pr-min-operator' ? 'gte' : '';
+      if (control.dataset.key?.startsWith('breakout_')) control.querySelector('[value="true"]').hidden = true;
     }
     syncFilterGroupBadges();
   }
@@ -925,7 +928,10 @@ async function initialize() {
     $('pr-min-operator').value = partitioned.prMinOperator;
     for (const [key, op] of Object.entries(partitioned.booleanSelects)) {
       const sel = $(`condition-${key}`);
-      if (sel) sel.value = op;
+      if (sel) {
+        sel.value = op;
+        if (key.startsWith('breakout_') && op === 'true') sel.querySelector('[value="true"]').hidden = false;
+      }
     }
     for (const [slot, valStr] of Object.entries(partitioned.numericInputs)) {
       const [key, op] = slot.split(':');
@@ -2002,7 +2008,12 @@ async function initialize() {
             const control = saved.id
               ? $(saved.id)
               : [...$('filter-fields').querySelectorAll('input')].find(c => c.dataset.key === saved.key && c.dataset.op === saved.op);
-            if (control) control.value = saved.value;
+            if (control) {
+              control.value = saved.value;
+              if (control.dataset.key?.startsWith('breakout_') && saved.value === 'true') {
+                control.querySelector('[value="true"]').hidden = false;
+              }
+            }
           }
           syncFilterGroupBadges({ openActive: true });
         }

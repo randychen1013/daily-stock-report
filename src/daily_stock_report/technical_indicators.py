@@ -14,7 +14,7 @@ import math
 
 from .momentum import close_spans
 
-INDICATOR_VERSION = "daily-technical-v4"
+INDICATOR_VERSION = "daily-technical-v6"
 
 
 def _number(value):
@@ -110,6 +110,9 @@ def compute_daily_indicators(
     out["close_valid_span"], out["close_high_span"] = valid, high
     for period in (20, 60, 252):
         out[f"breakout_{period}"] = high >= period if valid >= period else None
+        prior_high = max(values[-period:-1]) if valid >= period else None
+        out[f"close_prior_high_{period}"] = _number(prior_high)
+        out[f"close_vs_prior_high_pct_{period}"] = _number((current / prior_high - 1) * 100) if prior_high else None
 
     gains, losses = [], []
     for index, value in enumerate(values):

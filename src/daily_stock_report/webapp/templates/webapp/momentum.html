@@ -1,0 +1,83 @@
+{% extends 'webapp/base.html' %}
+{% block title %}動能選股{% endblock %}
+{% block main_class %}wide-main{% endblock %}
+{% block content %}
+<div class="momentum-workspace">
+  <nav aria-label="市場與動能名單">
+    <a href="?market=TW&profile={{ profile }}" {% if market == 'TW' %}aria-current="page"{% endif %}>台股</a>
+    <a href="?market=US&profile={{ profile }}" {% if market == 'US' %}aria-current="page"{% endif %}>美股</a>
+    <a href="?market={{ market }}&profile=setup" {% if profile == 'setup' %}aria-current="page"{% endif %}>整理觀察池</a>
+    <a href="?market={{ market }}&profile=breakout" {% if profile == 'breakout' %}aria-current="page"{% endif %}>今日突破股</a>
+    <a href="{% url 'screener' %}?market={{ market }}">開啟完整篩選</a>
+  </nav>
+  <h1>{{ heading }}</h1>
+  {% if overview %}
+  <p>收盤 {{ overview.as_of }} · 母體 {{ overview.source_evidence.universe_as_of|default:"待查" }} · 股本事件 {{ overview.source_evidence.capital_actions_evidence_as_of|default:"待查" }} · 身分與市值 {{ overview.source_evidence.metadata_as_of|default:"待查" }}</p>
+  {% if market == "TW" %}<p>交易所公告初查至 {{ overview.source_evidence.exchange_event_watch_as_of|default:"待查" }}，已知 {{ pending_actions }} 檔有未完成的股本事件核對，突破暫停判定。</p>{% endif %}
+  {% for venue,comparison in overview.source_evidence.listed_company_comparison.items %}
+  <p>{{ venue }} 公司名冊 {{ comparison.as_of }}，{{ comparison.not_in_snapshot|length }} 檔待核對納排，{{ comparison.venue_review|length }} 檔待核對板別。</p>
+  {% endfor %}
+  <p>{{ update_status }} · {% if overview.is_full_market_complete %}完整市場{% else %}部分覆蓋，樣本 PR{% endif %}</p>
+  {% else %}<p>等待每日行情快照。</p>{% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if saved %}<p role="status">已儲存，今日試算已更新。{% if recording %}新參數於下一交易日開始留存。{% else %}此組合已暫停留存。{% endif %}</p>{% endif %}
+  <details class="card">
+    <summary>編輯參數 · 第 {{ revision }} 版</summary>
+    <p>{{ currency }} 金額 · {% if profile == 'setup' %}量比不得高於門檻，收縮比較含本日的兩個相鄰區間。{% else %}量比須達門檻，當日收盤須嚴格創高。{% endif %} 量比分母為前 20 個交易日均量。</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="momentum-grid">
+        <label>比較收盤前高的天數
+          <select name="high_days">{% for days in choices %}<option {% if rule.high_days == days %}selected{% endif %}>{{ days }}</option>{% endfor %}</select>
+        </label>
+        {% for key,label,min,max,step,value in fields %}
+        <label>{{ label }}<input type="number" name="{{ key }}" value="{{ value }}" min="{{ min }}" max="{{ max }}" step="{{ step }}" required></label>
+        {% endfor %}
+      </div>
+      <label class="inline-check"><input type="checkbox" name="recording" {% if recording %}checked{% endif %}> 每日留存訊號</label>
+      <button type="submit">儲存組合</button>
+    </form>
+  </details>
+  {% if breadth %}
+  <section class="card">
+    <h2>市場廣度</h2>
+    <ul>{% for label,passed,known in breadth %}<li>{{ label }} · {{ passed }} / {{ known }} 檔可判斷個股</li>{% endfor %}</ul>
+    <p>族群強勢以均線多頭及 PR &gt; 80 統計。完整篩選的強勢精選另需近 63 日 RS 創年高。</p>
+    {% if sector_counts %}<p>入選最多的族群 · {% for sector,n in sector_counts %}{{ sector }} {{ n }} 檔{% if not forloop.last %}、{% endif %}{% endfor %}</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if count != None %}
+  <section class="card">
+    <h2>符合 {{ count }} 檔 · 資料不足 {{ unknown }} 檔</h2>
+    {% if matches %}<div class="momentum-table"><table>
+      <thead><tr><th>標的</th><th>收盤</th><th>前高</th><th>距前高 %</th><th>距前高 / ATR</th><th>量比</th><th>PR</th>{% if profile == "setup" %}<th>收縮 %</th>{% endif %}</tr></thead>
+      <tbody>{% for row in matches %}<tr>
+        <td><a href="{% url 'screener' %}?market={{ market }}&symbol={{ row.symbol|urlencode }}">{{ row.symbol }}</a> {{ row.name }}</td>
+        <td>{{ row.close|floatformat:2 }}</td><td>{{ row.prior_high|floatformat:2 }}</td>
+        <td>{{ row.distance_pct|floatformat:2 }}</td><td>{{ row.atr_extension|floatformat:2|default:"—" }}</td>
+        <td>{{ row.volume_ratio|floatformat:2 }}</td><td>{{ row.pr }}{% if row.pr_scope == 'sample' %} 樣本{% endif %}</td>
+        {% if profile == "setup" %}<td>{{ row.contraction.reduction|floatformat:1 }}</td>{% endif %}
+      </tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+    {% if count > 150 %}<p>依純個股 PR 與流動性列出前 150 檔。</p>{% endif %}
+  </section>
+  {% endif %}
+  <section class="card">
+    <h2>每日入選與退出</h2>
+    {% for record in records %}
+    <details><summary>{{ record.as_of }} · 第 {{ record.revision }} 版 · {% for label,count in record.summary %}{{ label }} {{ count }}{% if not forloop.last %}、{% endif %}{% endfor %}</summary>
+    {% if record.coverage_gap %}<p>首次留存或前一交易日無紀錄，僅顯示本次觀察。</p>{% endif %}
+    <ul>{% for ticker,state,reason in record.entries %}<li>{{ ticker }} · {{ state }}{% if reason %} · {{ reason }}{% endif %}</li>{% endfor %}</ul>
+    </details>
+    {% empty %}<p>新版發布後開始逐日留存。</p>{% endfor %}
+  </section>
+  <section class="card">
+    <h2>入選後追蹤</h2>
+    <p>近 60 筆留存中的首次觀察與新入選。假設次交易日收盤進場，於持有期末收盤評估。各筆依訊號當天的組合扣除來回成本，價格未含股息。</p>
+    <div class="momentum-table"><table>
+      <thead><tr><th>持有日</th><th>有結果</th><th>等待</th><th>缺行情</th><th>平均淨報酬 %</th><th>平均相對基準 %</th><th>平均最大不利變動 %</th><th>跌回前高 %</th></tr></thead>
+      <tbody>{% for day,done,pending,missing,net,relative,mae,failed in outcomes %}<tr><td>{{ day }}</td><td>{{ done }}</td><td>{{ pending }}</td><td>{{ missing }}</td><td>{{ net|floatformat:2|default:"—" }}</td><td>{{ relative|floatformat:2|default:"—" }}</td><td>{{ mae|floatformat:2|default:"—" }}</td><td>{{ failed|floatformat:2|default:"—" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+</div>
+{% endblock %}

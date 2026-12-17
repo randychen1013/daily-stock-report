@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, re_path
 
-from . import api_screener_views, api_watchlist_views, chart_views, mcp_views, screener_views
+from . import api_screener_views, api_watchlist_views, chart_views, mcp_views, momentum_views, screener_views
 
 urlpatterns = [
     path("login/", auth_views.LoginView.as_view(template_name="webapp/login.html"), name="login"),
@@ -11,6 +11,7 @@ urlpatterns = [
     path("password/change/", auth_views.PasswordChangeView.as_view(template_name="webapp/password_change.html"), name="password_change"),
     path("password/changed/", auth_views.PasswordChangeDoneView.as_view(template_name="webapp/password_changed.html"), name="password_change_done"),
     path("", screener_views.home_redirect, name="home"),
+    path("momentum/", momentum_views.momentum_view, name="momentum"),
     path("screener/", screener_views.screener_view, name="screener"),
     path("screener/version/", screener_views.screener_version, name="screener-version"),
     path("screener/data/", screener_views.screener_data, name="screener-data"),
