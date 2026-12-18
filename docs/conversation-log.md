@@ -5,6 +5,23 @@
 
 ---
 
+## 2026-12-18T22:18+08:00｜Antigravity｜排查今日美股／台股未更新根因（RUBI 反拆小數成交量遭四捨五入為 0）並以 TDD 修復
+
+- **提問**「为什么今天美股我没有资料了？给我想法处理。 台股有没有资料？怎么会变这样？给我认真研究，想办法修复，然后把它写成测试。以后不可以再犯一样的错误了。」
+- **現況與根因**
+  1. **台美原始資料皆已抓到，未發布才看不到**：Railway 正式站（`e31a341`，`web-bundle-v3`）目前仍停留在昨夜快照 `TW 2026-12-17 / US 2026-12-16`（`daily-tw-2026-12-17-us-2026-12-16-e51d5ca50504e5a00574`）。唯讀檢視 Railway 日誌與 `/data`（短效 SSH 金鑰 `dsr-ro-diag-1218` 已撤銷）顯示：09:30 班抓完 `US-2026-12-17`（耗時 80 分鐘，因 `PMAX` 4:1、`MEGL` 100:1、`DPU` 50:1 三檔母體內反拆觸發 `adjusted_history_refreshed=true` 重抓約 314 日）；15:30 班 50 秒後 `acquisition_failed` 保留舊版；17:30 班 9 分鐘抓齊 **`TW-2026-12-18`（七表與預告齊全、0 衝突、檢出 `6108` 減資明細）＋ `US-2026-12-17`**。兩次建置皆因 `US` 1 檔 `RUBI` 觸發 `held_history_regression` 被攔截；由於網站使用單一合併快照，**台股 `2026-12-18` 也連帶被擋下且未觸發 `capture_momentum`**。Mac 本機 16:00 班同步後同樣被 `RUBI` 擋下，後續兩次同步至 20:31 皆記 `sync_failed`（無時間戳、Railway 無對應 SSH 連線）。
+  2. **程式根因（`web_bundle.py:252` `round(raw[4])`）**：`US-2026-12-17` 重抓後，`RUBI` 在 `2026-06-16` 前被 Massive 乘上約 `84.9x` 縮放，共有 91 根 `0 < v < 0.5`，其中 61 根由前一日 `>= 0.5` 跌破 `0.5`（如 `2025-10-31` `v=2.689105 -> 0.031674`、`n=7646` 筆成交；`2026-05-01` `30.854741 -> 0.363425`）。全專案 3,791,734 根美股棒中，`momentum.py` 與 `technical_indicators.py` 皆直接用浮點 `raw[4]`，唯獨 `_build_prices_candles_json` 用 `round(raw[4])` 轉整數且仍標 `source_volume=True`，將 `0 < v <= 0.5`（含 Python 銀行家進位 `round(0.5)==0`）壓成 `0`（共影響 165 檔已上架美股、1,359 根棒子含碎股 ETF 如 `CLIM` `4e-06`）。昨日上線的 `792484c` 將「原有效棒變成 `is_zero_volume_source_bar`」列為歷史回退，導致今日首次拆股重抓即誤攔。全美股原始 `v == 0` 且 `n > 0` 為 0 筆；真正 `v == 0` 僅 8 筆（`ZBZX`/`ZTEST`/`ZTST`/`XCLO`/`JDVM`，皆 `n=None` 且不在上架名單）。
+  3. **額外發現之上游異常（未擅改原始檔）**：`US-2026-12-17` 在台北 `12/18 10:01–10:06` 倒序抓取期間，Massive 對 `AZI`、`COOT`、`DCX`、`RUBI`、`WFF`、`ZNB` 6 檔在 `2026-04-28`–`2026-06-16` 回傳 1x 與 5x–84.9x 交錯的調整倍數（18 段跳動），而 `US-2026-12-16` 同區間平滑。影響該 6 檔該段歷史與 252 日／SMA150/200，不影響 `06-17` 以後價格。
+- **修復與驗證（`main` `da1d0d6`）**
+  - 先更新 `specs/026-daily-screener-website/{spec,plan,tasks}.md`（新增 `T030`）與 `docs/requirements-summary.md`。
+  - 在 `src/daily_stock_report/web_bundle.py` 新增 `_serialize_source_volume`：`v == 0`（含 `-0.0`）→ 整數 `0`、`0 < v < 1` → 保留原 `float`、`v >= 1` → 維持 `round()`（避免膨脹 231 萬根 `v >= 1` 帶小數美股棒）；`raw[3] <= 0` 未使用時強制 `source_volume=False`；升版 `WEB_BUNDLE_VERSION` 為 `web-bundle-v5` 以自動作廢 `last-held-fingerprint.json` 並觸發離線 `startup_rebuild`。不改 `_history_regression_report` 嚴格度（真歸零與刪棒仍 100% 攔截）。
+  - 採 TDD 先紅後綠：新增並確認 3 組新測試先失敗，修正後 `sh scripts/check.sh`（1,203 Python、43 Node、Django、遷移、sdist/wheel）與 `scripts/check_web_http.sh` 全數通過。隔離離線重播真實 `TW-2026-12-17 + US-2026-12-17` 快取：舊 held 指紋作廢清除、發布成功（`web-bundle-v5`，+0.29 MiB，`quick_check=ok`），全庫比對 `v4` 暫存包僅 165 檔共 1,359 根 `0 < v < 1` 之 `bar[5]` 改變（`unexpected=0`），`stocks`/`volatility`/`stock_details`/`sectors` 完全一致；MCP `get_stock_candles`（先誤傳 `bars=350` 遭上限 120 擋下，改 `120` 驗證通過）與 `load_bundle_chart_payload` 均正常保留小數成交量。
+- **待決與後續**
+  - 未推送 `origin`：請使用者選擇 (A) 推送 `main`（含 `feat/volatility-c` 與本次 `v5` 修正）或 (B) 從 `e31a341` 單獨 cherry-pick 本修正上線。提醒美股 `12/17` 動能訊號之次交易日收盤為台北 `12/19 05:00`（台股 `12/18` 為 `12/21 13:30`）。
+  - 另提後續改進建議（待確認，未實作）：台美單市場隔離發布、Massive 6 位小數極端反拆下溢（`v=0, n>0`）防護、6 檔上游交錯還原價重抓／一致性檢查、`formatVolume` 子 1 股顯示精度、`held_*` 主動通知與 `railway_sync` 失敗時間戳。
+
+---
+
 ## 2026-12-18T01:34+08:00｜Codex｜核對 20 檔股本事件及每天自動比對
 
 - **提問**「那 20 檔台股的股本事件也幫我核對完 之後可以每天自動核對嗎」
