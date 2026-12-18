@@ -33,3 +33,4 @@
 - [x] T028 Verify the twenty in-scope Taiwan events, apply confirmed capital-only factors and automate daily report reconciliation, retries and per-event holds. Keep the broader issuer review in T025b separate.
 
 - [x] T029 Verify and implement option C (acceptance 15–17), including independent range limits, gap-aware contraction and compatibility.
+- [x] T030 Preserve verified positive fractional volumes (`0 < volume < 1`) in serialized candles (`web-bundle-v5`), clear `source_volume` when raw close is unused, add TDD regression tests (including `RUBI` reverse-split transition, `0.5` rounding boundary, genuine zeroing, dropped fractional bar, and stale held-fingerprint invalidation), and verify via isolated real-data offline replay.

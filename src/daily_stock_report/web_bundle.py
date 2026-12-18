@@ -36,7 +36,7 @@ from .verification import (
 from .technical_indicators import INDICATOR_VERSION, compute_daily_indicators
 from .sector_hierarchy import HIERARCHY_VERSION, enrich_hierarchy, sector_path
 
-WEB_BUNDLE_VERSION = "web-bundle-v4"
+WEB_BUNDLE_VERSION = "web-bundle-v5"
 WEB_BUNDLE_FILENAME = "daily-web-bundle.sqlite3"
 
 
@@ -228,6 +228,15 @@ def _round_price(value: float) -> str:
     return formatted or "0"
 
 
+def _serialize_source_volume(value: int | float) -> int | float:
+    """Keep integer rounding for volumes >= 1 and preserve positive fractional volumes without rounding to zero."""
+    if value == 0:
+        return 0
+    if 0 < value < 1:
+        return float(value)
+    return round(value)
+
+
 def _build_prices_candles_json(
     prices: Mapping[date, Fraction],
     allowed_sessions: set[date],
@@ -243,13 +252,13 @@ def _build_prices_candles_json(
         day_iso = day.isoformat()
         raw = raw_symbol_map.get(day_iso)
         source_ohlcv = bool(raw is not None and len(raw) == 5 and all(math.isfinite(float(v)) for v in raw[:4]) and min(raw[:4]) > 0 and raw[2] <= min(raw[0], raw[3]) <= max(raw[0], raw[3]) <= raw[1])
-        source_volume = bool(raw is not None and isinstance(raw[4], (int, float)) and not isinstance(raw[4], bool) and math.isfinite(raw[4]) and raw[4] >= 0)
+        source_volume = bool(raw is not None and raw[3] > 0 and isinstance(raw[4], (int, float)) and not isinstance(raw[4], bool) and math.isfinite(raw[4]) and raw[4] >= 0)
         if raw is not None and raw[3] > 0:
             scale = adj_close / raw[3]
             o = raw[0] * scale
             h = raw[1] * scale
             low_v = raw[2] * scale
-            vol = round(raw[4]) if source_volume else 0
+            vol = _serialize_source_volume(raw[4]) if source_volume else 0
             # Clamp high/low bounds after decimal scaling to satisfy OHLC invariants strictly.
             high_clamped = max(h, o, adj_close)
             low_clamped = min(low_v, o, adj_close)

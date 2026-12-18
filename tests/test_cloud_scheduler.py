@@ -617,6 +617,26 @@ def test_startup_rebuild_triggers_when_current_sources_ahead_of_published_bundle
     )
     assert scheduler._published_bundle_needs_rebuild(layout) is True
 
+    # Bumping WEB_BUNDLE_VERSION also invalidates a prior held fingerprint (e.g. web-bundle-v4 -> v5).
+    import daily_stock_report.web_bundle as wb_mod
+
+    assert wb_mod.WEB_BUNDLE_VERSION == 'web-bundle-v5'
+    monkeypatch.setattr(wb_mod, 'WEB_BUNDLE_VERSION', 'web-bundle-v4')
+    old_bundle_fp = _sources_fingerprint(sources)
+    monkeypatch.setattr(wb_mod, 'WEB_BUNDLE_VERSION', 'web-bundle-v5')
+    assert old_bundle_fp != _sources_fingerprint(sources)
+    save_private_json(
+        state_dir / 'last-held-fingerprint.json',
+        {
+            'schema': 'daily-held-fingerprint-v1',
+            'fingerprint': old_bundle_fp,
+            'snapshot_id': 'snap-cand',
+            'website': {'status': 'held_history_regression', 'snapshot_id': 'snap-old'},
+        },
+        replace=True,
+    )
+    assert scheduler._published_bundle_needs_rebuild(layout) is True
+
     # Once published bundle catches up to 11/30 & 11/27 -> False!
     (state_dir / 'last-held-fingerprint.json').unlink()
     _write_meta_bundle(

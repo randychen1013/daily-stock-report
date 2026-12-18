@@ -197,6 +197,17 @@ test('formatVolume, alignSeries volume rules, and computeVolumeSMA behave accura
   assert.equal(aligned[2].volume, null);
   assert.equal(aligned[3].volume, 3000);
 
+  const fractional = alignSeries(days, [
+    {...bar(days[0]), volume: 0.031674, source_ohlcv: true, source_volume: true},
+    {...bar(days[1]), volume: 0, source_ohlcv: true, source_volume: true},
+    {...bar(days[2]), volume: 0.031674, source_ohlcv: true, source_volume: false},
+    {...bar(days[3]), volume: 4e-6, source_ohlcv: true, source_volume: true},
+  ]);
+  assert.equal(fractional[0].volume, 0.031674);
+  assert.equal(fractional[1].volume, 0);
+  assert.equal(fractional[2].volume, null);
+  assert.equal(fractional[3].volume, 4e-6);
+
   const continuous = alignSeries(days, [
     {...bar(days[0]), volume: 100, source_volume: true},
     {...bar(days[1]), volume: 200, source_volume: true},

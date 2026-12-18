@@ -475,3 +475,98 @@ def test_confirmed_unadjusted_event_blocks_only_affected_symbol_and_clears_after
             assert event["pending_capital_event"] == "2026-11-18"
             for key in ("breakout_20", "breakout_60", "breakout_252", "close_high_span", "close_valid_span"):
                 assert event[key] is None
+
+
+def test_candle_serialization_preserves_positive_fractional_volume_without_rounding_to_zero(tmp_path):
+    from daily_stock_report.candles import is_zero_volume_source_bar
+    from daily_stock_report.web_bundle import (
+        WEB_BUNDLE_VERSION,
+        _build_prices_candles_json,
+        _closes_on_two_dates,
+    )
+
+    assert WEB_BUNDLE_VERSION == "web-bundle-v5"
+    cases = [
+        # (day, raw_tuple_or_None, expected_vol, expected_type, expected_source_vol, expected_is_zero)
+        (date(2026, 1, 1), (10.0, 11.0, 9.0, 10.0, 0), 0, int, True, True),
+        (date(2026, 1, 2), (10.0, 11.0, 9.0, 10.0, 0.0), 0, int, True, True),
+        (date(2026, 1, 5), (10.0, 11.0, 9.0, 10.0, -0.0), 0, int, True, True),
+        (date(2026, 1, 6), (10.0, 11.0, 9.0, 10.0, 5e-324), 5e-324, float, True, False),
+        (date(2026, 1, 7), (10.0, 11.0, 9.0, 10.0, 4e-06), 4e-06, float, True, False),
+        (date(2026, 1, 8), (10.0, 11.0, 9.0, 10.0, 0.000287), 0.000287, float, True, False),
+        (date(2026, 1, 9), (10.0, 11.0, 9.0, 10.0, 0.031674), 0.031674, float, True, False),
+        (date(2026, 1, 12), (10.0, 11.0, 9.0, 10.0, 0.499999), 0.499999, float, True, False),
+        (date(2026, 1, 13), (10.0, 11.0, 9.0, 10.0, 0.5), 0.5, float, True, False),
+        (date(2026, 1, 14), (10.0, 11.0, 9.0, 10.0, 0.999999), 0.999999, float, True, False),
+        (date(2026, 1, 15), (10.0, 11.0, 9.0, 10.0, 1.0), 1, int, True, False),
+        (date(2026, 1, 16), (10.0, 11.0, 9.0, 10.0, 2.689105), 3, int, True, False),
+        (date(2026, 1, 19), (10.0, 11.0, 9.0, 10.0, 43901254.978883), 43901255, int, True, False),
+        (date(2026, 1, 20), (10.0, 11.0, 9.0, 10.0, None), 0, int, False, False),
+        (date(2026, 1, 21), (10.0, 11.0, 9.0, 10.0, True), 0, int, False, False),
+        (date(2026, 1, 22), (10.0, 11.0, 9.0, 10.0, False), 0, int, False, False),
+        (date(2026, 1, 23), (10.0, 11.0, 9.0, 10.0, -1.0), 0, int, False, False),
+        (date(2026, 1, 26), (10.0, 11.0, 9.0, 10.0, float("nan")), 0, int, False, False),
+        (date(2026, 1, 27), (10.0, 11.0, 9.0, 10.0, float("inf")), 0, int, False, False),
+        (date(2026, 1, 28), (10.0, 11.0, 9.0, 0.0, 100.0), 0, int, False, False),
+        (date(2026, 1, 29), None, 0, int, False, False),
+    ]
+    prices = {day: Fraction(100 + idx) for idx, (day, *_rest) in enumerate(cases)}
+    raw_map = {day.isoformat(): raw for day, raw, *_rest in cases if raw is not None}
+    series_json = _build_prices_candles_json(prices, set(prices), raw_map)
+    parsed = {bar[0]: bar for bar in json.loads(series_json)}
+
+    for day, _raw, exp_vol, exp_type, exp_src, exp_zero in cases:
+        bar = parsed[day.isoformat()]
+        assert type(bar[5]) is exp_type, (day, bar[5], type(bar[5]))
+        assert bar[5] == exp_vol, (day, bar[5], exp_vol)
+        assert bar[8] is exp_src, (day, bar[8], exp_src)
+        assert is_zero_volume_source_bar(bar) is exp_zero, (day, bar)
+
+    # Two-date RS accepts fractional positive volume and still rejects exact zero volume.
+    assert _closes_on_two_dates(series_json, "2026-01-01", "2026-01-09", None) == (None, Fraction(106))
+    assert _closes_on_two_dates(series_json, "2026-01-09", "2026-01-13", None) == (Fraction(106), Fraction(108))
+
+    # Full bundle export + chart payload round-trip retains sub-1 volume and provenance.
+    sessions = _sessions(date(2026, 1, 1), 10)
+    us = _sample_market("US", "QQQ", ["RUBI"], sessions)
+    snapshot = Snapshot("5", "us-frac", False, "split-adjusted-price-v1", "ibd-custom-rs-v1", sessions[-1].closed_at, (us,))
+    export = build_verification_export(snapshot)
+    rubi_raw = {
+        sessions[0].date.isoformat(): (10.0, 11.0, 9.0, 10.0, 0.0),
+        sessions[1].date.isoformat(): (10.0, 11.0, 9.0, 10.0, 0.031674),
+        sessions[2].date.isoformat(): (10.0, 11.0, 9.0, 10.0, 4e-06),
+        sessions[3].date.isoformat(): (10.0, 11.0, 9.0, 10.0, None),
+    }
+    bundle_path = tmp_path / WEB_BUNDLE_FILENAME
+    export_web_bundle(
+        bundle_path,
+        snapshot=snapshot,
+        export=export,
+        metadata={"US": {"RUBI": {"name": "Rubico", "venue": "XNAS"}}},
+        taxonomies={"US": SectorTaxonomy("US", "test-v1", "fixture", {}, {})},
+        summaries=(),
+        sample_prs=sample_rankings(export),
+        raw_ohlcv_by_market={"US": {"RUBI": rubi_raw}},
+    )
+    payload = load_bundle_chart_payload(bundle_path, "US", symbol="RUBI", benchmark="QQQ")
+    by_day = {c["date"]: c for c in payload["stock"]["candles"]}
+    assert by_day[sessions[0].date.isoformat()]["volume"] == 0
+    assert by_day[sessions[0].date.isoformat()]["source_volume"] is True
+    assert by_day[sessions[1].date.isoformat()]["volume"] == 0.031674
+    assert by_day[sessions[1].date.isoformat()]["source_volume"] is True
+    assert by_day[sessions[2].date.isoformat()]["volume"] == 4e-06
+    assert by_day[sessions[2].date.isoformat()]["source_volume"] is True
+    assert by_day[sessions[3].date.isoformat()]["volume"] == 0
+    assert by_day[sessions[3].date.isoformat()]["source_volume"] is False
+
+    from daily_stock_report.mcp_server import ReadOnlyStockMcpServer
+
+    mcp = ReadOnlyStockMcpServer(output_dir=tmp_path, base_url="https://stocks.example.test")
+    mcp_candles = {
+        c["date"]: c["volume"]
+        for c in mcp.call_tool("get_stock_candles", {"market": "US", "symbols": ["RUBI"], "bars": 10})["series"]["RUBI"]["candles"]
+    }
+    assert mcp_candles[sessions[0].date.isoformat()] == 0.0
+    assert mcp_candles[sessions[1].date.isoformat()] == 0.031674
+    assert mcp_candles[sessions[2].date.isoformat()] == 4e-06
+    assert mcp_candles[sessions[3].date.isoformat()] is None

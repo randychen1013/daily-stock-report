@@ -41,6 +41,11 @@ def test_forward_uses_next_session_exit_and_costs_and_preserves_missing_outcomes
     assert forward_path(days[:6], days[0], s, b, 100, 99, 25)["5"]["status"] == "pending"
     del s[days[1]]
     assert forward_path(days, days[0], s, b, 100, 99, 25)["5"]["status"] == "missing_entry"
+    # Serialized positive fractional volume stays eligible; exact zero volume marks entry missing.
+    s[days[1]] = [days[1], 101, 101, 99, 101, 0.031674, True, "99", True]
+    assert forward_path(days, days[0], s, b, 100, 99, 25)["5"]["entry_date"] == days[1]
+    s[days[1]] = [days[1], 101, 101, 99, 101, 0, True, "99", True]
+    assert forward_path(days, days[0], s, b, 100, 99, 25)["5"]["status"] == "missing_entry"
 
 
 @pytest.mark.django_db

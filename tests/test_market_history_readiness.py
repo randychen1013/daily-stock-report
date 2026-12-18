@@ -544,3 +544,104 @@ def test_audit_a_relisting_guard_stays_strict_for_legacy_schema_zero_volume_and_
     assert publish_website_bundle(tw_seed, out4, snapshot_id='tw_seed')['status'] == 'published_local'
     tw_relist = write(tmp_path / 'tw_relist.db', 'tw_relist', [('TW', '9999', 'common_stock', '2026-12-02', relisted)])
     assert publish_website_bundle(tw_relist, out4, snapshot_id='tw_relist')['status'] == 'published_local'
+
+
+def test_history_guard_allows_reverse_split_fractional_volume_but_blocks_exact_zero_and_dropped_fractional_bar(tmp_path):
+    from datetime import date
+    from fractions import Fraction
+    import sqlite3
+    from daily_stock_report.daily_update import publish_website_bundle
+    from daily_stock_report.web_bundle import _build_prices_candles_json
+
+    d_early = date(2025, 9, 19)
+    d_oct = date(2025, 10, 31)
+    d_may = date(2026, 5, 1)
+    d_prev = date(2026, 12, 16)
+    d_curr = date(2026, 12, 17)
+    sessions_16 = [d.isoformat() for d in (d_early, d_oct, d_may, d_prev)]
+    sessions_17 = [d.isoformat() for d in (d_early, d_oct, d_may, d_prev, d_curr)]
+
+    def make_series(allowed, entries):
+        prices = {day: Fraction(str(close)) for day, close, _vol in entries}
+        raw = {day.isoformat(): (close, close, close, close, vol) for day, close, vol in entries}
+        return _build_prices_candles_json(prices, set(allowed), raw)
+
+    def write_bundle(path, identity, as_of_us, sessions_us, rubi_json, ivea_json, qqq_json):
+        with sqlite3.connect(path) as con:
+            con.execute('CREATE TABLE meta(key TEXT,value TEXT)')
+            con.executemany('INSERT INTO meta VALUES (?,?)', [
+                ('snapshot_id', identity),
+                ('as_of_TW', '2026-12-18'),
+                ('as_of_US', as_of_us),
+                ('sessions_TW', json.dumps(['2026-12-16', '2026-12-17', '2026-12-18'])),
+                ('sessions_US', json.dumps(sessions_us)),
+            ])
+            con.execute('CREATE TABLE stocks(market TEXT,symbol TEXT,kind TEXT)')
+            con.execute('CREATE TABLE candles(market TEXT,symbol TEXT,series_json TEXT)')
+            tw_json = make_series(
+                [date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 18)],
+                [(date(2026, 12, 16), 100.0, 1000.0), (date(2026, 12, 17), 101.0, 1100.0), (date(2026, 12, 18), 102.0, 1200.0)],
+            )
+            con.execute('INSERT INTO stocks VALUES (?,?,?)', ('TW', '2330', 'common_stock'))
+            con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', '2330', tw_json))
+            con.execute('INSERT INTO candles VALUES (?,?,?)', ('TW', 'IX0001', tw_json))
+            for sym, kind, s_json in [
+                ('RUBI', 'common_stock', rubi_json),
+                ('IVEA', 'etf', ivea_json),
+                ('QQQ', 'etf', qqq_json),
+            ]:
+                con.execute('INSERT INTO stocks VALUES (?,?,?)', ('US', sym, kind))
+                con.execute('INSERT INTO candles VALUES (?,?,?)', ('US', sym, s_json))
+        return path
+
+    out = tmp_path / 'out'
+    out.mkdir(mode=0o700)
+    qqq_16 = make_series([d_early, d_oct, d_may, d_prev], [(d, 500.0, 1e6) for d in (d_early, d_oct, d_may, d_prev)])
+    qqq_17 = make_series([d_early, d_oct, d_may, d_prev, d_curr], [(d, 500.0, 1e6) for d in (d_early, d_oct, d_may, d_prev, d_curr)])
+
+    # Simulate legacy v3/v4 bundle where 2025-09-19 (0.024398) was previously rounded to 0, while 10-31/05-01 were >= 1.
+    rubi_v1 = json.loads(make_series(
+        [d_early, d_oct, d_may, d_prev],
+        [(d_early, 2482839.45, 0.024398), (d_oct, 760792.5, 2.689105), (d_may, 1462.5, 30.854741), (d_prev, 0.0284, 43901254.978883)],
+    ))
+    rubi_v1[0][5] = 0
+    ivea_v1 = make_series([d_early, d_oct, d_may, d_prev], [(d_prev, 24.6, 0.0)])
+    v1 = write_bundle(tmp_path / 'v1.db', 'v1', '2026-12-16', sessions_16, json.dumps(rubi_v1), ivea_v1, qqq_16)
+    assert publish_website_bundle(v1, out, snapshot_id='v1')['status'] == 'published_local'
+
+    # 84.9x reverse split lowers RUBI's adjusted volume below 0.5 (previously rounded to 0 and blocked publication).
+    rubi_v2 = make_series(
+        [d_early, d_oct, d_may, d_prev, d_curr],
+        [(d_early, 210792950.55, 0.000287), (d_oct, 64591312.5, 0.031674), (d_may, 124166.25, 0.363425), (d_prev, 0.0284, 43901254.978883), (d_curr, 0.023, 30654581.583017)],
+    )
+    ivea_v2 = make_series([d_early, d_oct, d_may, d_prev, d_curr], [(d_curr, 24.9, 250.0)])
+    v2 = write_bundle(tmp_path / 'v2.db', 'v2', '2026-12-17', sessions_17, rubi_v2, ivea_v2, qqq_17)
+    assert publish_website_bundle(v2, out, snapshot_id='v2')['status'] == 'published_local'
+
+    # Exact 0.5 (Python banker's rounding round(0.5) == 0) must stay eligible too.
+    rubi_half = make_series(
+        [d_early, d_oct, d_may, d_prev, d_curr],
+        [(d_early, 210792950.55, 0.000287), (d_oct, 64591312.5, 0.5), (d_may, 124166.25, 0.363425), (d_prev, 0.0284, 43901254.978883), (d_curr, 0.023, 30654581.583017)],
+    )
+    v_half = write_bundle(tmp_path / 'v_half.db', 'v-half', '2026-12-17', sessions_17, rubi_half, ivea_v2, qqq_17)
+    assert publish_website_bundle(v_half, out, snapshot_id='v-half')['status'] == 'published_local'
+
+    # Genuine zeroing of a previously positive fractional bar -> strictly blocked!
+    rubi_zero = make_series(
+        [d_early, d_oct, d_may, d_prev, d_curr],
+        [(d_early, 210792950.55, 0.000287), (d_oct, 64591312.5, 0.0), (d_may, 124166.25, 0.363425), (d_prev, 0.0284, 43901254.978883), (d_curr, 0.023, 30654581.583017)],
+    )
+    v_zero = write_bundle(tmp_path / 'v_zero.db', 'v-zero', '2026-12-17', sessions_17, rubi_zero, ivea_v2, qqq_17)
+    res_zero = publish_website_bundle(v_zero, out, snapshot_id='v-zero')
+    assert res_zero['status'] == 'held_history_regression'
+    assert res_zero['regression_summary']['markets']['US']['sample_symbols'] == ['RUBI']
+
+    # Dropping a previously positive fractional bar -> strictly blocked!
+    rubi_drop = make_series(
+        [d_early, d_oct, d_may, d_prev, d_curr],
+        [(d_early, 210792950.55, 0.000287), (d_may, 124166.25, 0.363425), (d_prev, 0.0284, 43901254.978883), (d_curr, 0.023, 30654581.583017)],
+    )
+    v_drop = write_bundle(tmp_path / 'v_drop.db', 'v-drop', '2026-12-17', sessions_17, rubi_drop, ivea_v2, qqq_17)
+    res_drop = publish_website_bundle(v_drop, out, snapshot_id='v-drop')
+    assert res_drop['status'] == 'held_history_regression'
+    assert res_drop['regression_summary']['markets']['US']['sample_symbols'] == ['RUBI']
